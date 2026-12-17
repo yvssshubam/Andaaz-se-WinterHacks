@@ -1,0 +1,65 @@
+"""DynamoDB and S3 key builders.
+
+Numbers in sort keys are zero-padded because DynamoDB sorts keys as text:
+without padding, LINE#10 would sort before LINE#2.
+"""
+
+PART_WIDTH = 2
+LINE_WIDTH = 4
+CLIP_WIDTH = 3
+QUESTION_WIDTH = 2
+
+
+def _padded(prefix: str, number: int, width: int) -> str:
+    if number < 0:
+        raise ValueError(f"{prefix} number cannot be negative: {number}")
+    return f"{prefix}#{number:0{width}d}"
+
+
+def cook_pk(cook_id: str) -> str:
+    return f"COOK#{cook_id}"
+
+
+def recipe_pk(recipe_id: str) -> str:
+    return f"RECIPE#{recipe_id}"
+
+
+def part_sk(part_number: int) -> str:
+    return _padded("PART", part_number, PART_WIDTH)
+
+
+def line_sk(line_number: int) -> str:
+    return _padded("LINE", line_number, LINE_WIDTH)
+
+
+def clip_sk(clip_number: int) -> str:
+    return _padded("CLIP", clip_number, CLIP_WIDTH)
+
+
+def question_sk(question_number: int) -> str:
+    return _padded("QUESTION", question_number, QUESTION_WIDTH)
+
+
+def vessel_sk(letter: str) -> str:
+    return f"VESSEL#{letter}"
+
+
+def utensil_sk(utensil_id: str) -> str:
+    return f"UTENSIL#{utensil_id}"
+
+
+def dict_sk(word: str) -> str:
+    return f"DICT#{word}"
+
+
+def usage_sk(day_iso: str) -> str:
+    """Per-cook daily minutes counter, one item per UTC day (YYYY-MM-DD)."""
+    return f"USAGE#{day_iso}"
+
+
+META_SK = "META"
+PROFILE_SK = "PROFILE"
+
+
+def raw_part_key(recipe_id: str, part_number: int) -> str:
+    return f"raw/{recipe_id}/part-{part_number:0{PART_WIDTH}d}.webm"

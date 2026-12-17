@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# AWS SAM build output and account-specific deploy settings
+.aws-sam/
+samconfig.toml
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials
+.aws/
+
+# Local settings and preflight output
+*.local.json
+transcribe_preflight.json
+
+# Test media
+*.m4a
+*.mp4
+*.webm
+*.wav
+
+# Misc
+node_modules/
+.DS_Store
+
+#claude
+.claude/
+.claude/
