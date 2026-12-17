@@ -1,15 +1,15 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Andaaz Se foundation (Sydney, ap-southeast-2). Media and site buckets, CloudFront, DynamoDB, API function URL, budgets.
+Description: Andaaz Se foundation (Sydney, ap-southeast-2). Private media and site buckets, DynamoDB, API and site function URLs (no CloudFront while the account is unverified), budgets.
 
 Parameters:
   AlertEmail:
     Type: String
     Description: Email that receives the AWS Budgets alerts
-  MediaCorsOrigin:
+  SiteOrigin:
     Type: String
     Default: "*"
-    Description: Browser origin allowed to PUT upload parts to the media bucket. Set it to the CloudFront URL after the first deploy.
+    Description: Origin of the site function URL. Used for API CORS and for browser uploads to the media bucket. Set it after the first deploy (the URL is in the SiteUrl output).
   DailyMinutesPerCook:
     Type: Number
     Default: 120
@@ -40,7 +40,7 @@ Resources:
       CorsConfiguration:
         CorsRules:
           - AllowedMethods: [PUT]
-            AllowedOrigins: [!Ref MediaCorsOrigin]
+            AllowedOrigins: [!Ref SiteOrigin]
             AllowedHeaders: ["*"]
             ExposedHeaders: [ETag]
             MaxAge: 3600
@@ -65,74 +65,6 @@ Resources:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
-
-  OriginAccessControl:
-    Type: AWS::CloudFront::OriginAccessControl
-    Properties:
-      OriginAccessControlConfig:
-        Name: !Sub ${AWS::StackName}-oac
-        OriginAccessControlOriginType: s3
-        SigningBehavior: always
-        SigningProtocol: sigv4
-
-  Distribution:
-    Type: AWS::CloudFront::Distribution
-    Properties:
-      DistributionConfig:
-        Enabled: true
-        DefaultRootObject: index.html
-        HttpVersion: http2
-        PriceClass: PriceClass_All
-        Origins:
-          - Id: site
-            DomainName: !GetAtt SiteBucket.RegionalDomainName
-            OriginAccessControlId: !GetAtt OriginAccessControl.Id
-            S3OriginConfig: {OriginAccessIdentity: ""}
-          - Id: media
-            DomainName: !GetAtt MediaBucket.RegionalDomainName
-            OriginAccessControlId: !GetAtt OriginAccessControl.Id
-            S3OriginConfig: {OriginAccessIdentity: ""}
-        DefaultCacheBehavior:
-          TargetOriginId: site
-          ViewerProtocolPolicy: redirect-to-https
-          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
-          Compress: true
-        CacheBehaviors:
-          # Only the kept prefixes are served. raw/, audio/, stages/ and frames/ are never public.
-          - {PathPattern: "clips/*", TargetOriginId: media, ViewerProtocolPolicy: redirect-to-https, CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6}
-          - {PathPattern: "out/*", TargetOriginId: media, ViewerProtocolPolicy: redirect-to-https, CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6}
-          - {PathPattern: "utensils/*", TargetOriginId: media, ViewerProtocolPolicy: redirect-to-https, CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6}
-
-  SiteBucketPolicy:
-    Type: AWS::S3::BucketPolicy
-    Properties:
-      Bucket: !Ref SiteBucket
-      PolicyDocument:
-        Statement:
-          - Effect: Allow
-            Principal: {Service: cloudfront.amazonaws.com}
-            Action: s3:GetObject
-            Resource: !Sub ${SiteBucket.Arn}/*
-            Condition:
-              StringEquals:
-                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
-
-  MediaBucketPolicy:
-    Type: AWS::S3::BucketPolicy
-    Properties:
-      Bucket: !Ref MediaBucket
-      PolicyDocument:
-        Statement:
-          - Effect: Allow
-            Principal: {Service: cloudfront.amazonaws.com}
-            Action: s3:GetObject
-            Resource:
-              - !Sub ${MediaBucket.Arn}/clips/*
-              - !Sub ${MediaBucket.Arn}/out/*
-              - !Sub ${MediaBucket.Arn}/utensils/*
-            Condition:
-              StringEquals:
-                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
 
   Table:
     Type: AWS::DynamoDB::Table
@@ -186,10 +118,35 @@ Resources:
       FunctionUrlConfig:
         AuthType: NONE  # access control is the per-recipe edit token, checked in code
         Cors:
-          AllowOrigins: [!Sub "https://${Distribution.DomainName}"]
+          AllowOrigins: [!Ref SiteOrigin]
           AllowMethods: [POST]
           AllowHeaders: [content-type, x-edit-token]
           MaxAge: 3600
+
+  SiteLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-site
+      RetentionInDays: 7
+
+  SiteFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: SiteLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-site
+      CodeUri: backend/
+      Handler: functions/site/app.handler
+      Environment:
+        Variables:
+          SITE_BUCKET: !Ref SiteBucket
+          API_URL: !GetAtt ApiFunctionUrl.FunctionUrl
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub ${SiteBucket.Arn}/*
+      FunctionUrlConfig:
+        AuthType: NONE  # the site is public; the bucket stays private
 
   MonthlyBudget:
     Type: AWS::Budgets::Budget
@@ -211,7 +168,7 @@ Resources:
 
 Outputs:
   SiteUrl:
-    Value: !Sub https://${Distribution.DomainName}
+    Value: !GetAtt SiteFunctionUrl.FunctionUrl
   ApiUrl:
     Value: !GetAtt ApiFunctionUrl.FunctionUrl
   MediaBucketName:

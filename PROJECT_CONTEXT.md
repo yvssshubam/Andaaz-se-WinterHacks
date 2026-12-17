@@ -3,7 +3,7 @@
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step".
 
 **Last updated:** S01 (partial), 2026-12-17
-**Current phase:** S01 code built; not deployed
+**Current phase:** S01 deployed to Sydney (stack `andaaz-se`); fixture saved
 
 ## Status at a glance
 
@@ -11,7 +11,7 @@ Updated at the end of every session. A fresh session reads this after `CLAUDE.md
 | --- | --- | --- |
 | S00 | S01 | S01 remainder |
 
-**Partial session details:** S01 has the API, `store.py`, `auth.py`, `template.yaml`, tests (26 pass) and a clean `sam validate --lint` and `sam build`. Left: Sydney pre-flight (P2 blocked, P3, P4, sts) and deploy.
+**Partial session details:** S01 is deployed and curl-tested. Left only the P2 Bedrock check (blocked until AWS verifies the account). Stack outputs (not secret): ApiUrl `https://wg72uyy74qtwpb3wghtrs4iave0figzy.lambda-url.ap-southeast-2.on.aws/`, SiteUrl `https://rrkrq2itl5pghb35ii2wvvzzw40vnfpg.lambda-url.ap-southeast-2.on.aws/`, media bucket `andaaz-se-mediabucket-g9uteonxfbaw`, table `andaaz-se-Table-LMCMG65O2J1S`. Deploy with `sam deploy --no-execute-changeset --parameter-overrides AlertEmail=<email> SiteOrigin=<site url without trailing slash>`, show the change set, then `aws cloudformation execute-change-set`.
 
 ## Deferred features
 
@@ -21,7 +21,7 @@ None yet.
 
 ## Exact next step
 
-Finish **S01**: run the pre-flight (show each AWS command first), then deploy (needs P1, AlertEmail) and curl-test. Original text: start with its **pre-flight in Sydney** (P2 to P4, unless already recorded below), then scaffold the repo layout, the SAM foundation and the first API endpoints, following `tasks/S01.md`. Deploying needs P1 to P4. If any is not done or fails, build and validate without deploying, and say so here.
+Pick the next non-Bedrock task (S02 suggested). S01 only waits on the Bedrock P2 check. Original text: start with its **pre-flight in Sydney** (P2 to P4, unless already recorded below), then scaffold the repo layout, the SAM foundation and the first API endpoints, following `tasks/S01.md`. Deploying needs P1 to P4. If any is not done or fails, build and validate without deploying, and say so here.
 
 ## Session log
 
@@ -59,8 +59,8 @@ S01 additions:
 | --- | --- | --- |
 | P1 AWS account, CLI, SAM CLI, and `python3` with `pytest` on your machine (the hooks use them) | not done | |
 | P2 In-Region Nova Micro and Nova Lite calls in Sydney, plus Sydney prices (do now) | not done | |
-| P3 Lambda concurrency limit in Sydney (do now) | not done | (record the number; decides reserved concurrency) |
-| P4 Manual `hi-IN` Transcribe batch job in Sydney (do now) | not done | |
+| P3 Lambda concurrency limit in Sydney (do now) | done 2026-12-17 | Limit is 10 (all unreserved). Reserved concurrency is impossible, so the template has none. An increase request would be needed for more than 10 parallel Lambdas |
+| P4 Manual `hi-IN` Transcribe batch job in Sydney (do now) | done 2026-12-17 | `local/preflight.wav` (TTS, 41.6 s, 44.1 kHz mono wav): job completed in about 45 s, 105 words, mean word confidence 0.853, no custom vocabulary. Output saved as `tests/fixtures/transcribe_part01.json` (account id redacted). Cost about $0.004. Output uses Devanagari digits as numerals ("35 कटोरी" for a spoken amount, probably "saade teen"), a real misheard-amount case for S08 |
 | P5 10-minute Chrome recording, screen on | not done | |
 | P6 Palm-ratio photos | not done | |
 | P7 AR phone tests (gates S17) | not done | |
@@ -122,6 +122,10 @@ These are settled. Do not reopen them without the user.
 | S01 | No reserved concurrency | P3 not checked |
 | S01 | Multipart `complete` and abort endpoints not built; S09 | |
 
+| S01 | Keep Map state `MaxConcurrency` at 2 to 3 (account limit is 10). No concurrency increase request yet | User's choice |
+| S01 | **CloudFront refused** (account must be verified; support case open). Using the CLAUDE.md fallback: site served by Lambda `SiteFunction` (function URL, reads the private site bucket, serves `/config.json` with the API URL); media through presigned S3 links; no CloudFront or OAC. Both buckets private, no public policies. Template parameter `MediaCorsOrigin` is now `SiteOrigin` (API CORS and media bucket CORS) | Account verification. Add CloudFront back once verified. Media read links (GET presign) are not built yet: needed by S13/S16 |
+| S01 | Bedrock also blocked until verification. Stay stubbed behind interfaces; add a rule-based labeller as a fallback (S05) | User's decision |
+
 Add rows like: `S06 | Kept Nova Micro | 26/28 labels right, 0 invented numbers`.
 
 ## Open issues and questions for the user
@@ -133,7 +137,7 @@ Add rows like: `S06 | Kept Nova Micro | 26/28 labels right, 0 invented numbers`.
 
 ## Test results
 
-- S01: `.venv/Scripts/python.exe -m pytest -q`: 26 passed, 0 failed. `sam validate --lint`: valid. `sam build`: ok.
+- S01: `.venv/Scripts/python.exe -m pytest -q`: 37 passed, 0 failed. `sam validate --lint`: valid. `sam build`: ok. Live curl test against the deployed API: create recipe 201; write with no token 403; wrong token 403; right token 201. SiteFunction `/config.json` 200. Roles checked: SiteFunction reads the site bucket only; ApiFunction has DynamoDB Get/Put/Update on the table and S3 Put/Abort on `raw/*` only.
 
 ## Pending work
 
