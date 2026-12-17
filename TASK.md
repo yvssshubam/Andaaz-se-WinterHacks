@@ -26,7 +26,7 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | S00 | Planning files and repo | Opus | high | done | Planning files, settings and hooks |
 | S01 | Scaffold, SAM foundation, core API | Sonnet | medium | partial | Code, tests, template built and validated. Pre-flight and deploy left |
 | S02 | Data contracts and Hindi number parser | Opus | high | done | Also built the segmenter logic that S04 wires up |
-| S03 | Checker core and planted-error suite | Opus | high | todo | |
+| S03 | Checker core and planted-error suite | Opus | high | done | Vessel, time tag, texture, sensitive and picture rules wait for S07, S08, S13 |
 | S04 | Part pipeline: audio, Transcribe, segmenter | Sonnet | medium | todo | |
 | S05 | Labeller, join and second-opinion prompts, eval set | Opus | medium | todo | |
 | S06 | Labeller and checker live in the pipeline, first end-to-end run | Sonnet | medium | todo | |

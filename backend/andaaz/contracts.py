@@ -342,19 +342,41 @@ def to_plain(value):
 
 
 def from_plain(shape, data):
-    """JSON data back to a contract. Unknown or missing fields raise an error."""
+    """JSON data back to a contract. Anything that does not fit raises ValueError.
+
+    Values are never converted to fit: "false" is not False, and 2.7 is not
+    word 2. The labeller's answer comes through here.
+    """
     if typing.get_origin(shape) in (types.UnionType, typing.Union):
         if data is None:
             return None
         shape = next(arg for arg in typing.get_args(shape) if arg is not type(None))
     if dataclasses.is_dataclass(shape):
+        if not isinstance(data, dict):
+            raise ValueError(f"expected {shape.__name__}, got {data!r}")
         hints = typing.get_type_hints(shape)
         unknown = set(data) - set(hints)
         if unknown:
             raise ValueError(f"{shape.__name__} has no field {sorted(unknown)}")
-        return shape(**{name: from_plain(hints[name], item) for name, item in data.items()})
+        missing = [
+            field.name
+            for field in dataclasses.fields(shape)
+            if field.name not in data and field.default is dataclasses.MISSING
+        ]
+        if missing:
+            raise ValueError(f"{shape.__name__} is missing {missing}")
+        values = {}
+        for name, item in data.items():
+            try:
+                values[name] = from_plain(hints[name], item)
+            except ValueError as error:
+                raise ValueError(f"{name}: {error}") from error
+        return shape(**values)
     if typing.get_origin(shape) is tuple:
+        if not isinstance(data, (list, tuple)):
+            raise ValueError(f"expected a list, got {data!r}")
         return tuple(from_plain(typing.get_args(shape)[0], item) for item in data)
-    if data is None:
-        raise ValueError(f"expected {shape.__name__}, got nothing")
+    accepted = {float: (int, float), int: int, bool: bool}.get(shape, str)
+    if not isinstance(data, accepted) or (isinstance(data, bool) and shape is not bool):
+        raise ValueError(f"expected {shape.__name__}, got {data!r}")
     return shape(data)

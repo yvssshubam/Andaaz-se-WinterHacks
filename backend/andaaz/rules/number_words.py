@@ -184,6 +184,13 @@ VERBS = VERB_STEMS | _keys(
     "hua hui hue gaya gayi gaye chahiye"
 )
 
+
+def is_command(key: str) -> bool:
+    """ "Daalo", "pakao": a verb stem with its ending. Cocoa ends the same way, but
+    has no stem, so the ending alone is not enough."""
+    return key[-1:] in {"ो", "ओ", "o"} and key[:-1] in VERB_STEMS
+
+
 CORRECTIONS = _keys("सॉरी सोरी माफ गलती sorry maaf galti")
 NAHI = _keys("नहीं nahi nahin")
 OPENERS = _keys("अरे अच्छा चलो हाँ तो फिर अब और arre are achha accha chalo haan to phir fir ab aur")

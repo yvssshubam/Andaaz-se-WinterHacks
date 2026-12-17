@@ -1,0 +1,24 @@
+{
+  "note": "Hand-written two-part recipe after the join, not model output. Fields left out are empty.",
+  "parts": [
+    [
+      {"words": "kadhai mein do chammach tel daalo", "label": {"type": "ingredient_amount", "time_tag": "now", "vessel_event": "add", "vessel": "A", "vessel_words": [1], "action_words": [6], "items": [{"ingredient_words": [5], "amount_words": [3, 4]}]}},
+      {"words": "jeera daalo", "label": {"type": "step", "time_tag": "now", "vessel_event": "add", "vessel": "A", "action_words": [2], "items": [{"ingredient_words": [1], "amount_words": []}]}},
+      {"words": "jab jeera chatakne lage", "label": {"type": "done_when_cue", "cue_sense": "sound", "vessel": "A", "linked_segment": "S4", "cue_words": [1, 2, 3, 4]}},
+      {"words": "tab do pyaaz daalo", "label": {"type": "ingredient_amount", "time_tag": "now", "vessel_event": "add", "vessel": "A", "action_words": [4], "items": [{"ingredient_words": [3], "amount_words": [2]}]}},
+      {"words": "namak ek chammach daalo", "label": {"type": "ingredient_amount", "time_tag": "now", "vessel_event": "add", "vessel": "A", "action_words": [4], "items": [{"ingredient_words": [1], "amount_words": [2, 3]}]}},
+      {"words": "halki aanch par das minute pakao", "label": {"type": "step", "time_tag": "now", "vessel": "A", "action_words": [6]}},
+      {"words": "tawa pe kaju bhoon lo", "label": {"type": "step", "time_tag": "now", "vessel_event": "add", "vessel": "B", "vessel_words": [1], "action_words": [4, 5], "items": [{"ingredient_words": [3], "amount_words": []}]}},
+      {"words": "mirch chakh ke daalna", "label": {"type": "ingredient_amount", "cue_sense": "taste", "time_tag": "now", "vessel_event": "add", "vessel": "A", "cue_words": [2, 3], "action_words": [4], "items": [{"ingredient_words": [1], "amount_words": []}]}}
+    ],
+    [
+      {"words": "sorry namak dedh chammach", "label": {"type": "correction", "time_tag": "now", "linked_segment": "P1S5", "items": [{"ingredient_words": [2], "amount_words": [3, 4]}]}},
+      {"words": "nahi nahi dhai chammach", "label": {"type": "correction", "time_tag": "now", "linked_segment": "S1", "items": [{"ingredient_words": [], "amount_words": [3, 4]}]}},
+      {"words": "khushboo aane tak", "label": {"type": "done_when_cue", "cue_sense": "smell", "linked_segment": "P1S6", "cue_words": [1, 2, 3]}},
+      {"words": "ek katori chawal do katori paani", "label": {"type": "ingredient_amount", "time_tag": "now", "vessel_event": "add", "vessel": "A", "items": [{"ingredient_words": [3], "amount_words": [1, 2]}, {"ingredient_words": [6], "amount_words": [4, 5]}]}},
+      {"words": "hari mirch daalo do teen", "label": {"type": "ingredient_amount", "time_tag": "now", "vessel_event": "add", "vessel": "A", "action_words": [3], "items": [{"ingredient_words": [1, 2], "amount_words": [4, 5]}]}},
+      {"words": "thoda dhaniya daal do", "label": {"type": "ingredient_amount", "time_tag": "now", "vessel_event": "add", "vessel": "A", "action_words": [3, 4], "items": [{"ingredient_words": [2], "amount_words": [1]}]}},
+      {"words": "dhanyavaad doston", "label": {"type": "not_about_recipe"}}
+    ]
+  ]
+}

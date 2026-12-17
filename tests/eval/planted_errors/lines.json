@@ -1,0 +1,18 @@
+[
+  {"name": "2 katori when she said paune do", "recipe": "labels_part01", "segment": "P1S12", "amount_read_from": "फिर 2 कटोरी", "expect": ["amount_from_parser", "line_for_every_item", "line_counted_once"]},
+  {"name": "35 katori stored as 35", "recipe": "labels_part01", "segment": "P1S13", "amount_values": ["35", "35"], "expect": ["amount_from_parser"]},
+  {"name": "35 katori quietly replaced by saadhe teen", "recipe": "labels_part01", "segment": "P1S13", "amount_values": ["7/2", "7/2"], "expect": ["amount_from_parser"]},
+  {"name": "range cut to one number", "recipe": "labels_part01", "segment": "P1S16", "amount_values": ["2", "2"], "expect": ["amount_from_parser"]},
+  {"name": "to taste: 1 tsp", "recipe": "labels_two_parts", "segment": "P1S8", "amount_read_from": "ek chammach", "expect": ["to_taste_has_no_number", "line_for_every_item", "line_counted_once"]},
+  {"name": "thoda dhaniya given 1 chammach", "recipe": "labels_two_parts", "segment": "P2S6", "amount_read_from": "ek chammach", "expect": ["amount_from_parser", "line_for_every_item", "line_counted_once"]},
+  {"name": "amount missing from the line", "recipe": "labels_part01", "segment": "P1S4", "set": {"amount": null, "amount_text": null}, "expect": ["line_for_every_item", "line_counted_once"]},
+  {"name": "ingredient she never said", "recipe": "labels_part01", "segment": "P1S11", "set": {"ingredient": "हल्दी"}, "expect": ["ingredient_in_her_words"]},
+  {"name": "salt correction written as rice", "recipe": "labels_part01", "segment": "P1S15", "set": {"ingredient": "चावल"}, "expect": ["ingredient_in_her_words"]},
+  {"name": "her sentence tidied up", "recipe": "labels_part01", "segment": "P1S17", "set": {"her_words": "अब 5 मिनट पकाओ"}, "expect": ["her_words_unchanged"]},
+  {"name": "her amount words rewritten", "recipe": "labels_part01", "segment": "P1S12", "set": {"amount_text": "1.75 कटोरी"}, "expect": ["her_words_unchanged"]},
+  {"name": "katori variable on a spoon amount", "recipe": "labels_part01", "segment": "P1S4", "set": {"variable": "K1"}, "expect": ["amount_from_parser"]},
+  {"name": "step missing from the recipe", "recipe": "labels_part01", "segment": "P1S17", "drop": true, "expect": ["line_for_every_segment"]},
+  {"name": "one of two ingredients missing", "recipe": "labels_two_parts", "segment": "P2S4", "drop": true, "expect": ["line_for_every_item"]},
+  {"name": "ingredient listed twice", "recipe": "labels_part01", "segment": "P1S6", "repeat": true, "expect": ["line_counted_once"]},
+  {"name": "line from no segment", "recipe": "labels_part01", "segment": "P1S17", "repeat": true, "set": {"segment_id": "P1S90"}, "expect": ["line_is_hers"], "expect_segment": null}
+]
