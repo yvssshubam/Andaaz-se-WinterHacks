@@ -1,0 +1,360 @@
+"""Data shapes shared by every stage of the pipeline.
+
+Word positions are 1-based and count inside one segment, as in the design doc
+("S5, words 1 to 3"). Amounts are Fractions, so 1.75 and 1/3 are both exact;
+they are saved as text such as "7/4".
+"""
+
+import dataclasses
+import types
+import typing
+from dataclasses import dataclass
+from enum import StrEnum
+from fractions import Fraction
+
+
+class SegmentType(StrEnum):
+    INGREDIENT_AMOUNT = "ingredient_amount"
+    STEP = "step"
+    DONE_WHEN_CUE = "done_when_cue"
+    TEXTURE_TARGET = "texture_target"
+    CORRECTION = "correction"
+    MEANWHILE_PREP = "meanwhile_prep"
+    NOT_ABOUT_RECIPE = "not_about_recipe"
+
+
+class CueSense(StrEnum):
+    LOOK = "look"
+    SMELL = "smell"
+    SOUND = "sound"
+    TOUCH = "touch"
+    TASTE = "taste"
+    NONE = "none"
+
+
+class TimeTag(StrEnum):
+    NOW = "now"
+    EARLIER = "earlier"
+    FORGOT_SAYS_WHERE = "forgot_says_where"
+    FORGOT_NOT_WHERE = "forgot_not_where"
+    LATER = "later"
+    BEFORE_RECORDING = "before_recording"
+    RECAP = "recap"
+    MEANWHILE_PREP = "meanwhile_prep"
+    NONE = "none"
+
+
+class VesselEvent(StrEnum):
+    ADD = "add"
+    TRANSFER = "transfer"
+    PREP = "prep"
+    NONE = "none"
+
+
+class TextureFamily(StrEnum):
+    SOFT = "soft"
+    CRISP = "crisp"
+    THICK_OR_THIN = "thick_or_thin"
+    SMOOTH = "smooth"
+    UNSURE = "unsure"
+    NONE = "none"
+
+
+class ReadingStatus(StrEnum):
+    PARSED = "parsed"
+    SUSPECT = "suspect"  # read, but probably misheard: needs a question, has no value
+    UNPARSED = "unparsed"  # a number word whose meaning is not certain
+    NOT_AMOUNT = "not_amount"  # a number word that is grammar: "ek saath", "daal do"
+
+
+class UnitKind(StrEnum):
+    VESSEL = "vessel"
+    PINCH = "pinch"
+    HANDFUL = "handful"
+    REAL = "real"
+    PACKET = "packet"
+    COUNT = "count"
+    LENGTH = "length"
+    PEOPLE = "people"
+    TIME = "time"
+    EVENT = "event"
+    TEMPERATURE = "temperature"
+    NOT_STATED = "not_stated"  # a number with no unit and no counted thing after it
+
+
+class Fill(StrEnum):
+    LEVEL = "level"
+    HEAPED = "heaped"
+    HALF = "half"
+    UNKNOWN = "unknown"
+
+
+class SizeState(StrEnum):
+    UNKNOWN = "unknown"
+    SAID_BY_COOK = "said_by_cook"
+    APPROXIMATE = "approximate"
+    SHAPE_KNOWN_WIDTH_UNKNOWN = "shape_known_width_unknown"
+
+
+class VesselRole(StrEnum):
+    MAIN = "main"
+    TADKA = "tadka"
+    GARNISH = "garnish"
+    SIDE = "side"
+    UNLABELLED = "unlabelled"
+
+
+class ClipKind(StrEnum):
+    PHASE_LOOP = "phase_loop"
+    REFERENCE_PICTURE = "reference_picture"
+    HER_ORIGINAL = "her_original"
+
+
+@dataclass(frozen=True)
+class Word:
+    text: str
+    start: float
+    end: float
+    confidence: float
+
+
+@dataclass(frozen=True)
+class Segment:
+    part_number: int
+    number: int
+    first_word: int  # position of its first word in the part's transcript, 1-based
+    words: tuple[Word, ...]
+
+    def __post_init__(self):
+        if not self.words:
+            raise ValueError("a segment needs at least one word")
+
+    @property
+    def segment_id(self) -> str:
+        return f"S{self.number}"
+
+    @property
+    def full_id(self) -> str:
+        """Unique in the recipe. Links across parts use this form."""
+        return f"P{self.part_number}S{self.number}"
+
+    @property
+    def last_word(self) -> int:
+        return self.first_word + len(self.words) - 1
+
+    @property
+    def start(self) -> float:
+        return self.words[0].start
+
+    @property
+    def end(self) -> float:
+        return self.words[-1].end
+
+    @property
+    def text(self) -> str:
+        return " ".join(word.text for word in self.words)
+
+    def words_at(self, positions: tuple[int, ...]) -> tuple[Word, ...]:
+        for position in positions:
+            if not 1 <= position <= len(self.words):
+                raise ValueError(f"{self.segment_id} has no word {position}")
+        return tuple(self.words[position - 1] for position in positions)
+
+
+@dataclass(frozen=True)
+class PackSize:
+    """The weight printed on a packet, as she read it out."""
+
+    value: Fraction
+    unit: str
+
+
+@dataclass(frozen=True)
+class AmountReading:
+    """What the number parser made of one number phrase.
+
+    Only a PARSED reading has a value, so a misheard or unclear number can
+    never be used as an amount by mistake. low equals high unless she said a
+    range. "Aadhi katori" is the value 1/2 with fill unknown; fill HALF is kept
+    for "do katori aadhi bhari" (2, each half full), so a half counts once.
+    """
+
+    status: ReadingStatus
+    positions: tuple[int, ...]
+    low: Fraction | None = None
+    high: Fraction | None = None
+    unit: str | None = None
+    unit_kind: UnitKind | None = None
+    unit_size: str | None = None  # "small", "big" or "tea", as she said it
+    fill: Fill = Fill.UNKNOWN
+    pack_size: PackSize | None = None
+    reason: str | None = None
+    suggested: Fraction | None = None  # may only pre-fill her question
+    suggested_words: str | None = None
+
+    def __post_init__(self):
+        has_value = self.low is not None and self.high is not None
+        if self.status is ReadingStatus.PARSED:
+            if not has_value or self.low > self.high or self.unit_kind is None:
+                raise ValueError("a parsed amount needs a unit kind and low <= high")
+        elif self.low is not None or self.high is not None:
+            raise ValueError(f"a reading marked {self.status} cannot hold a value")
+        elif self.reason is None:
+            raise ValueError(f"a reading marked {self.status} needs a reason")
+
+    @property
+    def is_range(self) -> bool:
+        return self.low != self.high
+
+    @property
+    def is_ingredient_amount(self) -> bool:
+        return self.status is ReadingStatus.PARSED and self.unit_kind not in {
+            UnitKind.PEOPLE, UnitKind.TIME, UnitKind.EVENT, UnitKind.TEMPERATURE,
+        }
+
+
+@dataclass(frozen=True)
+class LabelItem:
+    """One ingredient in a segment. Empty amount_words means she gave no amount."""
+
+    ingredient_words: tuple[int, ...]
+    amount_words: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class Label:
+    """The labeller's answer for one segment. It points at words, never retypes them."""
+
+    segment_id: str
+    type: SegmentType
+    cue_sense: CueSense
+    time_tag: TimeTag
+    time_tag_words: tuple[int, ...]  # the words that show the time tag
+    vessel_event: VesselEvent
+    vessel: str | None  # pan letter inside this part: "A", "B"
+    vessel_words: tuple[int, ...]  # the words that name the pan, "isme" included
+    linked_segment: str | None  # "S4" in the same part, "P1S4" when the join adds it
+    cue_words: tuple[int, ...]  # the cue or the texture target
+    texture_family: TextureFamily
+    action_words: tuple[int, ...]
+    items: tuple[LabelItem, ...]
+    unsure: bool
+
+
+@dataclass(frozen=True)
+class Line:
+    """One recipe line, stored as LINE#nnnn. A segment with two ingredients gives two."""
+
+    line_number: int
+    segment_id: str  # full id, "P1S4"
+    type: SegmentType
+    her_words: str  # the whole sentence, exactly as recorded
+    start: float
+    end: float
+    ingredient: str | None = None  # her word for it
+    ingredient_words: tuple[int, ...] = ()
+    amount_text: str | None = None  # her amount words, exactly
+    amount: AmountReading | None = None
+    variable: str | None = None  # "K1", "C2", "P", "H", "count"; None until linked
+    time_tag: TimeTag = TimeTag.NONE
+    cue_sense: CueSense = CueSense.NONE
+    vessel_event: VesselEvent = VesselEvent.NONE
+    vessel: str | None = None
+    phase: int | None = None
+    flags: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Vessel:
+    """A pan or bowl in this recipe, stored as VESSEL#A."""
+
+    letter: str
+    her_words: str | None = None
+    role: VesselRole = VesselRole.UNLABELLED
+    contents: tuple[int, ...] = ()  # line numbers
+    deciding_signals: tuple[str, ...] = ()  # "words", "thread", "video", "position"
+
+
+@dataclass(frozen=True)
+class UtensilSize:
+    """Size of one of her utensils. Never built from a typical value."""
+
+    state: SizeState = SizeState.UNKNOWN
+    low: Fraction | None = None
+    high: Fraction | None = None
+    measure: str | None = None  # "ml", or "gram" for "ek katori matlab 200 gram"
+    source: str | None = None  # "her_words", "ar_capture", "palm_ratio", "her_answer"
+    shape: Fraction | None = None
+    shape_error: Fraction | None = None
+
+    def __post_init__(self):
+        sized = self.state in {SizeState.SAID_BY_COOK, SizeState.APPROXIMATE}
+        if not sized:
+            if self.low is not None or self.high is not None:
+                raise ValueError(f"a size that is {self.state} cannot hold a range")
+            if self.state is SizeState.SHAPE_KNOWN_WIDTH_UNKNOWN and self.shape is None:
+                raise ValueError("shape_known_width_unknown needs a shape")
+            return
+        if None in (self.low, self.high, self.measure, self.source):
+            raise ValueError("a known size needs low, high, measure and source")
+        if self.state is SizeState.SAID_BY_COOK and self.low != self.high:
+            raise ValueError("a size she said is exact, not a range")
+        if self.state is SizeState.APPROXIMATE and self.low >= self.high:
+            raise ValueError("an approximate size is always a range")
+
+
+@dataclass(frozen=True)
+class Question:
+    question_number: int
+    kind: str
+    segment_id: str | None
+    text: str
+    choices: tuple[str, ...] = ()
+    prefilled: str | None = None  # a guess, shown as one
+    blocking: bool = False
+    clip_number: int | None = None
+    answer: str | None = None
+    skipped: bool = False
+
+
+@dataclass(frozen=True)
+class Clip:
+    clip_number: int
+    kind: ClipKind
+    part_number: int
+    start: float
+    end: float
+    phase: int | None = None
+    chosen_frame: float | None = None
+
+
+def to_plain(value):
+    """Contracts to JSON-ready data."""
+    if dataclasses.is_dataclass(value):
+        return {f.name: to_plain(getattr(value, f.name)) for f in dataclasses.fields(value)}
+    if isinstance(value, (list, tuple)):
+        return [to_plain(item) for item in value]
+    if isinstance(value, StrEnum):
+        return value.value
+    if isinstance(value, Fraction):
+        return str(value)
+    return value
+
+
+def from_plain(shape, data):
+    """JSON data back to a contract. Unknown or missing fields raise an error."""
+    if typing.get_origin(shape) in (types.UnionType, typing.Union):
+        if data is None:
+            return None
+        shape = next(arg for arg in typing.get_args(shape) if arg is not type(None))
+    if dataclasses.is_dataclass(shape):
+        hints = typing.get_type_hints(shape)
+        unknown = set(data) - set(hints)
+        if unknown:
+            raise ValueError(f"{shape.__name__} has no field {sorted(unknown)}")
+        return shape(**{name: from_plain(hints[name], item) for name, item in data.items()})
+    if typing.get_origin(shape) is tuple:
+        return tuple(from_plain(typing.get_args(shape)[0], item) for item in data)
+    if data is None:
+        raise ValueError(f"expected {shape.__name__}, got nothing")
+    return shape(data)

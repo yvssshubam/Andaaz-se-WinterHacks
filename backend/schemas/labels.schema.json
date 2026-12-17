@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "description": "One label per segment. Point at words by position (1 is the first word of that segment). Never retype her words and never write a number she said.",
+  "properties": {
+    "labels": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/label" }
+    }
+  },
+  "required": ["labels"],
+  "additionalProperties": false,
+  "$defs": {
+    "positions": {
+      "type": "array",
+      "description": "Word positions inside this segment, starting at 1. Empty when there are none.",
+      "items": { "type": "integer" }
+    },
+    "item": {
+      "type": "object",
+      "properties": {
+        "ingredient_words": { "$ref": "#/$defs/positions" },
+        "amount_words": { "$ref": "#/$defs/positions" }
+      },
+      "required": ["ingredient_words", "amount_words"],
+      "additionalProperties": false
+    },
+    "label": {
+      "type": "object",
+      "properties": {
+        "segment_id": { "type": "string", "pattern": "^S[1-9][0-9]*$" },
+        "type": {
+          "type": "string",
+          "enum": ["ingredient_amount", "step", "done_when_cue", "texture_target", "correction", "meanwhile_prep", "not_about_recipe"]
+        },
+        "cue_sense": {
+          "type": "string",
+          "enum": ["look", "smell", "sound", "touch", "taste", "none"]
+        },
+        "time_tag": {
+          "type": "string",
+          "enum": ["now", "earlier", "forgot_says_where", "forgot_not_where", "later", "before_recording", "recap", "meanwhile_prep", "none"]
+        },
+        "time_tag_words": { "$ref": "#/$defs/positions" },
+        "vessel_event": {
+          "type": "string",
+          "enum": ["add", "transfer", "prep", "none"]
+        },
+        "vessel": {
+          "type": ["string", "null"],
+          "description": "Letter of the pan in this part (A, B...), or null.",
+          "pattern": "^[A-Z]$"
+        },
+        "vessel_words": { "$ref": "#/$defs/positions" },
+        "linked_segment": {
+          "type": ["string", "null"],
+          "description": "The segment a cue, texture target or correction belongs to, or null.",
+          "pattern": "^S[1-9][0-9]*$"
+        },
+        "cue_words": { "$ref": "#/$defs/positions" },
+        "texture_family": {
+          "type": "string",
+          "enum": ["soft", "crisp", "thick_or_thin", "smooth", "unsure", "none"]
+        },
+        "action_words": { "$ref": "#/$defs/positions" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/item" }
+        },
+        "unsure": {
+          "type": "boolean",
+          "description": "True when a person could not tell either."
+        }
+      },
+      "required": ["segment_id", "type", "cue_sense", "time_tag", "time_tag_words", "vessel_event", "vessel", "vessel_words", "linked_segment", "cue_words", "texture_family", "action_words", "items", "unsure"],
+      "additionalProperties": false
+    }
+  }
+}

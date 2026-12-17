@@ -2,14 +2,14 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step".
 
-**Last updated:** S01 (partial), 2026-12-17
-**Current phase:** S01 deployed to Sydney (stack `andaaz-se`); fixture saved
+**Last updated:** S02 (done), 2026-12-17
+**Current phase:** S01 deployed to Sydney (stack `andaaz-se`); contracts, number parser and segmenter built (local code only, not deployed)
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00 | S01 | S01 remainder |
+| S00, S02 | S01 (Bedrock check only) | S03 |
 
 **Partial session details:** S01 is deployed and curl-tested. Left only the P2 Bedrock check (blocked until AWS verifies the account). Stack outputs (not secret): ApiUrl `https://wg72uyy74qtwpb3wghtrs4iave0figzy.lambda-url.ap-southeast-2.on.aws/`, SiteUrl `https://rrkrq2itl5pghb35ii2wvvzzw40vnfpg.lambda-url.ap-southeast-2.on.aws/`, media bucket `andaaz-se-mediabucket-g9uteonxfbaw`, table `andaaz-se-Table-LMCMG65O2J1S`. Deploy with `sam deploy --no-execute-changeset --parameter-overrides AlertEmail=<email> SiteOrigin=<site url without trailing slash>`, show the change set, then `aws cloudformation execute-change-set`.
 
@@ -21,12 +21,13 @@ None yet.
 
 ## Exact next step
 
-Pick the next non-Bedrock task (S02 suggested). S01 only waits on the Bedrock P2 check. Original text: start with its **pre-flight in Sydney** (P2 to P4, unless already recorded below), then scaffold the repo layout, the SAM foundation and the first API endpoints, following `tasks/S01.md`. Deploying needs P1 to P4. If any is not done or fails, build and validate without deploying, and say so here.
+Start S03 (checker core, Opus, high) from `tasks/S03.md`. It needs no AWS. Use the contracts and `read_amounts` / `amount_at` listed under "S02 additions". S01 only waits on the Bedrock P2 check.
 
 ## Session log
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
+| S02 | 2026-12-17 | Opus | done | Contracts, label schema, number parser, segmenter, ratios |
 | S00 | 2026-12-16 | Opus | done | Repo started; `CLAUDE.md`, `TASK.md`, `tasks/` and this file written; design docs copied to `docs/design/`. `TASK.md` split into an index plus one file per session to save tokens |
 
 ## What exists
@@ -52,6 +53,28 @@ S01 additions:
 | `template.yaml`, `samconfig.toml` (gitignored) | Buckets, CloudFront with OAC, table 5/5 plus `gsi1` 2/2, api function URL, budgets |
 | `tests/unit/` | 26 tests using moto (no live AWS) |
 | `.env.example`, `.gitignore` | Secrets hygiene, no AWS keys anywhere |
+
+S02 additions (all in `backend/andaaz/` unless noted):
+
+| Path | What it is |
+| --- | --- |
+| `contracts.py` | Every data shape, field names below. `to_plain` / `from_plain` for JSON |
+| `text.py` | `match_key(word)`: comparing words across nukta, vowel-sign, nasal and Latin spellings. Never shown or stored |
+| `rules/number_words.py` | Word tables: numbers, units, "do" as a verb, idioms, particles |
+| `numbers.py` | `read_amounts(words)` gives one `AmountReading` per number phrase; `amount_at(words, positions)` reads what the labeller pointed to; `variable_letter(unit)` |
+| `transcript.py` | `words_from_transcribe(json)`, `low_confidence_words(words, 0.5)` |
+| `segmenter.py` | `segment_words(words, part_number, pause_s=0.15)` |
+| `ratios.py` | `ratio_within_vessel(line, line)`: exact ratio or None |
+| `backend/schemas/labels.schema.json` | Labeller output. A test keeps it equal to `Label` in `contracts.py` |
+
+**Contract field names**
+- All word positions are **1-based inside the segment**. Amounts are `Fraction`, saved as text ("7/4").
+- `Word`: text, start, end, confidence. `Segment`: part_number, number, first_word, words; properties segment_id ("S4"), full_id ("P1S4"), last_word, start, end, text; `words_at(positions)`.
+- `AmountReading`: status, positions, low, high, unit, unit_kind, unit_size, fill, pack_size, reason, suggested, suggested_words. Status is parsed, suspect (likely misheard), unparsed (not certain) or not_amount (grammar). **Only parsed can hold a value**; the class refuses anything else.
+- unit_kind: vessel, pinch, handful, real, packet, count, length, people, time, event, temperature, not_stated. `is_ingredient_amount` leaves out people, time, event and temperature.
+- `Label`: segment_id, type, cue_sense, time_tag, time_tag_words, vessel_event, vessel, vessel_words, linked_segment, cue_words, texture_family, action_words, items, unsure. `LabelItem`: ingredient_words, amount_words.
+- `Line`: line_number, segment_id, type, her_words, start, end, ingredient, ingredient_words, amount_text, amount, variable, time_tag, cue_sense, vessel_event, vessel, phase, flags.
+- `Vessel`: letter, her_words, role, contents, deciding_signals. `UtensilSize`: state, low, high, measure, source, shape, shape_error. `Question`: question_number, kind, segment_id, text, choices, prefilled, blocking, clip_number, answer, skipped. `Clip`: clip_number, kind, part_number, start, end, phase, chosen_frame.
 
 ## User prerequisites status
 
@@ -125,6 +148,12 @@ These are settled. Do not reopen them without the user.
 | S01 | Keep Map state `MaxConcurrency` at 2 to 3 (account limit is 10). No concurrency increase request yet | User's choice |
 | S01 | **CloudFront refused** (account must be verified; support case open). Using the CLAUDE.md fallback: site served by Lambda `SiteFunction` (function URL, reads the private site bucket, serves `/config.json` with the API URL); media through presigned S3 links; no CloudFront or OAC. Both buckets private, no public policies. Template parameter `MediaCorsOrigin` is now `SiteOrigin` (API CORS and media bucket CORS) | Account verification. Add CloudFront back once verified. Media read links (GET presign) are not built yet: needed by S13/S16 |
 | S01 | Bedrock also blocked until verification. Stay stubbed behind interfaces; add a rule-based labeller as a fallback (S05) | User's decision |
+| S02 | A segment has one label, but a label has a list of `items`, so "jeera aur haldi daalo" keeps both ingredients. Each item becomes its own `LINE#` | One label per segment is a checker rule |
+| S02 | Segments cut at pauses of 0.15 s or more, plus before an amount or a correction that directly follows a finished amount. Punctuation is ignored. Under 0.6 s, a pause never splits a number from its unit | In the fixture the gap before "do teen hari mirch" is 0.05 s, so no pause threshold can find it. 0.15 was chosen on one TTS clip: check it on P8 recordings |
+| S02 | A two-digit number ending in 5 before a household unit (cup included) is suspect, with no value. 35 suggests saadhe teen, 25 dhai, 15 dedh. "Der" before a household unit is suspect too | User's rule. Transcribe loses the decimal point of 3.5 |
+| S02 | "Aadhi katori" is the value 1/2 with fill unknown. Fill `half` is only for "do aadhi bhari katori" | Otherwise the half would count twice in grams |
+| S02 | "Do" after a verb and before a unit ("daal do chammach") is unparsed; "do paav" is unparsed (weight or bread); glass and ladle get variables G and L | Never guess |
+| S02 | `jsonschema` added to `requirements.txt` (tests) | Validates the label schema |
 
 Add rows like: `S06 | Kept Nova Micro | 26/28 labels right, 0 invented numbers`.
 
@@ -135,10 +164,18 @@ Add rows like: `S06 | Kept Nova Micro | 26/28 labels right, 0 invented numbers`.
 3. **Fill heaped ≈ 2× level** is an assumption to verify with the builder's weighing tests (S18).
 4. **The 15% threshold** for telling katoris apart is a guess, set from the P6 photos and the S15 harness.
 
+5. **Nova Micro does not support Bedrock structured outputs** (AWS model card, checked 2026-12-17). It does support tool calling. S05 and S06 should pass `labels.schema.json` as the input schema of a tool, then validate the answer in code before using it. The design doc and `CLAUDE.md` assume structured output. Nova Lite not checked.
+6. **Implausible amounts that are still read as said** (for the S08 sense check): "23 chammach" (maybe "do teen") and "125 katori" (maybe sawa). Only the ending-in-5 rule exists now.
+7. **Digit words get almost no time in Transcribe** ("35" lasts 0.02 s in the fixture, after a 1.1 s gap that holds the real speech). Clips for a digit word must start before that gap (S08, S13).
+8. **The Hindi word tables need a native check**: `rules/number_words.py`.
+
 ## Test results
+
+- S02: `.venv/Scripts/python.exe -m pytest -q`: 372 passed, 0 failed. No AWS calls made.
+- Fixture words under 0.5 confidence (position, word, score): 5 बनाएंगे 0.107, 11 रातभर 0.384, 32 भुनो 0.346, 56 पौने 0.296, 57 दो 0.348, 62 "35" 0.268, 71 डेढ़ 0.01, 74 तीन 0.401, 79 थोड़ी 0.058, 83 सीटी 0.324, 100 प्याज 0.324.
 
 - S01: `.venv/Scripts/python.exe -m pytest -q`: 37 passed, 0 failed. `sam validate --lint`: valid. `sam build`: ok. Live curl test against the deployed API: create recipe 201; write with no token 403; wrong token 403; right token 201. SiteFunction `/config.json` 200. Roles checked: SiteFunction reads the site bucket only; ApiFunction has DynamoDB Get/Put/Update on the table and S3 Put/Abort on `raw/*` only.
 
 ## Pending work
 
-S01 remainder (pre-flight, deploy) and S02 to S18 (`tasks/`), and prerequisites P1 to P8 (`TASK.md`).
+S01 remainder (Bedrock check) and S03 to S18 (`tasks/`), and prerequisites P1 to P8 (`TASK.md`).
