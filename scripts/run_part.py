@@ -24,6 +24,7 @@ import wave
 from pathlib import Path
 
 import boto3
+from boto3.dynamodb.conditions import Key
 
 TRANSCRIBE_DOLLARS_PER_MINUTE = 0.006
 MINIMUM_BILLED_SECONDS = 15
@@ -82,7 +83,51 @@ def read_stage(s3, bucket: str, key: str):
     return json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
 
 
-def print_results(s3, bucket: str, item: dict) -> None:
+def words_at(segment: dict | None, positions: list[int]) -> str:
+    if not segment or not positions:
+        return ""
+    return " ".join(segment["words"][position - 1]["text"] for position in positions)
+
+
+def print_labels(segments: dict, checked: dict) -> None:
+    by_id = {f"S{row['number']}": row for row in segments["segments"]}
+    print(f"\nLABELS that passed the checker ({len(checked['labels'])}), her words read from the positions")
+    for label in checked["labels"]:
+        segment = by_id.get(label["segment_id"])
+        picks = "; ".join(
+            f"{words_at(segment, item['prep_words'])} | {words_at(segment, item['ingredient_words'])} | {words_at(segment, item['amount_words'])}"
+            for item in label["items"]
+        )
+        extra = [f"link {label['linked_segment']}" if label["linked_segment"] else "",
+                 f"cue {label['cue_sense']}" if label["cue_sense"] != "none" else "",
+                 f"vessel {label['vessel']}" if label["vessel"] else "",
+                 f"flags {','.join(label['flags'])}" if label["flags"] else "",
+                 "UNSURE" if label["unsure"] else ""]
+        print(f"  {label['segment_id']:>4}  {label['type']:<18} time={label['time_tag']:<17} event={label['vessel_event']:<8}"
+              f" {' '.join(part for part in extra if part)}")
+        if picks:
+            print(f"        items (prep | ingredient | amount): {picks}")
+
+
+def print_lines(table, recipe_id: str) -> None:
+    rows = table.query(
+        KeyConditionExpression=Key("pk").eq(f"RECIPE#{recipe_id}") & Key("sk").begins_with("LINE#"),
+        ConsistentRead=True,
+    )["Items"]
+    print(f"\nRECIPE LINES saved in DynamoDB ({len(rows)})")
+    for row in rows:
+        amount = row.get("amount") or {}
+        low, high = amount.get("low"), amount.get("high")
+        value = "no number" if low is None else low + (f" to {high}" if high != low else "")
+        print(f"  {row['sk']}  {row['segment_id']:>5}  {row['type']:<18} time={row['time_tag']:<17}"
+              f" prep={row.get('prep')!s:<8} ingredient={row.get('ingredient')!s:<14}"
+              f" amount_text={row.get('amount_text')!s:<16}"
+              f" amount={(amount['status'] + ': ' + value) if amount else '-'}"
+              f"{'  flags=' + ','.join(row['flags']) if row.get('flags') else ''}")
+        print(f"            her words: {row['her_words']}")
+
+
+def print_results(s3, table, bucket: str, item: dict, recipe_id: str) -> None:
     segments = read_stage(s3, bucket, item["segments_key"])
     labels = read_stage(s3, bucket, item["labels_key"])
     checked = read_stage(s3, bucket, item["checked_key"])
@@ -91,20 +136,24 @@ def print_results(s3, bucket: str, item: dict) -> None:
     for row in segments["outline"]:
         print(f"  {row['segment_id']:>4}  {row['start']:7.2f}-{row['end']:7.2f}  {row['text']}")
 
-    print(f"\nLABELS (raw labeller answer: {labels.get('labeller')}, status {labels.get('labeller_status')})")
-    print(f"  {len(labels['labels'])} labels")
+    print(f"\nRAW LABELLER ANSWER ({labels.get('labeller')}, status {labels.get('labeller_status')}): {len(labels['labels'])} labels")
+    print_labels(segments, checked)
 
     print("\nCHECKER REPORT")
     print(f"  retried the labeller once: {checked['retried']}")
     print(f"  labels that passed:        {len(checked['labels'])}")
-    print(f"  questions for the cook:    {len(checked['questions'])}")
-    print(f"  notes:                     {len(checked['notes'])}")
+    print(f"  lines saved:               {item.get('line_count')}")
     print(f"  not checked (not built):   {', '.join(checked['not_checked']) or 'none'}")
+    print(f"  QUESTIONS for the cook:    {len(checked['questions'])}")
+    for row in checked["questions"]:
+        print(f"    {row['segment_id']}  [{row['rule']}]  {row['message']}")
+    print(f"  NOTES:                     {len(checked['notes'])}")
+    for row in checked["notes"]:
+        print(f"    {row['segment_id']}  [{row['rule']}]  {row['message']}")
     print(f"  WE DIDN'T UNDERSTAND:      {len(checked['not_understood'])} segments")
-    for row in checked["not_understood"][:5]:
+    for row in checked["not_understood"]:
         print(f"    {row['segment_id']}  {row['start']:.2f}-{row['end']:.2f}  {row['her_words']}  [{', '.join(row['reasons'])}]")
-    if len(checked["not_understood"]) > 5:
-        print(f"    ... and {len(checked['not_understood']) - 5} more (all in the checked file)")
+    print_lines(table, recipe_id)
 
 
 def main() -> int:
@@ -153,7 +202,7 @@ def main() -> int:
         print(f"FAILED: {item.get('failure')}\n{item.get('failure_detail', '')[:600]}")
         return 1
     print(f"audio {item['audio_seconds']} s, transcribed {item['transcribe_audio_seconds']} s of audio")
-    print_results(s3, bucket, item)
+    print_results(s3, table, bucket, item, recipe_id)
     return 0
 
 

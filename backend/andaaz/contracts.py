@@ -268,6 +268,8 @@ class Line:
     end: float
     ingredient: str | None = None  # her word for it
     ingredient_words: tuple[int, ...] = ()
+    prep: str | None = None  # her prep words ("कटे"), exactly; never part of the name
+    prep_words: tuple[int, ...] = ()
     amount_text: str | None = None  # her amount words, exactly
     amount: AmountReading | None = None
     variable: str | None = None  # "K1", "C2", "P", "H", "count"; None until linked

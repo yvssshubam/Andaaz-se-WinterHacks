@@ -8,7 +8,7 @@ from collections.abc import Iterable
 
 from andaaz.checker.invented import ingredients_corrected
 from andaaz.checker.view import Issue, Level, RecipeView
-from andaaz.contracts import CueSense, Line, UnitKind
+from andaaz.contracts import CueSense, Line, Segment, UnitKind
 from andaaz.numbers import variable_letter
 
 
@@ -35,19 +35,19 @@ def check_lines(
             issues.append(view.issue("line_for_every_segment", Level.FAILED, full_id,
                                      "this segment has no line in the recipe."))
             continue
-        pairs = [(line.ingredient_words, _positions(line)) for line in found]
+        pairs = [(line.ingredient_words, _positions(line), line.prep_words) for line in found]
         for item in label.items:
             reading = view.amount(full_id, item.amount_words)
-            expected = (item.ingredient_words, reading.positions if reading else ())
+            expected = (item.ingredient_words, reading.positions if reading else (), item.prep_words)
             if expected in pairs:
                 pairs.remove(expected)
             else:
                 issues.append(view.issue(
                     "line_for_every_item", Level.FAILED, full_id,
-                    "an ingredient or amount she said is missing from the recipe.",
+                    "an ingredient, amount or prep word she said is missing from the recipe.",
                     item.ingredient_words or item.amount_words,
                 ))
-        if any(ingredient or amount for ingredient, amount in pairs):
+        if any(ingredient or amount or prep for ingredient, amount, prep in pairs):
             issues.append(view.issue(
                 "line_counted_once", Level.FAILED, full_id,
                 "the recipe has an ingredient or amount here that no label points at.",
@@ -78,6 +78,8 @@ def _check_line(view: RecipeView, line: Line) -> Iterable[Issue]:
         said = " ".join(word.text for word in segment.words_at(line.amount.positions))
         if line.amount_text != said:
             yield failed("her_words_unchanged", f"her amount was {said!r}.")
+    if not _prep_was_said(segment, line):
+        yield failed("her_words_unchanged", f"her prep words are not as recorded: {line.prep!r}.")
     if line.variable is not None and not _variable_fits(line):
         yield failed("amount_from_parser", f"variable {line.variable} does not fit her unit.")
     if not _ingredient_was_said(view, line):
@@ -91,6 +93,15 @@ def _variable_fits(line: Line) -> bool:
         return line.variable == "count"
     letter = variable_letter(line.amount.unit) if line.amount.unit else None
     return letter is not None and line.variable.rstrip("0123456789") == letter
+
+
+def _prep_was_said(segment: Segment, line: Line) -> bool:
+    """The prep text is exactly the words her positions point at, or both are empty."""
+    if not line.prep_words:
+        return line.prep is None
+    if any(not 1 <= position <= len(segment.words) for position in line.prep_words):
+        return False
+    return line.prep == " ".join(word.text for word in segment.words_at(line.prep_words))
 
 
 def _ingredient_was_said(view: RecipeView, line: Line) -> bool:

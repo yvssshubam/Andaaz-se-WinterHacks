@@ -6,6 +6,7 @@ from pathlib import Path
 import boto3
 import pytest
 from andaaz import ffmpeg, labeller, store
+from boto3.dynamodb.conditions import Key
 from functions.audio.app import Audio
 from functions.begin.app import Begin, UnknownPart
 from functions.check.app import Checking
@@ -276,6 +277,34 @@ def test_the_rule_based_labeller_is_the_default(env, monkeypatch):
     item = part_item(table)
     assert item["labeller_status"] == "rules" and item["label_count"] == 26
     assert item["question_count"] == 2  # the suspect "35 कटोरी" and the unsure correction
+    assert item["line_count"] == check["line_count"] > 0
+
+
+def line_items(table):
+    rows = table.query(KeyConditionExpression=Key("pk").eq(store.recipe_pk(RECIPE))
+                       & Key("sk").begins_with("LINE#"))
+    return rows["Items"]
+
+
+def test_the_check_step_saves_one_line_item_per_ingredient_in_her_words(env, monkeypatch):
+    monkeypatch.delenv(labeller.SETTING, raising=False)
+    table, s3 = env
+    segment, _, check = run_chain(table, s3)
+    segments = saved(s3, segment["segments_key"])["segments"]
+    sentences = {f"P1S{row['number']}": " ".join(word["text"] for word in row["words"])
+                 for row in segments}
+    items = line_items(table)
+    assert len(items) == check["line_count"] and items[0]["sk"] == "LINE#1001"
+    assert [item["sk"] for item in items] == sorted(item["sk"] for item in items)
+    assert all(item["her_words"] == sentences[item["segment_id"]] for item in items)
+    assert {item["segment_id"] for item in items} == set(sentences)  # nothing dropped
+
+
+def test_the_stub_labeller_saves_no_lines(env, monkeypatch):
+    monkeypatch.setenv(labeller.SETTING, "stub")
+    table, s3 = env
+    _, _, check = run_chain(table, s3)
+    assert check["line_count"] == 0 and line_items(table) == []
 
 
 def test_the_stub_setting_invents_nothing(env, monkeypatch):
@@ -320,3 +349,4 @@ def test_a_part_with_no_speech_checks_cleanly(env):
     check = Checking(table, s3, BUCKET).run({"part": part, "segment": segment, "label": label})
     verdict = saved(s3, check["checked_key"])
     assert segment["segment_count"] == 0 and verdict["no_speech"] is True and verdict["not_understood"] == []
+    assert check["line_count"] == 0 and line_items(table) == []

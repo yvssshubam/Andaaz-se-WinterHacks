@@ -4,9 +4,8 @@ import json
 from pathlib import Path
 
 from andaaz.checker import LabelledPart
-from andaaz.checker.invented import first_version
-from andaaz.checker.view import RecipeView
-from andaaz.contracts import Label, Line, Segment, Word, from_plain
+from andaaz.contracts import Label, Segment, Word, from_plain
+from andaaz.lines import build_lines
 from andaaz.segmenter import segment_words
 from andaaz.transcript import words_from_transcribe
 
@@ -77,29 +76,8 @@ def parts_from(name, labels):
 
 
 def correct_lines(parts):
-    """The lines a correct builder makes: one per item, or one for a segment without items."""
-    view = RecipeView(parts)
-    lines = []
-    for full_id, label in view.labels.items():
-        words = view.segments[full_id]
-        for item in label.items or (None,):
-            ingredient = amount = None
-            positions = item.ingredient_words if item else ()
-            if positions:
-                ingredient = " ".join(word.text for word in words.words_at(positions))
-            elif item:
-                first = view.labels[first_version(view, full_id)].items[0].ingredient_words
-                source = view.segments[first_version(view, full_id)]
-                ingredient = " ".join(word.text for word in source.words_at(first))
-            if item:
-                amount = view.amount(full_id, item.amount_words)
-            lines.append(Line(
-                line_number=len(lines) + 1, segment_id=full_id, type=label.type,
-                her_words=words.text, start=words.start, end=words.end, ingredient=ingredient,
-                ingredient_words=positions, amount=amount, cue_sense=label.cue_sense,
-                amount_text=amount and " ".join(w.text for w in words.words_at(amount.positions)),
-            ))
-    return lines
+    """The lines the real builder makes: one per item, or one for a segment without items."""
+    return build_lines(parts)
 
 
 def found(issues):
