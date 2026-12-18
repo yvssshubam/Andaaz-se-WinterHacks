@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 
 import boto3
 from andaaz import auth, store
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 log = logging.getLogger()
@@ -253,6 +254,15 @@ class Api:
             raise
 
 
+def build_s3_client():
+    """Presigned links must be SigV4 on the regional host. The default signs with the old
+    SigV2 against s3.amazonaws.com, which S3 answers with a 307 redirect that a browser
+    upload cannot follow. SigV4 alone still names the global host; "virtual" fixes that."""
+    return boto3.client(
+        "s3", config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"})
+    )
+
+
 _api: Api | None = None
 
 
@@ -265,5 +275,5 @@ def handler(event, context):
             daily_seconds_per_cook=int(os.environ.get("DAILY_MINUTES_PER_COOK", "120")) * 60,
         )
         table = boto3.resource("dynamodb").Table(settings.table_name)
-        _api = Api(table, boto3.client("s3"), settings)
+        _api = Api(table, build_s3_client(), settings)
     return _api.handle(event)

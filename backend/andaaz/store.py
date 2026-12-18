@@ -4,6 +4,8 @@ Numbers in sort keys are zero-padded because DynamoDB sorts keys as text:
 without padding, LINE#10 would sort before LINE#2.
 """
 
+import re
+
 PART_WIDTH = 2
 LINE_WIDTH = 4
 CLIP_WIDTH = 3
@@ -63,3 +65,24 @@ PROFILE_SK = "PROFILE"
 
 def raw_part_key(recipe_id: str, part_number: int) -> str:
     return f"raw/{recipe_id}/part-{part_number:0{PART_WIDTH}d}.webm"
+
+
+def audio_key(recipe_id: str, part_number: int) -> str:
+    return f"audio/{recipe_id}/part-{part_number:0{PART_WIDTH}d}.flac"
+
+
+def stage_key(recipe_id: str, part_number: int, stage: str) -> str:
+    """Saved output of one pipeline stage, e.g. stage="segments" gives
+    stages/{recipe}/part-01.segments.json. Any step can be re-run from these."""
+    return f"stages/{recipe_id}/part-{part_number:0{PART_WIDTH}d}.{stage}.json"
+
+
+def parse_raw_key(key: str) -> tuple[str, int]:
+    """(recipe_id, part_number) from raw/{recipe}/part-{nn}.webm. Raises ValueError otherwise."""
+    match = _RAW_KEY.fullmatch(key)
+    if not match:
+        raise ValueError(f"not a raw part key: {key!r}")
+    return match.group(1), int(match.group(2))
+
+
+_RAW_KEY = re.compile(r"raw/([0-9a-f]{32})/part-(\d{2,})\.webm")

@@ -1,0 +1,108 @@
+{
+  "Comment": "One uploaded part: audio, Transcribe (hi-IN), segments, labeller (stub), checker. Clips and mark-part-done come in later sessions. Every retry stops after 2.",
+  "StartAt": "Begin",
+  "States": {
+    "Begin": {
+      "Type": "Task",
+      "Resource": "${BeginFunctionArn}",
+      "Parameters": {"key.$": "$.object.key", "execution_id.$": "$$.Execution.Id"},
+      "ResultPath": "$.part",
+      "TimeoutSeconds": 30,
+      "Retry": [{"ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 5, "MaxAttempts": 2, "BackoffRate": 2.0}],
+      "Next": "IsDuplicate"
+    },
+    "IsDuplicate": {
+      "Type": "Choice",
+      "Choices": [{"Variable": "$.part.duplicate", "BooleanEquals": true, "Next": "DuplicateEventIgnored"}],
+      "Default": "PrepareAudio"
+    },
+    "DuplicateEventIgnored": {"Type": "Succeed"},
+    "PrepareAudio": {
+      "Type": "Task",
+      "Resource": "${AudioFunctionArn}",
+      "Parameters": {"part.$": "$.part"},
+      "ResultPath": "$.audio",
+      "TimeoutSeconds": 330,
+      "Retry": [{"ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 5, "MaxAttempts": 2, "BackoffRate": 2.0}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "MarkPartFailed"}],
+      "Next": "StartTranscribe"
+    },
+    "StartTranscribe": {
+      "Type": "Task",
+      "Resource": "${TranscribeFunctionArn}",
+      "Parameters": {"action": "start", "part.$": "$.part", "audio.$": "$.audio", "execution_id.$": "$$.Execution.Id"},
+      "ResultPath": "$.transcribe",
+      "TimeoutSeconds": 60,
+      "Retry": [{"ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 5, "MaxAttempts": 2, "BackoffRate": 2.0}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "MarkPartFailed"}],
+      "Next": "WaitForTranscribe"
+    },
+    "WaitForTranscribe": {"Type": "Wait", "Seconds": 20, "Next": "PollTranscribe"},
+    "PollTranscribe": {
+      "Type": "Task",
+      "Resource": "${TranscribeFunctionArn}",
+      "Parameters": {"action": "poll", "part.$": "$.part", "transcribe.$": "$.transcribe"},
+      "ResultPath": "$.transcribe",
+      "TimeoutSeconds": 60,
+      "Retry": [{"ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 5, "MaxAttempts": 2, "BackoffRate": 2.0}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "MarkPartFailed"}],
+      "Next": "IsTranscribeDone"
+    },
+    "IsTranscribeDone": {
+      "Type": "Choice",
+      "Choices": [{"Variable": "$.transcribe.status", "StringEquals": "COMPLETED", "Next": "Segment"}],
+      "Default": "WaitForTranscribe"
+    },
+    "Segment": {
+      "Type": "Task",
+      "Resource": "${SegmentFunctionArn}",
+      "Parameters": {"part.$": "$.part", "transcribe.$": "$.transcribe"},
+      "ResultPath": "$.segment",
+      "TimeoutSeconds": 120,
+      "Retry": [{"ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 5, "MaxAttempts": 2, "BackoffRate": 2.0}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "MarkPartFailed"}],
+      "Next": "LabelStub"
+    },
+    "LabelStub": {
+      "Type": "Task",
+      "Comment": "Labeller not wired yet: returns no labels and says so. S06 puts Bedrock here.",
+      "Resource": "${LabelFunctionArn}",
+      "Parameters": {"part.$": "$.part", "segment.$": "$.segment"},
+      "ResultPath": "$.label",
+      "TimeoutSeconds": 60,
+      "Retry": [{"ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 5, "MaxAttempts": 2, "BackoffRate": 2.0}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "MarkPartFailed"}],
+      "Next": "Check"
+    },
+    "Check": {
+      "Type": "Task",
+      "Resource": "${CheckFunctionArn}",
+      "Parameters": {"part.$": "$.part", "segment.$": "$.segment", "label.$": "$.label"},
+      "ResultPath": "$.checked",
+      "TimeoutSeconds": 60,
+      "Retry": [{"ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 5, "MaxAttempts": 2, "BackoffRate": 2.0}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "MarkPartFailed"}],
+      "Next": "ClipsNotBuiltYet"
+    },
+    "ClipsNotBuiltYet": {"Type": "Succeed", "Comment": "S13 adds the clips step here, then mark part done."},
+    "MarkPartFailed": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${TableName}",
+        "Key": {"pk": {"S.$": "$.part.pk"}, "sk": {"S.$": "$.part.sk"}},
+        "UpdateExpression": "SET #s = :failed, failure = :why, failure_detail = :detail",
+        "ExpressionAttributeNames": {"#s": "status"},
+        "ExpressionAttributeValues": {
+          ":failed": {"S": "failed"},
+          ":why": {"S.$": "$.error.Error"},
+          ":detail": {"S.$": "$.error.Cause"}
+        }
+      },
+      "ResultPath": null,
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": null, "Next": "PartFailed"}],
+      "Next": "PartFailed"
+    },
+    "PartFailed": {"Type": "Fail", "Error": "PartPipelineFailed", "Cause": "See the part item's failure fields in DynamoDB"}
+  }
+}

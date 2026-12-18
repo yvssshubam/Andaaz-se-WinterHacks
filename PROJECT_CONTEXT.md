@@ -2,16 +2,16 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step".
 
-**Last updated:** S03 (done), 2026-12-17
-**Current phase:** S01 deployed to Sydney (stack `andaaz-se`); contracts, number parser, segmenter and checker built (local code only, not deployed)
+**Last updated:** S04 (done), 2026-12-17
+**Current phase:** Part pipeline deployed and run live in Sydney (stack `andaaz-se`): S3 upload to segments and checker report in `stages/`. Labeller is a stub (Bedrock blocked)
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00, S02, S03 | S01 (Bedrock check only) | S04 |
+| S00, S02, S03, S04 | S01 (Bedrock check only) | S05 |
 
-**Partial session details:** S01 is deployed and curl-tested. Left only the P2 Bedrock check (blocked until AWS verifies the account). Stack outputs (not secret): ApiUrl `https://wg72uyy74qtwpb3wghtrs4iave0figzy.lambda-url.ap-southeast-2.on.aws/`, SiteUrl `https://rrkrq2itl5pghb35ii2wvvzzw40vnfpg.lambda-url.ap-southeast-2.on.aws/`, media bucket `andaaz-se-mediabucket-g9uteonxfbaw`, table `andaaz-se-Table-LMCMG65O2J1S`. Deploy with `sam deploy --no-execute-changeset --parameter-overrides AlertEmail=<email> SiteOrigin=<site url without trailing slash>`, show the change set, then `aws cloudformation execute-change-set`.
+**Partial session details:** S01 is deployed and curl-tested. Left only the P2 Bedrock check (blocked until AWS verifies the account). Stack outputs (not secret): ApiUrl `https://wg72uyy74qtwpb3wghtrs4iave0figzy.lambda-url.ap-southeast-2.on.aws/`, SiteUrl (CloudFront) `https://d2n1h4siwsr3ab.cloudfront.net`, media bucket `andaaz-se-mediabucket-g9uteonxfbaw`, table `andaaz-se-Table-LMCMG65O2J1S`. State machine `andaaz-se-part` (output `PartStateMachineArn`). Deploy with `sam deploy --no-execute-changeset --parameter-overrides AlertEmail=<email> SiteOrigin=<site url without trailing slash>`, show the change set, then `aws cloudformation execute-change-set`.
 
 ## Deferred features
 
@@ -21,12 +21,13 @@ None yet.
 
 ## Exact next step
 
-Start S04 (part pipeline, **Sonnet, medium**) from `tasks/S04.md`. The segmenter logic exists (`segmenter.py`, `transcript.py`): wire it into a Lambda. S04 creates AWS resources, so show every command to the user first. If AWS work has to wait, S05 (Opus, medium) needs no AWS. S01 only waits on the Bedrock P2 check.
+Start S05 (labeller, join and second-opinion prompts, eval set; **Opus, medium**) from `tasks/S05.md`. It needs no AWS. The pipeline calls the labeller through `andaaz/labeller.py: label_segments(segments, error_text)`; S06 swaps the stub for Bedrock or a rule-based labeller (Bedrock is still blocked). Rerun the live check any time with `.venv/Scripts/python.exe scripts/run_part.py local/preflight.wav --yes` (about $0.004; asks first). **User instruction for S04: Claude does not commit.** The S04 work and the CloudFront restore are uncommitted; suggested message: `S04: part pipeline to stages, CloudFront restored`. Open: the site bucket has no `index.html` (the site is built in S09 to S16); `https://d2n1h4siwsr3ab.cloudfront.net/` returns 403 until one is uploaded. Media read links (presigned GET) are no longer needed: S13 and S16 serve `clips/` through CloudFront.
 
 ## Session log
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
+| S04 | 2026-12-17 | Sonnet | done | Part pipeline deployed and run live (33 s, 41.6 s of audio). Presigned-link bug from S01 fixed |
 | S03 | 2026-12-17 | Opus | done | Checker, retry contract, join diff, line checks, 74 planted errors |
 | S02 | 2026-12-17 | Opus | done | Contracts, label schema, number parser, segmenter, ratios |
 | S00 | 2026-12-16 | Opus | done | Repo started; `CLAUDE.md`, `TASK.md`, `tasks/` and this file written; design docs copied to `docs/design/`. `TASK.md` split into an index plus one file per session to save tokens |
@@ -81,6 +82,21 @@ S03 additions, `backend/andaaz/checker/`:
 | `tests/eval/planted_errors/*.json` | 74 planted cases, run by `tests/unit/test_planted_errors.py` |
 | `tests/fixtures/labels_part01.json`, `labels_two_parts.json` | Hand-written clean labels |
 
+S04 additions (deployed, live run passed):
+
+| Path | What it is |
+| --- | --- |
+| `backend/statemachines/part.asl.json` | Begin, IsDuplicate, PrepareAudio, StartTranscribe, Wait 20 s, PollTranscribe, Segment, LabelStub, Check, ClipsNotBuiltYet. Any failure goes to MarkPartFailed (DynamoDB write) then Fail. Retries at most 2 |
+| `backend/functions/{begin,audio,transcribe,segment,label,check}/app.py` | One Lambda per step. Each is a class with injected clients (tests use moto) plus a lazy `handler` |
+| `backend/andaaz/ffmpeg.py`, `stages.py`, `partstate.py`, `labeller.py` | ffmpeg command and duration reading; read/write `stages/` JSON; one-call PART update; the stub labeller |
+| `store.py` | `audio_key`, `stage_key(recipe, part, stage)`, `parse_raw_key` |
+| `template.yaml` | `HindiWords` vocabulary (`andaaz-se-hindi-words`), `FfmpegLayer`, 6 functions with 7-day log groups, `PartStateMachine`, EventBridge rule on `raw/` |
+| `scripts/fetch_ffmpeg.py` | Puts a static ffmpeg (from the imageio-ffmpeg wheel, 79 MB) in `layers/ffmpeg/bin/` (gitignored). Run before `sam build` on a fresh clone |
+| `scripts/run_part.py` | Creates a recipe, uploads a wav through the presigned link, waits, prints segments, labels and checker report. Never prints the edit token |
+| `tests/unit/test_part_pipeline.py`, `test_part_state_machine.py` | Lambdas on the real fixture with moto; static checks of the state machine and template |
+
+Stage files per part: `stages/{recipe}/part-{nn}.{transcribe,segments,labels,checked}.json`. PART item fields: status (`uploading`, `processing`, `audio_ready`, `transcribing`, `transcribed`, `segmented`, `labelled`, `checked`, `failed`), execution_id, audio_key, audio_seconds, transcribe_job, transcribe_key, segments_key, word_count, segment_count, labels_key, labeller_status, checked_key, label_count, not_understood_count, question_count, failure, failure_detail.
+
 Levels: `failed` (retry once, then held back), `question` (only the cook can settle it), `note` (stored, never asked).
 
 ## User prerequisites status
@@ -88,7 +104,7 @@ Levels: `failed` (retry once, then held back), `question` (only the cook can set
 | Item | Status | Result |
 | --- | --- | --- |
 | P1 AWS account, CLI, SAM CLI, and `python3` with `pytest` on your machine (the hooks use them) | not done | |
-| P2 In-Region Nova Micro and Nova Lite calls in Sydney, plus Sydney prices (do now) | not done | |
+| P2 In-Region Nova Micro and Nova Lite calls in Sydney, plus Sydney prices (do now) | not done | Bedrock blocked until AWS verifies the account. Sydney Transcribe price not yet checked on a bill |
 | P3 Lambda concurrency limit in Sydney (do now) | done 2026-12-17 | Limit is 10 (all unreserved). Reserved concurrency is impossible, so the template has none. An increase request would be needed for more than 10 parallel Lambdas |
 | P4 Manual `hi-IN` Transcribe batch job in Sydney (do now) | done 2026-12-17 | `local/preflight.wav` (TTS, 41.6 s, 44.1 kHz mono wav): job completed in about 45 s, 105 words, mean word confidence 0.853, no custom vocabulary. Output saved as `tests/fixtures/transcribe_part01.json` (account id redacted). Cost about $0.004. Output uses Devanagari digits as numerals ("35 कटोरी" for a spoken amount, probably "saade teen"), a real misheard-amount case for S08 |
 | P5 10-minute Chrome recording, screen on | not done | |
@@ -153,7 +169,7 @@ These are settled. Do not reopen them without the user.
 | S01 | Multipart `complete` and abort endpoints not built; S09 | |
 
 | S01 | Keep Map state `MaxConcurrency` at 2 to 3 (account limit is 10). No concurrency increase request yet | User's choice |
-| S01 | **CloudFront refused** (account must be verified; support case open). Using the CLAUDE.md fallback: site served by Lambda `SiteFunction` (function URL, reads the private site bucket, serves `/config.json` with the API URL); media through presigned S3 links; no CloudFront or OAC. Both buckets private, no public policies. Template parameter `MediaCorsOrigin` is now `SiteOrigin` (API CORS and media bucket CORS) | Account verification. Add CloudFront back once verified. Media read links (GET presign) are not built yet: needed by S13/S16 |
+| S01 | (SUPERSEDED by the next row, 2026-12-18) **CloudFront refused** (account must be verified; support case open). Using the CLAUDE.md fallback: site served by Lambda `SiteFunction` (function URL, reads the private site bucket, serves `/config.json` with the API URL); media through presigned S3 links; no CloudFront or OAC. Both buckets private, no public policies. Template parameter `MediaCorsOrigin` is now `SiteOrigin` (API CORS and media bucket CORS) | Account verification. Add CloudFront back once verified. Media read links (GET presign) are not built yet: needed by S13/S16 |
 | S01 | Bedrock also blocked until verification. Stay stubbed behind interfaces; add a rule-based labeller as a fallback (S05) | User's decision |
 | S02 | A segment has one label, but a label has a list of `items`, so "jeera aur haldi daalo" keeps both ingredients. Each item becomes its own `LINE#` | One label per segment is a checker rule |
 | S02 | Segments cut at pauses of 0.15 s or more, plus before an amount or a correction that directly follows a finished amount. Punctuation is ignored. Under 0.6 s, a pause never splits a number from its unit | In the fixture the gap before "do teen hari mirch" is 0.05 s, so no pause threshold can find it. 0.15 was chosen on one TTS clip: check it on P8 recordings |
@@ -167,6 +183,21 @@ These are settled. Do not reopen them without the user.
 | S03 | A correction that names no ingredient must replace the last amount before it | Stops a salt correction landing on rice |
 | S03 | A clip starts up to 3 s before its sentence, at the end of the one before | "35" has almost no time of its own in Transcribe |
 | S03 | `from_plain` never converts types ("false" is refused) | Nova does not enforce the schema |
+
+| S04 | Audio step writes mono 16 kHz FLAC (`audio/{recipe}/part-{nn}.flac`), not an m4a copy | A browser WebM holds Opus, which m4a cannot carry; FLAC is lossless and Transcribe's preferred input. The task text said "m4a or similar" |
+| S04 | The stub labeller returns **zero labels** and says `labeller_status: not_wired`. The checker then puts every segment on the "We didn't understand" list | CLAUDE.md section 6: a stub must never return plausible fake data. It is also the honest state of an unlabelled part |
+| S04 | Check Lambda writes the verdict to `stages/` and counts to PART, but no `LINE#` items | LINE items need a real labeller (S06) |
+| S04 | The ffmpeg binary is copied from `/opt/bin` to `/tmp` and chmod-ed at run time | A layer zipped on Windows loses the execute bit |
+| S04 | `Begin` claims a part with a conditional write on `execution_id`. A second execution for the same part ends as `DuplicateEventIgnored`; a retry of the same execution, or a part in `failed`, is let through. A raw object with no PART item is refused | S3 events can arrive twice |
+| S04 | Transcribe word list (`HindiWords`, in the template): dedh, dhai, sawa, paune, paav, chutki, plus saade. The nukta letters must be the single character U+095D. A separate nukta mark U+093C is rejected | Checked live with a probe vocabulary (deleted). The vocabulary did not change the "35 कटोरी" result on the fixture |
+| S04 | No Map state this session, so `MaxConcurrency` is still undecided (2 to 3 when S09 adds it) | Lambda limit is 10 |
+| S04 | Fixed an S01 bug: the API signed presigned links with SigV2 on `s3.amazonaws.com`, so S3 answered 307. `build_s3_client()` now uses SigV4 and virtual addressing, giving the regional host | Found by the first real upload. Would have broken browser uploads |
+| S04 | The API still has no "complete upload" route. `scripts/run_part.py` completes the multipart upload with the user's own credentials | S09 builds the route. The browser must never hold AWS keys |
+| S04 | `awscrt` added to `requirements.txt` | boto3 cannot read `aws login` credentials without it (needed by `scripts/`) |
+| S04 | User told Claude not to commit in S04; `git commit` is also denied in `.claude/settings.json`. This overrides CLAUDE.md section 1 end step 5 for this session | User's instruction |
+
+| S04+ | **CloudFront restored** (AWS Support unlocked it, 2026-12-18), replacing the Lambda-URL fallback. `OriginAccessControl` + `Distribution` (default origin: site bucket; `clips/*`, `out/*`, `utensils/*` to the media bucket; `raw/ audio/ stages/ frames/` have no route). `SiteBucketPolicy` and `MediaBucketPolicy` allow only `cloudfront.amazonaws.com` with an `AWS:SourceArn` condition on this distribution. Both buckets keep the public access block. `SiteFunction`, its log group and `backend/functions/site/` plus `tests/unit/test_site.py` deleted. API CORS = the distribution domain. Media bucket CORS stays on parameter `SiteOrigin` (a direct reference would be a dependency cycle), set to the CloudFront URL in a second deploy | The design as first written; no custom domain (no `us-east-1` ACM). Two change sets were shown and approved: first adds CloudFront, second sets the media CORS |
+| S04+ | `config.json` (`{"api_url": ...}`) is now a plain object in the site bucket (it used to be built by the site Lambda). Uploaded by hand once. S12 must upload it as part of publishing the site, and re-upload if `ApiUrl` ever changes | No Lambda to build it any more |
 
 Add rows like: `S06 | Kept Nova Micro | 26/28 labels right, 0 invented numbers`.
 
@@ -182,17 +213,20 @@ Add rows like: `S06 | Kept Nova Micro | 26/28 labels right, 0 invented numbers`.
 7. **Digit words get almost no time in Transcribe** ("35" lasts 0.02 s in the fixture, after a 1.1 s gap that holds the real speech). Clips for a digit word must start before that gap (S08, S13).
 8. **The Hindi word tables need a native check**: `rules/number_words.py`.
 
+10. **The failure path of the state machine is not verified live** (Catch to `MarkPartFailed`, the DynamoDB write of `$.error.Error` and `$.error.Cause`). Unit tests cover the Lambdas and the shape of the definition only. A cheap check: upload a non-audio file (no Transcribe cost) and look at the PART item.
+11. **Slow uplink from this machine:** 3.7 MB took 79 s (and 120 s was not enough once). S09 needs retries, progress and patient timeouts for uploads from India to Sydney.
+12. **Orphan data from S04 testing:** four unfinished multipart uploads under `raw/` (expire by the lifecycle rule after 1 day) and a few test recipes in DynamoDB (`3d6c4b78...`, `5b81c103...`, `cbbe3602...`, `13929862...` never ran; `a6bfde90...` is the good run).
+13. **Transcribe cost and speed, first real number:** 41.6 s of audio cost about $0.004 (estimate at $0.006 a minute; the Sydney price is not yet read from a bill). Whole run from upload complete to `checked` took 33 s: audio 6 s, Transcribe 16 s, rest 11 s.
+14. **Real-run output notes for S08:** Transcribe still gives "35 कटोरी" for the amount after "और", and "4 लोगों" as a digit. The checker raised one question (the suspect 35). Segment S9 "अरे जीरा तो पहले डालना था" shows an out-of-order moment for S07.
+
 9. **What the checker cannot catch:** a label that is plausible but wrong, such as a wrong time tag or a real food word from another meaning. S07 adds time tag and pan rules; the rest depends on the labeller eval (S05, S06).
 
 ## Test results
 
-- S03: `.venv/Scripts/python.exe -m pytest -q`: 484 passed, 5 xfailed (rule areas for S07, S08, S13). 74 of 74 planted errors caught. No AWS calls made.
-
-- S02: `.venv/Scripts/python.exe -m pytest -q`: 372 passed, 0 failed. No AWS calls made.
-- Fixture words under 0.5 confidence (position, word, score): 5 बनाएंगे 0.107, 11 रातभर 0.384, 32 भुनो 0.346, 56 पौने 0.296, 57 दो 0.348, 62 "35" 0.268, 71 डेढ़ 0.01, 74 तीन 0.401, 79 थोड़ी 0.058, 83 सीटी 0.324, 100 प्याज 0.324.
-
-- S01: `.venv/Scripts/python.exe -m pytest -q`: 37 passed, 0 failed. `sam validate --lint`: valid. `sam build`: ok. Live curl test against the deployed API: create recipe 201; write with no token 403; wrong token 403; right token 201. SiteFunction `/config.json` 200. Roles checked: SiteFunction reads the site bucket only; ApiFunction has DynamoDB Get/Put/Update on the table and S3 Put/Abort on `raw/*` only.
+- CloudFront restore (2026-12-18): `pytest tests/unit`: 510 passed, 5 xfailed (new `test_template_cloudfront.py`, 5 tests; removed `test_site.py`). `ruff` clean, `sam validate --lint` valid. Live through `https://d2n1h4siwsr3ab.cloudfront.net`: `/` and `/index.html` 200 text/html, `/config.json` 200, `clips/` test object 200 and byte-identical (sha256 match), `audio/` and `raw/` 403, http redirects 301, direct S3 URLs of both buckets 403, API preflight returns `Access-Control-Allow-Origin` of the CloudFront URL. Test objects deleted; only `config.json` left in the site bucket.
+- S04: `.venv/Scripts/python.exe -m pytest -q`: 516 passed, 5 xfailed (rule areas for S07, S08, S13). `ruff check backend tests scripts`: clean. `sam validate --lint`: valid. Live: `scripts/run_part.py local/preflight.wav --yes` ran S3 to EventBridge to Step Functions to `checked` in 33 s, 26 segments from 105 words, 0 labels (stub), 26 on the "We didn't understand" list, 1 question. First attempts failed on the presigned-link bug and a 120 s read timeout (fixed, see decisions).
+- Earlier: S03 484 passed and 74 of 74 planted errors caught; S02 372 passed; S01 37 passed plus a live curl test of the API (create 201, no token 403, wrong token 403, right token 201). No test calls AWS.
 
 ## Pending work
 
-S01 remainder (Bedrock check) and S04 to S18 (`tasks/`), and prerequisites P1 to P8 (`TASK.md`).
+S01 remainder (Bedrock check) and S05 to S18 (`tasks/`), and prerequisites P1 to P8 (`TASK.md`).

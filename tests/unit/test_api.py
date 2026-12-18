@@ -195,3 +195,17 @@ def test_token_and_presigned_urls_never_logged(env, caplog):
     assert body["upload_id"] not in logs
     assert body["upload_urls"][0] not in logs
     assert "X-Amz-Signature" not in logs
+
+
+def test_presigned_upload_links_are_sigv4_on_the_regional_host(env):
+    from urllib.parse import urlparse
+
+    from functions.api.app import build_s3_client
+
+    url = build_s3_client().generate_presigned_url(
+        "upload_part",
+        Params={"Bucket": BUCKET, "Key": "raw/x/part-01.webm", "UploadId": "u", "PartNumber": 1},
+        ExpiresIn=900,
+    )
+    assert urlparse(url).netloc == f"{BUCKET}.s3.{REGION}.amazonaws.com"
+    assert "X-Amz-Algorithm=AWS4-HMAC-SHA256" in url and "Signature=" in url

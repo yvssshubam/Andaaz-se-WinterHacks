@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Andaaz Se foundation (Sydney, ap-southeast-2). Private media and site buckets, DynamoDB, API and site function URLs (no CloudFront while the account is unverified), budgets.
+Description: Andaaz Se foundation and part pipeline (Sydney, ap-southeast-2). Private media and site buckets, DynamoDB, CloudFront with origin access control in front of both buckets, API function URL, budgets.
 
 Parameters:
   AlertEmail:
@@ -9,7 +9,7 @@ Parameters:
   SiteOrigin:
     Type: String
     Default: "*"
-    Description: Origin of the site function URL. Used for API CORS and for browser uploads to the media bucket. Set it after the first deploy (the URL is in the SiteUrl output).
+    Description: Browser origin allowed to PUT upload parts to the media bucket. Set it to the CloudFront URL (SiteUrl output) after the distribution exists. It cannot reference the distribution directly, because that would be a dependency cycle.
   DailyMinutesPerCook:
     Type: Number
     Default: 120
@@ -66,6 +66,74 @@ Resources:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
 
+  OriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub ${AWS::StackName}-oac
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2
+        PriceClass: PriceClass_All
+        Origins:
+          - Id: site
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            S3OriginConfig: {OriginAccessIdentity: ""}
+          - Id: media
+            DomainName: !GetAtt MediaBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            S3OriginConfig: {OriginAccessIdentity: ""}
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
+          Compress: true
+        CacheBehaviors:
+          # Only the kept prefixes are served. raw/, audio/, stages/ and frames/ are never public.
+          - {PathPattern: "clips/*", TargetOriginId: media, ViewerProtocolPolicy: redirect-to-https, CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6}
+          - {PathPattern: "out/*", TargetOriginId: media, ViewerProtocolPolicy: redirect-to-https, CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6}
+          - {PathPattern: "utensils/*", TargetOriginId: media, ViewerProtocolPolicy: redirect-to-https, CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6}
+
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource: !Sub ${SiteBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+
+  MediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MediaBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource:
+              - !Sub ${MediaBucket.Arn}/clips/*
+              - !Sub ${MediaBucket.Arn}/out/*
+              - !Sub ${MediaBucket.Arn}/utensils/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+
   Table:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -118,35 +186,255 @@ Resources:
       FunctionUrlConfig:
         AuthType: NONE  # access control is the per-recipe edit token, checked in code
         Cors:
-          AllowOrigins: [!Ref SiteOrigin]
+          AllowOrigins: [!Sub "https://${Distribution.DomainName}"]
           AllowMethods: [POST]
           AllowHeaders: [content-type, x-edit-token]
           MaxAge: 3600
 
-  SiteLogGroup:
+  # ---- Part pipeline (S04): S3 -> EventBridge -> Step Functions ----
+
+  # Transcribe hears Hindi amount words badly; the word list nudges it. Devanagari, as
+  # Transcribe requires: dedh, dhai, sawa, paune, paav, chutki, saade. The nukta letter must be
+  # the single character U+095D: Transcribe rejects a separate nukta mark U+093C (checked live).
+  HindiWords:
+    Type: AWS::Transcribe::Vocabulary
+    Properties:
+      VocabularyName: !Sub ${AWS::StackName}-hindi-words
+      LanguageCode: hi-IN
+      Phrases:
+        - "\u0921\u0947\u095D"
+        - "\u0922\u093E\u0908"
+        - "\u0938\u0935\u093E"
+        - "\u092A\u094C\u0928\u0947"
+        - "\u092A\u093E\u0935"
+        - "\u091A\u0941\u091F\u0915\u0940"
+        - "\u0938\u093E\u095D\u0947"
+
+  # ffmpeg binary: run scripts/fetch_ffmpeg.py once; it fills layers/ffmpeg/bin/ffmpeg
+  FfmpegLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub ${AWS::StackName}-ffmpeg
+      ContentUri: layers/ffmpeg/
+      CompatibleRuntimes: [python3.12]
+      CompatibleArchitectures: [x86_64]
+      RetentionPolicy: Delete
+
+  BeginLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-site
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-begin
       RetentionInDays: 7
 
-  SiteFunction:
+  BeginFunction:
     Type: AWS::Serverless::Function
-    DependsOn: SiteLogGroup
+    DependsOn: BeginLogGroup
     Properties:
-      FunctionName: !Sub ${AWS::StackName}-site
+      FunctionName: !Sub ${AWS::StackName}-begin
+      Description: "Part pipeline: read the uploaded key and claim the part"
       CodeUri: backend/
-      Handler: functions/site/app.handler
+      Handler: functions/begin/app.handler
       Environment:
         Variables:
-          SITE_BUCKET: !Ref SiteBucket
-          API_URL: !GetAtt ApiFunctionUrl.FunctionUrl
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
       Policies:
         - Statement:
             - Effect: Allow
-              Action: s3:GetObject
-              Resource: !Sub ${SiteBucket.Arn}/*
-      FunctionUrlConfig:
-        AuthType: NONE  # the site is public; the bucket stays private
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+
+  AudioLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-audio
+      RetentionInDays: 7
+
+  AudioFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: AudioLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-audio
+      Description: "Part pipeline: ffmpeg turns the recording into mono FLAC"
+      CodeUri: backend/
+      Handler: functions/audio/app.handler
+      Layers: [!Ref FfmpegLayer]
+      MemorySize: 1536
+      Timeout: 300
+      EphemeralStorage: {Size: 2048}
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub ${MediaBucket.Arn}/raw/*
+            - Effect: Allow
+              Action: [s3:PutObject]
+              Resource: !Sub ${MediaBucket.Arn}/audio/*
+
+  TranscribeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-transcribe
+      RetentionInDays: 7
+
+  TranscribeFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: TranscribeLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-transcribe
+      Description: "Part pipeline: start and poll one hi-IN Transcribe batch job"
+      CodeUri: backend/
+      Handler: functions/transcribe/app.handler
+      Timeout: 30
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+          VOCABULARY_NAME: !Sub ${AWS::StackName}-hindi-words
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub ${MediaBucket.Arn}/audio/*
+            - Effect: Allow
+              Action: [s3:PutObject]
+              Resource: !Sub ${MediaBucket.Arn}/stages/*
+            - Effect: Allow
+              Action: [transcribe:StartTranscriptionJob, transcribe:GetTranscriptionJob]
+              Resource: "*"  # job names are only known at run time
+
+  SegmentLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-segment
+      RetentionInDays: 7
+
+  SegmentFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: SegmentLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-segment
+      Description: "Part pipeline: transcript words become segments S1, S2..."
+      CodeUri: backend/
+      Handler: functions/segment/app.handler
+      MemorySize: 512
+      Timeout: 60
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub ${MediaBucket.Arn}/stages/*
+
+  LabelLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-label
+      RetentionInDays: 7
+
+  LabelFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: LabelLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-label
+      Description: "Part pipeline: labeller (stub until S06)"
+      CodeUri: backend/
+      Handler: functions/label/app.handler
+      Timeout: 30
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub ${MediaBucket.Arn}/stages/*
+
+  CheckLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-check
+      RetentionInDays: 7
+
+  CheckFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: CheckLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-check
+      Description: "Part pipeline: checker on the labeller's answer"
+      CodeUri: backend/
+      Handler: functions/check/app.handler
+      MemorySize: 512
+      Timeout: 60
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub ${MediaBucket.Arn}/stages/*
+  PartStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub ${AWS::StackName}-part
+      Type: STANDARD
+      DefinitionUri: backend/statemachines/part.asl.json
+      DefinitionSubstitutions:
+        BeginFunctionArn: !GetAtt BeginFunction.Arn
+        AudioFunctionArn: !GetAtt AudioFunction.Arn
+        TranscribeFunctionArn: !GetAtt TranscribeFunction.Arn
+        SegmentFunctionArn: !GetAtt SegmentFunction.Arn
+        LabelFunctionArn: !GetAtt LabelFunction.Arn
+        CheckFunctionArn: !GetAtt CheckFunction.Arn
+        TableName: !Ref Table
+      Policies:
+        - LambdaInvokePolicy: {FunctionName: !Ref BeginFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref AudioFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref TranscribeFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref SegmentFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref LabelFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref CheckFunction}
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt Table.Arn
+      Events:
+        RawPartUploaded:
+          Type: EventBridgeRule
+          Properties:
+            Pattern:
+              source: [aws.s3]
+              detail-type: [Object Created]
+              detail:
+                bucket: {name: [!Ref MediaBucket]}
+                object: {key: [{prefix: raw/}]}
+            InputPath: $.detail
+            RetryPolicy: {MaximumRetryAttempts: 2}
 
   MonthlyBudget:
     Type: AWS::Budgets::Budget
@@ -168,10 +456,16 @@ Resources:
 
 Outputs:
   SiteUrl:
-    Value: !GetAtt SiteFunctionUrl.FunctionUrl
+    Value: !Sub https://${Distribution.DomainName}
+  DistributionId:
+    Value: !Ref Distribution
+  SiteBucketName:
+    Value: !Ref SiteBucket
   ApiUrl:
     Value: !GetAtt ApiFunctionUrl.FunctionUrl
   MediaBucketName:
     Value: !Ref MediaBucket
   TableName:
     Value: !Ref Table
+  PartStateMachineArn:
+    Value: !Ref PartStateMachine
