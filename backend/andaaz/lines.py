@@ -11,13 +11,27 @@ from collections.abc import Iterable
 
 from andaaz.checker.invented import first_version
 from andaaz.checker.view import LabelledPart, RecipeView
-from andaaz.contracts import Label, LabelItem, Line, Segment, SegmentType
+from andaaz.contracts import Label, LabelItem, Line, ReadingStatus, Segment, SegmentType
 
 # LINE# sort keys are 4 digits wide. Part 1 owns 1001 to 1999, part 2 owns 2001 to 2999,
 # so parts that run in parallel can never write the same key. S10 may renumber after
 # the join, in recipe order.
 LINES_PER_PART = 1000
 MAX_PART_NUMBER = 9
+
+
+# What the card shows for a suspected misheard amount ("35 कटोरी"), next to her clip.
+# Her words stay stored on the line; the card never shows the misheard number.
+AMOUNT_UNCLEAR = "amount unclear"
+
+
+def amount_for_card(line: Line) -> str | None:
+    """Her amount as the recipe card may show it. A suspected misheard amount shows
+    "amount unclear" (with her clip) until her answer replaces the line, also when
+    she skips the question."""
+    if line.amount is not None and line.amount.status is ReadingStatus.SUSPECT:
+        return AMOUNT_UNCLEAR
+    return line.amount_text
 
 
 class TooManyLines(ValueError):

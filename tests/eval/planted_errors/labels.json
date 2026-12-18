@@ -3,42 +3,35 @@
   {"name": "skipped step", "recipe": "labels_part01", "drop": ["P1S17"], "expect": [["one_label_each", "P1S17"]]},
   {"name": "two labels for one segment", "recipe": "labels_part01", "repeat": ["P1S4"], "expect": [["one_label_each", "P1S4"]]},
   {"name": "label for a segment that does not exist", "recipe": "labels_part01", "set": {"P1S2": {"segment_id": "S40"}}, "expect": [["one_label_each", null], ["one_label_each", "P1S2"]]},
-
   {"name": "cue points at a missing word", "recipe": "labels_part01", "set": {"P1S7": {"cue_words": [2, 3, 9]}}, "expect": [["positions_exist", "P1S7"]]},
   {"name": "amount points at a missing word", "recipe": "labels_part01", "set": {"P1S14": {"items": [{"ingredient_words": [1], "amount_words": [3, 4], "prep_words": []}]}}, "expect": [["positions_exist", "P1S14"]]},
   {"name": "positions counted from zero", "recipe": "labels_part01", "set": {"P1S14": {"items": [{"ingredient_words": [0], "amount_words": [1, 2], "prep_words": []}]}}, "expect": [["positions_exist", "P1S14"]]},
   {"name": "ingredient words in jumbled order", "recipe": "labels_part01", "set": {"P1S16": {"items": [{"ingredient_words": [4, 3], "amount_words": [1, 2], "prep_words": []}]}}, "expect": [["positions_exist", "P1S16"]]},
   {"name": "same word pointed at twice", "recipe": "labels_part01", "set": {"P1S7": {"cue_words": [2, 2, 3]}}, "expect": [["positions_exist", "P1S7"]]},
-
   {"name": "amount left out of its item", "recipe": "labels_part01", "set": {"P1S4": {"items": [{"ingredient_words": [5], "amount_words": [], "prep_words": []}]}}, "expect": [["number_is_used", "P1S4"]]},
   {"name": "range left out of its item", "recipe": "labels_part01", "set": {"P1S16": {"items": [{"ingredient_words": [3, 4], "amount_words": [], "prep_words": []}]}}, "expect": [["number_is_used", "P1S16"]]},
   {"name": "pinch of hing called chit-chat", "recipe": "labels_part01", "set": {"P1S11": {"type": "not_about_recipe", "items": []}}, "expect": [["number_is_used", "P1S11"]]},
   {"name": "three whistles called chit-chat", "recipe": "labels_part01", "set": {"P1S18": {"type": "not_about_recipe", "cue_sense": "none", "cue_words": [], "linked_segment": null}}, "expect": [["number_is_used", "P1S18"]]},
   {"name": "second ingredient's amount dropped", "recipe": "labels_two_parts", "set": {"P2S4": {"items": [{"ingredient_words": [3], "amount_words": [1, 2], "prep_words": []}, {"ingredient_words": [6], "amount_words": [], "prep_words": []}]}}, "expect": [["number_is_used", "P2S4"]]},
   {"name": "adding oil labelled as a cue", "recipe": "labels_two_parts", "set": {"P1S1": {"type": "done_when_cue", "cue_sense": "look", "cue_words": [3, 4, 5], "items": []}}, "expect": [["number_is_used", "P1S1"]]},
-
   {"name": "ten minutes given to an ingredient", "recipe": "labels_two_parts", "set": {"P1S6": {"items": [{"ingredient_words": [2], "amount_words": [4, 5], "prep_words": []}]}}, "expect": [["amount_from_parser", "P1S6"]]},
   {"name": "the verb do read as an amount", "recipe": "labels_part01", "set": {"P1S5": {"items": [{"ingredient_words": [1], "amount_words": [4], "prep_words": []}]}}, "expect": [["amount_from_parser", "P1S5"]]},
   {"name": "one item covering two amounts", "recipe": "labels_two_parts", "set": {"P2S4": {"items": [{"ingredient_words": [3], "amount_words": [1, 2, 4, 5], "prep_words": []}]}}, "expect": [["amount_from_parser", "P2S4"]]},
-
   {"name": "the verb named as the ingredient", "recipe": "labels_part01", "set": {"P1S6": {"items": [{"ingredient_words": [4], "amount_words": [], "prep_words": []}]}}, "expect": [["ingredient_in_her_words", "P1S6"]]},
   {"name": "the cooker named as the ingredient", "recipe": "labels_part01", "set": {"P1S4": {"items": [{"ingredient_words": [1], "amount_words": [3, 4], "prep_words": []}]}}, "expect": [["ingredient_in_her_words", "P1S4"]]},
   {"name": "the number named as the ingredient", "recipe": "labels_part01", "set": {"P1S16": {"items": [{"ingredient_words": [1, 2], "amount_words": [1, 2], "prep_words": []}]}}, "expect": [["ingredient_in_her_words", "P1S16"]]},
   {"name": "an amount with no ingredient", "recipe": "labels_part01", "set": {"P1S12": {"items": [{"ingredient_words": [], "amount_words": [2, 3, 4], "prep_words": []}]}}, "expect": [["ingredient_in_her_words", "P1S12"]]},
   {"name": "rice and water amounts swapped", "recipe": "labels_two_parts", "set": {"P2S4": {"items": [{"ingredient_words": [3], "amount_words": [4, 5], "prep_words": []}, {"ingredient_words": [6], "amount_words": [1, 2], "prep_words": []}]}}, "expect": [["amount_by_its_ingredient", "P2S4"]]},
-
   {"name": "ingredient line with no ingredient", "recipe": "labels_part01", "set": {"P1S22": {"items": []}}, "expect": [["label_is_complete", "P1S22"]]},
   {"name": "ingredient in a line called chit-chat", "recipe": "labels_part01", "set": {"P1S6": {"type": "not_about_recipe"}}, "expect": [["label_is_complete", "P1S6"], ["cue_after_its_step", "P1S7"]]},
   {"name": "cue without a sense", "recipe": "labels_part01", "set": {"P1S7": {"cue_sense": "none"}}, "expect": [["label_is_complete", "P1S7"]]},
   {"name": "cue without her words", "recipe": "labels_part01", "set": {"P1S7": {"cue_words": []}}, "expect": [["label_is_complete", "P1S7"]]},
-
   {"name": "cue on a step five minutes later", "recipe": "labels_part01", "set": {"P1S7": {"linked_segment": "S17"}}, "expect": [["cue_after_its_step", "P1S7"]]},
   {"name": "cue on a line that is not a step", "recipe": "labels_part01", "set": {"P1S7": {"linked_segment": "S2"}}, "expect": [["cue_after_its_step", "P1S7"]]},
   {"name": "jab cue jumping past its tab step", "recipe": "labels_two_parts", "set": {"P1S3": {"linked_segment": "S6"}}, "expect": [["cue_after_its_step", "P1S3"]]},
   {"name": "cue on another pan", "recipe": "labels_part01", "set": {"P1S7": {"vessel": "B"}}, "expect": [["cue_on_its_pan", "P1S7"]]},
   {"name": "cue linked to itself", "recipe": "labels_part01", "set": {"P1S7": {"linked_segment": "S7"}}, "expect": [["link_exists", "P1S7"]]},
   {"name": "link to a missing segment", "recipe": "labels_part01", "set": {"P1S7": {"linked_segment": "S99"}}, "expect": [["link_exists", "P1S7"]]},
-
   {"name": "salt correction landing on rice", "recipe": "labels_part01", "set": {"P1S15": {"linked_segment": "S12"}}, "expect": [["correction_target", "P1S15"]]},
   {"name": "correction of a later line", "recipe": "labels_part01", "set": {"P1S15": {"linked_segment": "S16"}}, "expect": [["correction_target", "P1S15"]]},
   {"name": "correction of a line without an amount", "recipe": "labels_part01", "set": {"P1S15": {"linked_segment": "S6"}}, "expect": [["correction_target", "P1S15"]]},
@@ -49,5 +42,11 @@
   {"name": "a participle that is not in her sentence", "recipe": "labels_part01", "set": {"P1S16": {"items": [{"ingredient_words": [4], "amount_words": [1, 2], "prep_words": [3]}]}}, "expect": [["prep_words_describe", "P1S16"]]},
   {"name": "prep words after the ingredient", "recipe": "labels_part01", "set": {"P1S6": {"items": [{"ingredient_words": [3], "amount_words": [], "prep_words": [4]}]}}, "expect": [["prep_words_describe", "P1S6"]]},
   {"name": "prep words on a correction with no ingredient", "recipe": "labels_part01", "set": {"P1S15": {"items": [{"ingredient_words": [], "amount_words": [4, 5], "prep_words": [3]}]}}, "expect": [["prep_words_describe", "P1S15"]]},
-  {"name": "optional flag on a plain add", "recipe": "labels_part01", "set": {"P1S14": {"flags": ["verb_elided", "optional"]}}, "expect": [["label_is_complete", "P1S14"]]}
+  {"name": "optional flag on a plain add", "recipe": "labels_part01", "set": {"P1S14": {"flags": ["verb_elided", "optional"]}}, "expect": [["label_is_complete", "P1S14"]]},
+  {"name": "recap line adds again", "recipe": "labels_part01", "set": {"P1S22": {"vessel_event": "add"}}, "expect": [["recap_adds_nothing", "P1S22"]]},
+  {"name": "promise labelled as an add", "recipe": "labels_part01", "set": {"P1S19": {"vessel_event": "add"}}, "expect": [["promise_adds_nothing", "P1S19"]]},
+  {"name": "forgot line with no quoted words", "recipe": "labels_part01", "set": {"P1S9": {"time_tag_words": []}}, "expect": [["move_has_quoted_words", "P1S9"]]},
+  {"name": "earlier line with no quoted words", "recipe": "labels_part01", "set": {"P1S9": {"time_tag": "earlier", "time_tag_words": []}}, "expect": [["move_has_quoted_words", "P1S9"]]},
+  {"name": "one letter for kadhai and tawa", "recipe": "labels_two_parts", "set": {"P1S7": {"vessel": "A"}}, "expect": [["pan_letters_agree", "P1S7"]]},
+  {"name": "transfer that names nothing", "recipe": "labels_two_parts", "set": {"P1S6": {"vessel_event": "transfer"}}, "expect": [["transfer_names_source", "P1S6"]]}
 ]

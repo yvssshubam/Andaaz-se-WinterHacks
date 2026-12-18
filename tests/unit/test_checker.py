@@ -60,16 +60,22 @@ def test_the_fixture_labels_match_the_segments():
     assert [plain(row["words"]) for row in rows] == [plain(s.text) for s in segments]
 
 
-def test_the_pulao_asks_exactly_two_questions():
+def test_the_pulao_asks_exactly_these_questions():
     parts = parts_from("labels_part01", raw_labels("labels_part01"))
     report = check_recipe(parts)
-    assert found(report.questions) == {
-        ("misheard_amount", "P1S13"),  # 35 katori
-        ("low_confidence_amount", "P1S15"),  # dedh at 0.01, and it is a correction
+    assert {(issue.rule, issue.segment_id, issue.blocking) for issue in report.questions} == {
+        ("misheard_amount", "P1S13", True),  # 35 katori: a suspected misheard amount always blocks
+        ("low_confidence_amount", "P1S15", True),  # dedh at 0.01, and it is a correction
+        # S07, with no second opinion given: the move is asked about
+        ("move_needs_answer", "P1S9", True),  # jeera to pehle daalna tha
+        ("prep_never_added", "P1S8", False),  # tamatar cut, never added
+        ("promise_kept", "P1S19", False),  # baad mein dhaniya
+        ("recap_only", "P1S26", False),  # matar only in the recap
     }
-    assert found(report.notes) == {
+    assert found(issue for issue in report.notes if issue.rule == "low_confidence_amount") == {
         ("low_confidence_amount", "P1S12"), ("low_confidence_amount", "P1S16"),
     }
+    assert report.failures == ()
 
 
 # Heard right
@@ -353,12 +359,10 @@ def test_no_label_can_crash_the_checker_or_slip_through():
 
 def test_every_report_says_what_was_not_checked():
     report = check_part(LabelledPart(1, SEGMENTS, ()))
-    assert report.not_checked == (
-        "vessels", "time_tags", "texture", "sensitive_amounts", "pictures",
-    )
+    assert report.not_checked == ("texture", "sensitive_amounts", "pictures")
 
 
 @pytest.mark.parametrize("area", NOT_BUILT)
-@pytest.mark.xfail(raises=NotImplementedError, strict=True, reason="built in S07, S08 and S13")
+@pytest.mark.xfail(raises=NotImplementedError, strict=True, reason="built in S08 and S13")
 def test_rule_areas_still_to_build(area):
     list(NOT_BUILT[area](RecipeView([])))

@@ -1,0 +1,13 @@
+{
+  "note": "Hand-written labels for the measuring doc's dal, tadka and cashew garnish example (S07), not model output. Fields left out are empty. S5 'isme' carries the labeller's thread letter B.",
+  "parts": [[
+    {"words": "cooker mein dal paani haldi namak", "label": {"type": "ingredient_amount", "time_tag": "now", "vessel_event": "add", "vessel": "A", "vessel_words": [1, 2], "items": [{"ingredient_words": [3], "amount_words": [], "prep_words": []}, {"ingredient_words": [4], "amount_words": [], "prep_words": []}, {"ingredient_words": [5], "amount_words": [], "prep_words": []}, {"ingredient_words": [6], "amount_words": [], "prep_words": []}], "flags": ["verb_elided"]}},
+    {"words": "teen seeti aane do", "label": {"type": "done_when_cue", "cue_sense": "sound", "vessel": "A", "linked_segment": "S1", "cue_words": [1, 2], "action_words": [3, 4]}},
+    {"words": "chhoti kadhai mein ghee jeera", "label": {"type": "ingredient_amount", "time_tag": "now", "vessel_event": "add", "vessel": "B", "vessel_words": [1, 2, 3], "items": [{"ingredient_words": [4], "amount_words": [], "prep_words": []}, {"ingredient_words": [5], "amount_words": [], "prep_words": []}], "flags": ["verb_elided"]}},
+    {"words": "tawa pe kaju bhoon lete hain garnish ke liye", "label": {"type": "step", "time_tag": "now", "vessel_event": "add", "vessel": "C", "vessel_words": [1, 2], "action_words": [4, 5, 6], "items": [{"ingredient_words": [3], "amount_words": [], "prep_words": []}]}},
+    {"words": "isme lehsun daalo", "label": {"type": "step", "time_tag": "now", "vessel_event": "add", "vessel": "B", "vessel_words": [1], "action_words": [3], "items": [{"ingredient_words": [2], "amount_words": [], "prep_words": []}]}},
+    {"words": "sunehra hone tak", "label": {"type": "done_when_cue", "cue_sense": "look", "vessel": "B", "linked_segment": "S5", "cue_words": [1, 2, 3]}},
+    {"words": "ab tadka dal mein daal do", "label": {"type": "step", "time_tag": "now", "time_tag_words": [1], "vessel_event": "transfer", "vessel": "A", "vessel_words": [3, 4], "action_words": [5, 6], "items": [{"ingredient_words": [2], "amount_words": [], "prep_words": []}]}},
+    {"words": "upar se kaju daal ke serve karo", "label": {"type": "step", "time_tag": "now", "vessel_event": "add", "action_words": [4, 5, 6, 7], "items": [{"ingredient_words": [3], "amount_words": [], "prep_words": []}]}}
+  ]]
+}

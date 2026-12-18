@@ -62,6 +62,25 @@ S06:
 | `backend/andaaz/lines.py` | `build_lines(parts)`: one `Line` per item, her prep words and amount words kept, line numbers `part*1000+n` |
 | `backend/andaaz/linestate.py` | `save_lines(table, recipe, part, lines)`: replaces the part's `LINE#` items |
 
+S07 (pans, done moments, out-of-order; rules approved by the user 2026-12-18):
+
+| Path | What it is |
+| --- | --- |
+| `backend/andaaz/timeline.py` | `place(view, second_opinion, recorded)`: one `Placement` per item (place: step, moved, before_you_start, side, promise, recap, mention, added_late, ask, none; `counted` once per ingredient; `same_as` for repeats). `match()`: exact name, else the only partial match |
+| `backend/andaaz/second_opinion.py` | Interface `ask(sentence, quoted_words, ingredient)`; `safely_ask` (errors and odd answers are unsure); `AlwaysUnsure` (live default, D1), `RuleOpinion` (tests and demos), `FixedAnswers` (tests), `BedrockOpinion` (raises). Setting `SECOND_OPINION` = unsure \| rules \| bedrock (not in the template yet: S10 wires it) |
+| `backend/andaaz/vessels.py` | `track(view, timeline, video, position)`: pans A, B, C by her words; `Assignment` (pan, signals, review); contents `Event`s (add, implied_add, transfer, forgotten; split portions); roles; `as_vessels(kitchen, lines)` for `VESSEL#` items. Video and position are `PanSignal` interfaces, `Unavailable` until S13 |
+| `backend/andaaz/done_moment.py` | `classify(keys)` (not_yet, done, check); `find(view, timeline, kitchen)`: one `DoneMoment` per cue (how: confirmation, next_action, end_of_video; duration in her recording) |
+| `backend/andaaz/state.py` | `work_out(view, ...)`: timeline, then pans, then done moments; recorded opinions from `CheckSettings.second_opinions` |
+| `backend/andaaz/findings.py` | `Finding` (kind, question or note, choices, prefilled, blocking); `MAX_CORRECTION_QUESTIONS = 6`, target 3 (for S11) |
+| `backend/andaaz/rules/kitchen_words.py` | Risky ingredients (hing, salt, chilli), role words, visit words. Entries need a Hindi check |
+| `backend/andaaz/checker/time_tags.py`, `checker/vessels.py` | Label rules (every part) and state checks (whole recipe). `check_recipe` runs `work_out` and adds its questions and notes |
+| `tests/fixtures/labels_dal_tadka.json` | The doc's dal, tadka and cashew garnish example, hand labels |
+| `tests/eval/planted_errors/state.json` | 21 planted state errors (tampered timeline, kitchen, done moments) |
+
+S07 question kinds (blocking in brackets): `move_needs_answer`, `forgot_where`, `when_added` (always); `promise_kept`, `recap_only`, `which_pan` (only on a hing, salt or chilli line; `which_pan` only when signals disagree or there is none); `prep_never_added`, `transfer_source`, `pan_left_over`, `role_mismatch`, `too_many_pans`, `done_not_shown` (never). Older rules: `correction_target`, question-level `low_confidence_amount` and `misheard_amount` always block; `unclear_amount`, `amount_shared` block on a risky line. Notes: `added_late`, `missing_from_recap`, `before_you_start`, `forgotten_in_recording`, `in_pan_without_add`, `moved_on_early`, `pan_assumed` (thread alone: `Assignment.assumed`, never grams; `Kitchen.confirmed_pan`). Card: `lines.amount_for_card` shows "amount unclear" for a suspected misheard amount.
+
+S07 checker rules. Label (FAILED): `recap_adds_nothing`, `promise_adds_nothing`, `move_has_quoted_words`, `pan_letters_agree`, `transfer_names_source`. State (FAILED): `counted_once`, `every_mention_placed`, `before_you_start_listed`, `forgot_placed`, `move_backed`, `promise_tracked`, `recap_checked`, `prep_tracked`, `one_pan_at_a_time`, `contents_need_an_event`, `assignment_has_evidence`, `done_on_its_pan`, `duration_in_one_part`.
+
 S05:
 
 | Path | What it is |
@@ -100,6 +119,34 @@ Deploy: `sam deploy --no-execute-changeset --parameter-overrides AlertEmail=<ema
 | S04 | Transcribe vocabulary `HindiWords`: dedh, dhai, sawa, paune, paav, chutki, saade; nukta letters must be single characters | Checked live |
 | S04 | API presigned links use SigV4 with virtual addressing (fixed an S01 bug). `awscrt` in requirements | Found by the first real upload |
 | S04+ | CloudFront restored with OAC (site bucket default; `clips/ out/ utensils/` to media; other prefixes have no route). Bucket policies allow only this distribution. API CORS = distribution domain; media CORS from parameter `SiteOrigin`. `config.json` uploaded by hand; S12 must publish it | AWS unlocked CloudFront 2026-12-18 |
+
+## Decisions S05 and vocabulary review (still apply)
+
+| Session | Decision | Reason |
+| --- | --- | --- |
+| Vocab | 2026-12-18 | Opus | done | Labeller vocabulary review: 16 changes, 69 regression cases, eval 26 to 27 right, 0 invented. Not committed |
+| S05 | 2026-12-18 | Opus | partial | Rule-based labeller wired in, 3 prompts, eval 26/30 right and 0 invented. Only the Hindi review left. Not committed (no git this session) |
+| S05 | Rule-based labeller: unsure means **no label**, so the checker sends the segment to "We didn't understand" | Task text: unsure means unplaced |
+| S05 | Pan letter only when the segment names the pan; "इसमें" keeps its words without a letter | Rule 17; S07 decides |
+| S05 | Labeller chosen by one setting `LABELLER` = rules (default) \| stub \| bedrock; template parameter `Labeller` | User's answer 1 |
+| S05 | "X hone tak" with an unknown X is a done_when_cue by its pattern, sense `look` with `unsure: true` and flag `cue_sense_guessed` (raises a question). Two senses in one cue, or two cues in one line, stay unplaced | User's answer 2 |
+| S05 | "जीरा डाल दिया" while cooking = add now. Past tense with "pehle" = earlier. Only a list after "toh humne daala" (or similar) is a recap; a repeat add is left to the no-double-count rule | User's answer 3 |
+| S05 | A verbless "नमक दो चम्मच" while cooking (or continuing an "और" add) = add now with flag `verb_elided`. Before cooking it claims nothing. After "chahiye" or "saamagri" it is a list line (time `none`) | User's answer 5 |
+| S05 | Future tense with no time word is unplaced; "अभी ... डालेंगे" is now; "बाद में ... डालेंगे" is later with `vessel_event: none` | Future tense alone is not "later" |
+| S05 | "Ho gaya" with other words is unplaced (not a done marker) | "जीरा भी था स्किप हो गया" means forgot |
+| S05 | Prompt answers go through one tool per prompt (`record_labels`, `record_links`, `record_answer`) whose input schema is the JSON schema; checked in code | Nova Micro has no structured output (issue 5) |
+| S05 | User instruction: no AWS, sam or git commands; Claude did not commit | User's instruction |
+| Vocab | Mix with an ingredient is an add; with none it is a stir (cook step, no add, no link). Garnish with an ingredient is an add. Serve is a step with no add. "Serve karte samay" is a later time phrase | User asked to separate adding, mixing, prep, cooking and garnishing |
+| Vocab | A cue without "tak" or "jab" ("-ne lage", "-ne do", "... ho jaaye", "X aane do") needs a sense word in the tables; otherwise the line stays a cooking step ("pakne do"). New senses: ubaal, bhaap, golden (look), seeti (sound), gal (touch) | The pattern alone is too loose here; a guessed sense would ask a question on every "pakne do" |
+| Vocab | "दाल" before a "give" word (दो, दिया, दीजिए) is unplaced; Latin "dal" is the lentil only before a postposition or another verb | Transcribe may write दाल for डाल; reading it as lentil invents the amount 2 |
+| Vocab | Heat levels (dheemi, kam, tez, low) are an action only right after gas, aanch or flame | "Namak kam kar do" is not cooking |
+| Vocab | Item field `prep_words`: a participle before the name (bare: stems कट उबल भीग पिस छिल भुन, only at the start of a name and before the line's verb; with हुआ: any prep or cook stem). Never part of the name | User's decisions 1 and 2 |
+| Vocab | S08: an item with prep_words never gets the plain ingredient's grams unless she confirms (recorded in `tasks/S08.md`) | User's decision 3; पिसी चीनी is not चीनी |
+| Vocab | Conditional adds: taste cue on the condition (up to "तो"), flag `optional`, her amount kept. Other conditions ("ज़रूरत लगे तो") unplaced; a condition on a non-add step unplaced | User's decision 4 and approved rule |
+
+## S06 live run (2026-12-18, Sonnet)
+
+Line builder `backend/andaaz/lines.py` (one `Line` per item, carries `prep` and `prep_words`, label flags copied), writer `linestate.py`, check Lambda saves `LINE#` items and re-checks them with `check_lines` (a failure stops the part). `Line` has new fields `prep`, `prep_words`; `check_lines` fails a line that drops, retypes or mis-points prep words. Deployed (change set approved by the user, `Labeller=rules`). `python scripts/run_part.py local/preflight.wav --yes`: upload to `checked` in 34 s (audio 5, Transcribe 16, rest 13), 26 segments, 26 labels, 0 retries, 0 not understood, 2 questions (S13 misheard "35 कटोरी", S15 low confidence), 27 `LINE#1001` to `LINE#1027` in DynamoDB. Recipe `6cbe258b269e08a6b5b8a2f8a0c4ef88`. Cost about $0.004 (Transcribe only).
 
 ## Contract field names (`backend/andaaz/contracts.py`)
 
@@ -142,6 +189,12 @@ The user scoped the session to local code and tests: no AWS, sam or git commands
 
 - **Vocabulary review** (after S05): 16 changes to `rules/labeller_words.py` and `labeller_rules.py`, each with a regression case in `tests/eval/vocabulary_cases.yaml` (69 cases, all `hindi_checked: false`, run by `tests/unit/test_labeller_vocabulary.py`). Fixed wrong output: cut-style words, "कुछ/सबको" and missing prep verbs no longer join the ingredient name; "दाल दो" (lentil, or "डाल दो" misheard) is unplaced instead of the amount 2; "यहाँ तक" is a gesture amount; Latin "pista" was read as the verb "pees". New: mix (mix in, or only stir), garnish, serve and "serve karte samay" (later); tempering and lid ("tadka lagao"); cues named by a sense word without "tak" ("tel chhodne lage", "ubaal aane do", "gulaabi ho jaaye"); heat control only after gas/aanch/flame; "ke rakh do"; "daalte jaao"; "kata hua pyaaz" as one name; "taiyaar hai"; Latin "dal ko". Words marked "(V)" in `labeller_words.py`.
 
+## S05 and vocabulary review summary (moved from PROJECT_CONTEXT in S07)
+
+- S05: rule-based labeller wired in (`LABELLER` = rules | stub | bedrock), three prompts, 30-case eval, label flags `verb_elided` and `cue_sense_guessed`. No AWS, sam or git commands that session.
+- Vocabulary review: 16 changes, regression cases in `tests/eval/vocabulary_cases.yaml`. Eval before 26/0/4, after 27/0/3, 0 invented.
+- Follow-up (approved): item field `prep_words` (rule `prep_words_describe`); conditional adds are taste cues with flag `optional`. 7 planted errors added (82 of 82). Vocabulary cases 84.
+
 ## Rule labeller bugs found in S05 (all fixed, each with a test)
 
 1 a promise was `add` (now `none`); 2 "रातभर" joined the ingredient name; 3 "आने दो" was not a verb; 4 "अभी जीरा" became the ingredient (time words are now function words); 5 Latin "banayenge" not read (yenge endings); 6 a cue linked to a step without the ingredient it names; 7 a line with two cues kept only the first (now unplaced). Plus, found by the eval: "जीरा भी था स्किप हो गया" read as a done marker (now "ho gaya" with other words is unplaced). Each has a unit test.
@@ -164,6 +217,10 @@ The user scoped the session to local code and tests: no AWS, sam or git commands
 
 ## Earlier test results
 
+- S06: 788 passed, 5 xfailed. Planted 82 of 82. `sam build` ok, live run passed.
+- Follow-up (prep_words, optional): 762 passed, 5 xfailed. Planted 82 of 82. Eval 27/0/3, 0 invented. Vocabulary cases 84: 71 right, 13 unplaced as expected.
+- Vocabulary review: 726 passed, 5 xfailed. Eval 27/0/3, 0 invented.
+- S05: 649 passed, 5 xfailed. Eval 26/0/4, 0 invented. Fixture 26/26 labelled.
 - CloudFront restore (2026-12-18): 510 passed, 5 xfailed. `sam validate --lint` valid. Live: `/` 200, `/config.json` 200, `clips/` object 200 and byte-identical, `audio/` and `raw/` 403, http 301, direct S3 URLs 403, API preflight returns the CloudFront origin.
 - S04: 516 passed, 5 xfailed; `sam validate --lint` valid. Live `scripts/run_part.py local/preflight.wav --yes`: S3 to `checked` in 33 s, 26 segments from 105 words, 0 labels (stub), 26 not understood, 1 question.
 - S03: 484 passed, 74 of 74 planted errors caught. S02: 372 passed. S01: 37 passed plus a live curl test of the API (create 201, no token 403, wrong token 403, right token 201).

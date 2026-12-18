@@ -8,9 +8,21 @@ import dataclasses
 from fractions import Fraction
 
 import pytest
-from andaaz.checker import Level, check_recipe, join_only_added_links, read_answer
+from andaaz.checker import (
+    CheckSettings,
+    Level,
+    check_recipe,
+    join_only_added_links,
+    read_answer,
+)
+from andaaz.checker.time_tags import check_timeline
+from andaaz.checker.vessels import check_done_moments, check_kitchen
+from andaaz.checker.view import RecipeView
 from andaaz.contracts import AmountReading, ReadingStatus
 from andaaz.numbers import read_amounts
+from andaaz.state import work_out
+from andaaz.timeline import Place
+from andaaz.vessels import Item
 from checker_helpers import (
     correct_lines,
     found,
@@ -115,6 +127,71 @@ def test_planted_answer_errors(case):
     assert case["message"] in issue.message
 
 
+class FixedPans:
+    def __init__(self, answers):
+        self.answers = answers
+
+    def which_pan(self, segment_id, candidates):
+        return self.answers.get(segment_id)
+
+
+def state_failures(view, state):
+    return [*check_timeline(view, state.timeline), *check_kitchen(view, state.kitchen),
+            *check_done_moments(view, state.kitchen, state.done_moments)]
+
+
+def plant_state(state, plant):
+    """Tamper with a worked-out recipe state the way a stored or edited one could be."""
+    timeline, kitchen = state.timeline, state.kitchen
+    if "opinions" in plant:
+        timeline.opinions.update(plant["opinions"])
+    if "placement" in plant:
+        change = plant["placement"]
+        index = next(n for n, p in enumerate(timeline.placements)
+                     if p.segment_id == change["segment"] and p.item == change["item"])
+        fields = dict(change["set"])
+        if "place" in fields:
+            fields["place"] = Place(fields["place"])
+        if "quoted_words" in fields:
+            fields["quoted_words"] = tuple(fields["quoted_words"])
+        timeline.placements[index] = dataclasses.replace(timeline.placements[index], **fields)
+    if "drop_question" in plant:
+        timeline.findings = [f for f in timeline.findings if f.kind != plant["drop_question"]]
+    if "event_twice" in plant:
+        change = plant["event_twice"]
+        event = kitchen.events[change["event"]]
+        kitchen.events.append(dataclasses.replace(event, pan=change["pan"],
+                                                  segment_id=change["segment"]))
+        kitchen.pans[change["pan"]].contents.extend(event.items)
+    if "jump" in plant:
+        moved = kitchen.pans[plant["jump"]["from"]].contents[0]
+        kitchen.pans[plant["jump"]["to"]].contents.append(Item(moved.name, moved.her_words,
+                                                               moved.segment_id))
+    if "assignment" in plant:
+        change = plant["assignment"]
+        kitchen.assignments[change["segment"]] = dataclasses.replace(
+            kitchen.assignments[change["segment"]], pan=change["pan"],
+            signals=tuple(change["signals"]),
+            **{key: change[key] for key in ("assumed", "review") if key in change})
+    if "done" in plant:
+        change = plant["done"]
+        index = next(n for n, m in enumerate(state.done_moments)
+                     if m.cue_segment == change["cue"])
+        state.done_moments[index] = dataclasses.replace(state.done_moments[index],
+                                                        **change["set"])
+
+
+@pytest.mark.parametrize("case", cases("state"))
+def test_planted_state_errors(case):
+    parts = parts_from(case["recipe"], raw_labels(case["recipe"]))
+    view = RecipeView(parts, CheckSettings(second_opinions=case.get("opinions", {})))
+    state = work_out(view, video=FixedPans(case.get("video", {})))
+    assert state_failures(view, state) == []  # the clean state passes
+    plant_state(state, case["plant"])
+    assert found(state_failures(view, state)) == {tuple(pair) for pair in case["expect"]}
+
+
 def test_the_suite_is_big_enough():
-    names = [param.id for name in ("labels", "lines", "join", "answers") for param in cases(name)]
+    names = [param.id for name in ("labels", "lines", "join", "answers", "state")
+             for param in cases(name)]
     assert len(names) == len(set(names)) >= 25

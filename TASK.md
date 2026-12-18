@@ -30,7 +30,7 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | S04 | Part pipeline: audio, Transcribe, segmenter | Sonnet | medium | done | Deployed and run live (33 s). Stub labeller and checker included. Presigned-link bug from S01 fixed. Not committed (user's instruction) |
 | S05 | Labeller, join and second-opinion prompts, eval set | Opus | medium | partial | Rule-based labeller wired in (`LABELLER` setting), 3 prompts, eval 26/30 right, 0 invented. Only the user's Hindi review left. Not committed (no git) |
 | S06 | Labeller and checker live in the pipeline, first end-to-end run | Sonnet | medium | partial | Rules labeller, `LINE#` writer, deploy and live run done (34 s, 27 lines). Bedrock labeller, eval, web page, CLAUDE.md trim left |
-| S07 | Pans, done moments and out-of-order logic | Opus | high | todo | |
+| S07 | Pans, done moments and out-of-order logic | Opus | high | done | Timeline, pans, done moments, second opinion interface, checker rules; 911 tests, planted 109/109. Not committed (no git) |
 | S08 | Rule-table features and the grams engine | Sonnet | medium | todo | |
 | S09 | Recording in parts and uploads | Sonnet | medium | todo | |
 | S10 | Finish pipeline, join pass, phases and steps | Sonnet | medium | todo | |

@@ -289,7 +289,9 @@ class Vessel:
     her_words: str | None = None
     role: VesselRole = VesselRole.UNLABELLED
     contents: tuple[int, ...] = ()  # line numbers
-    deciding_signals: tuple[str, ...] = ()  # "words", "thread", "video", "position"
+    # "words", "thread", "video", "only_pan" (no other pan open), "linked_step" (a cue on
+    # its step's pan). "position" never decides on its own.
+    deciding_signals: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

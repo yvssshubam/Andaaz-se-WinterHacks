@@ -9,9 +9,15 @@ from andaaz.checker import label_and_check
 from andaaz.checker.lines import check_lines
 from andaaz.checker.view import LabelledPart, RecipeView
 from andaaz.contracts import Label, ReadingStatus, from_plain
-from andaaz.lines import LINES_PER_PART, TooManyLines, build_lines
+from andaaz.lines import (
+    AMOUNT_UNCLEAR,
+    LINES_PER_PART,
+    TooManyLines,
+    amount_for_card,
+    build_lines,
+)
 from boto3.dynamodb.conditions import Key
-from checker_helpers import full_label, part_of, segment
+from checker_helpers import full_label, part_of, parts_from, raw_labels, segment
 from moto import mock_aws
 
 REGION = "ap-southeast-2"
@@ -268,3 +274,13 @@ def test_a_line_from_another_part_is_refused(table):
     with pytest.raises(ValueError):
         linestate.save_lines(table, RECIPE, 1, [line])
 
+
+
+def test_a_suspected_misheard_amount_shows_amount_unclear_on_the_card():
+    lines = build_lines(parts_from("labels_part01", raw_labels("labels_part01")))
+    water = next(line for line in lines if line.segment_id == "P1S13")
+    assert water.amount_text == "35 कटोरी"  # her words stay stored
+    assert water.amount.low is None  # the misheard number is never a value
+    assert amount_for_card(water) == AMOUNT_UNCLEAR
+    rice = next(line for line in lines if line.segment_id == "P1S12")
+    assert amount_for_card(rice) == "पौने दो कटोरी"

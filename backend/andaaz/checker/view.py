@@ -30,6 +30,7 @@ class Issue:
     clip_start: float | None = None
     clip_end: float | None = None
     suggested_words: str | None = None  # may only pre-fill her question
+    blocking: bool = False  # a question publishing waits for (risky lines, corrections, moves)
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,9 @@ class CheckSettings:
     aliases: Mapping[str, str] = field(default_factory=dict)
     # Segments where a small mistake matters (sensitive amounts). Filled by S08.
     careful_segments: frozenset[str] = frozenset()
+    # Second opinions already given before a move, by full id: "yes", "no" or "unsure".
+    # A move with no "yes" here is asked about instead.
+    second_opinions: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -119,7 +123,8 @@ class RecipeView:
         return frozenset(self._aliases.get(key, key).split())
 
     def issue(self, rule: str, level: Level, full_id: str, message: str,
-              positions: tuple[int, ...] = (), suggested_words: str | None = None) -> Issue:
+              positions: tuple[int, ...] = (), suggested_words: str | None = None,
+              blocking: bool = False) -> Issue:
         segment = self.segments[full_id]
         index = self._order[full_id]
         earlier = self.segments[self.ids[index - 1]] if index else None
@@ -128,7 +133,7 @@ class RecipeView:
         return Issue(
             rule=rule, level=level, message=message, segment_id=full_id, positions=positions,
             clip_start=min(segment.start, max(gap_start, segment.start - CLIP_LEAD_S)),
-            clip_end=segment.end, suggested_words=suggested_words,
+            clip_end=segment.end, suggested_words=suggested_words, blocking=blocking,
         )
 
 
