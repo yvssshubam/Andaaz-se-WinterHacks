@@ -2,14 +2,41 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step".
 
-**Last updated:** S04 (done), 2026-12-17
-**Current phase:** Part pipeline deployed and run live in Sydney (stack `andaaz-se`): S3 upload to segments and checker report in `stages/`. Labeller is a stub (Bedrock blocked)
+**Last updated:** S05 (partial, stopped by the user), 2026-12-18
+**Current phase:** Part pipeline deployed and run live in Sydney (stack `andaaz-se`). The pipeline still uses the stub labeller. A rule-based labeller is written and run by hand on the fixture, but it has no tests yet and is not wired in
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00, S02, S03, S04 | S01 (Bedrock check only) | S05 |
+| S00, S02, S03, S04 | S01 (Bedrock check only), S05 (rule-based labeller only, untested) | finish S05 |
+
+## S05 so far (2026-12-18, Opus, high effort)
+
+The user scoped this session to the rule-based labeller only, with no AWS, sam or git commands. Claude did not commit.
+
+**Finished (code only; checked by hand runs, no unit tests yet)**
+- `backend/andaaz/labeller_rules.py`: `label_segments(segments, error_text=None)` has the same signature and answer shape as the stub (`labeller: "rules"`, `labeller_status: "rules"`, `labels`), plus an `unplaced` list (segment id and reason) for debugging. Each word is sorted into a class (amount from the S02 parser, verb by stem and ending, cookware, function word, content...), then rules are tried in order: correction, not about the recipe (servings, "aaj ... banayenge", greetings), cue ("... hone tak", "jab tak ... na", "jab ... lage", "N seeti"), texture target ("... lagna/hona/dikhna chahiye", "... jaisa", "aisa ho jaana chahiye"), recap ("toh humne daala") and the ingredient lines after it, verb lines (add, prep, cook, take, done), and lines with no verb. **Unsure means no label**: the checker then puts the segment on "We didn't understand". It refuses lines with a negation, a hedge ("shayad"), "itna/utna", "aise" outside a texture target, a container or tool amount, two pans, a non-pan place ("tel mein"), or several actions.
+- `backend/andaaz/rules/labeller_words.py`: the word tables (verb stems by kind, endings, helper verbs, time words, cue senses, texture families, refusal words). **Needs a native Hindi check.**
+- Fixture result (`tests/fixtures/transcribe_part01.json`, 26 segments): 26 labelled, 0 unplaced. `check_part` on the raw answer: **0 failures, so 0 invented values**. Questions: the suspect "35 कटोरी" (S13) and a low-confidence correction (S15), both correct. Compared with the hand labels (`tests/fixtures/labels_part01.json`): 12 of 26 identical. The other 14 differ only in ways chosen on purpose: no pan letter for "इसमें" or an unnamed pan (12 segments, S07 decides pans); S14 "नमक दो चम्मच" has no verb, so time tag and add are left `none`; the S15 correction has time tag `none`.
+- Probed by hand with about 45 made-up sentences (Hindi and Latin). Unsure lines were left unplaced as intended. Six bugs found, listed below.
+
+**The six bugs found**
+1. FIXED: a promise ("बाद में धनिया डालेंगे") was labelled `vessel_event: add`; it is now `none`, because nothing is added yet.
+2. FIXED: "रातभर" and "रात" were not function words, so "चावल रातभर" would have been one ingredient name.
+3. FIXED: "आने दो" was not read as a verb, so "तीन सीटी आने दो" lost its action words.
+4. NOT FIXED: "अभी" is not a function word, so "अभी जीरा डालेंगे" gives the ingredient "अभी जीरा" (words 1 and 2). This is a wrong ingredient name, and the checker does not catch it. Fix first: add अभी/abhi (and the other NOW and time words) to `FUNCTION_WORDS`.
+5. NOT FIXED: the Latin ending "yenge" is missing, so "aaj hum dal makhani banayenge" is not read as the intro and is left unplaced (reason `unclear_verb`, because Latin "dal" is also the bare verb stem "daal").
+6. NOT FIXED: a cue is linked to the nearest earlier step even when it names an ingredient that step does not have: "जब जीरा चटकने लगे" after "तेल गरम करो" links to the oil step. It should stay unlinked unless the step's items include the ingredient the cue names.
+
+Known recall losses (safe, unplaced rather than wrong): participles before an ingredient ("पिसी चीनी", "बारीक कटा हुआ प्याज") count as a second action; "ढक के 5 मिनट पकाओ" is not joined because a time sits between the two verbs; "दाल को रात भर भिगो दो" is unplaced with the misleading reason `unit_without_number`.
+
+**Left to do, in order**
+1. Fix bugs 4, 5 and 6, and the ruff warning (`labeller_rules.py`: use `itertools.pairwise` in `_joined_by_aur`).
+2. Unit tests, `tests/unit/test_labeller_rules.py`: the fixture (answer passes `labels.schema.json`, `check_part` has no failures, `label_and_check` holds nothing back, the agreement with the hand labels stays at least as above) and one test per pattern and per refusal, using the probe sentences (each bug above gets a test). Mark every Hindi test line for the user to check.
+3. Wire it in: `labeller.label_segments` calls the rule-based labeller. Update `tests/unit/test_part_pipeline.py` (two stub tests assume `not_wired` and zero labels) and `test_part_state_machine.py` (`LabelStub` state name). Local only; a deploy needs the user.
+4. The other S05 tasks, not started: `backend/prompts/labeller.md`, `join.md`, `second_opinion.md`; `tests/eval/labeller_sentences.yaml` (25 to 30 sentences, Hindi marked for the user); `scripts/run_labeller_eval.py` (write, do not run); then run the rule-based labeller on the eval set and record label accuracy and invented numbers.
+5. End-of-session steps: `tasks/S05.md` and `TASK.md` (not updated this session), and condense this file (it is about 27 KB, over the 15 KB limit).
 
 **Partial session details:** S01 is deployed and curl-tested. Left only the P2 Bedrock check (blocked until AWS verifies the account). Stack outputs (not secret): ApiUrl `https://wg72uyy74qtwpb3wghtrs4iave0figzy.lambda-url.ap-southeast-2.on.aws/`, SiteUrl (CloudFront) `https://d2n1h4siwsr3ab.cloudfront.net`, media bucket `andaaz-se-mediabucket-g9uteonxfbaw`, table `andaaz-se-Table-LMCMG65O2J1S`. State machine `andaaz-se-part` (output `PartStateMachineArn`). Deploy with `sam deploy --no-execute-changeset --parameter-overrides AlertEmail=<email> SiteOrigin=<site url without trailing slash>`, show the change set, then `aws cloudformation execute-change-set`.
 
@@ -21,12 +48,13 @@ None yet.
 
 ## Exact next step
 
-Start S05 (labeller, join and second-opinion prompts, eval set; **Opus, medium**) from `tasks/S05.md`. It needs no AWS. The pipeline calls the labeller through `andaaz/labeller.py: label_segments(segments, error_text)`; S06 swaps the stub for Bedrock or a rule-based labeller (Bedrock is still blocked). Rerun the live check any time with `.venv/Scripts/python.exe scripts/run_part.py local/preflight.wav --yes` (about $0.004; asks first). **User instruction for S04: Claude does not commit.** The S04 work and the CloudFront restore are uncommitted; suggested message: `S04: part pipeline to stages, CloudFront restored`. Open: the site bucket has no `index.html` (the site is built in S09 to S16); `https://d2n1h4siwsr3ab.cloudfront.net/` returns 403 until one is uploaded. Media read links (presigned GET) are no longer needed: S13 and S16 serve `clips/` through CloudFront.
+**Continue S05 from "Left to do, in order" in the "S05 so far" section above** (Opus, medium). It needs no AWS. Start with bug 4 (a wrong ingredient name) before anything else. Older notes follow: the pipeline calls the labeller through `andaaz/labeller.py: label_segments(segments, error_text)`; S06 swaps the stub for Bedrock or the rule-based labeller (Bedrock is still blocked). The pipeline calls the labeller through `andaaz/labeller.py: label_segments(segments, error_text)`; S06 swaps the stub for Bedrock or a rule-based labeller (Bedrock is still blocked). Rerun the live check any time with `.venv/Scripts/python.exe scripts/run_part.py local/preflight.wav --yes` (about $0.004; asks first). **User instruction for S04: Claude does not commit.** The S04 work and the CloudFront restore are uncommitted; suggested message: `S04: part pipeline to stages, CloudFront restored`. Open: the site bucket has no `index.html` (the site is built in S09 to S16); `https://d2n1h4siwsr3ab.cloudfront.net/` returns 403 until one is uploaded. Media read links (presigned GET) are no longer needed: S13 and S16 serve `clips/` through CloudFront.
 
 ## Session log
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
+| S05 | 2026-12-18 | Opus | partial | Rule-based labeller written: fixture 26 of 26 placed, 0 checker failures. 3 bugs fixed, 3 open. No tests yet, not wired, not committed |
 | S04 | 2026-12-17 | Sonnet | done | Part pipeline deployed and run live (33 s, 41.6 s of audio). Presigned-link bug from S01 fixed |
 | S03 | 2026-12-17 | Opus | done | Checker, retry contract, join diff, line checks, 74 planted errors |
 | S02 | 2026-12-17 | Opus | done | Contracts, label schema, number parser, segmenter, ratios |
@@ -199,6 +227,13 @@ These are settled. Do not reopen them without the user.
 | S04+ | **CloudFront restored** (AWS Support unlocked it, 2026-12-18), replacing the Lambda-URL fallback. `OriginAccessControl` + `Distribution` (default origin: site bucket; `clips/*`, `out/*`, `utensils/*` to the media bucket; `raw/ audio/ stages/ frames/` have no route). `SiteBucketPolicy` and `MediaBucketPolicy` allow only `cloudfront.amazonaws.com` with an `AWS:SourceArn` condition on this distribution. Both buckets keep the public access block. `SiteFunction`, its log group and `backend/functions/site/` plus `tests/unit/test_site.py` deleted. API CORS = the distribution domain. Media bucket CORS stays on parameter `SiteOrigin` (a direct reference would be a dependency cycle), set to the CloudFront URL in a second deploy | The design as first written; no custom domain (no `us-east-1` ACM). Two change sets were shown and approved: first adds CloudFront, second sets the media CORS |
 | S04+ | `config.json` (`{"api_url": ...}`) is now a plain object in the site bucket (it used to be built by the site Lambda). Uploaded by hand once. S12 must upload it as part of publishing the site, and re-upload if `ApiUrl` ever changes | No Lambda to build it any more |
 
+| S05 | Rule-based labeller: unsure means no label at all (not `unsure: true`, which would raise a question instead) | Task text: "unsure means unplaced". The checker's missing-label rule then sends it to "We didn't understand" |
+| S05 | Rule-based labeller gives a pan letter only when the segment names the pan ("कुकर में"). "इसमें" keeps its words with no letter | Pan identity from position or thread alone is never automatic (rule 17); S07 decides |
+| S05 | A line with an ingredient and amount but no verb ("नमक दो चम्मच") gets time tag and vessel event `none`, unless it opens with "और" right after an add, which carries that add on | The action decides the tag; with no action the labeller claims none |
+| S05 | Future tense with no time word ("जीरा डालेंगे") is unplaced; "अभी ... डालेंगे" is now, "बाद में ... डालेंगे" is later with `vessel_event: none` | Future tense alone is not "later" (measuring doc) |
+| S05 | The retry text is ignored by the rule-based labeller | Rules give the same answer twice; the checker holds back what fails |
+| S05 | User instruction: no AWS, sam or git commands this session; Claude did not commit | User's instruction |
+
 Add rows like: `S06 | Kept Nova Micro | 26/28 labels right, 0 invented numbers`.
 
 ## Open issues and questions for the user
@@ -219,10 +254,18 @@ Add rows like: `S06 | Kept Nova Micro | 26/28 labels right, 0 invented numbers`.
 13. **Transcribe cost and speed, first real number:** 41.6 s of audio cost about $0.004 (estimate at $0.006 a minute; the Sydney price is not yet read from a bill). Whole run from upload complete to `checked` took 33 s: audio 6 s, Transcribe 16 s, rest 11 s.
 14. **Real-run output notes for S08:** Transcribe still gives "35 कटोरी" for the amount after "और", and "4 लोगों" as a digit. The checker raised one question (the suspect 35). Segment S9 "अरे जीरा तो पहले डालना था" shows an out-of-order moment for S07.
 
+15. **Questions for the user from S05 (rule-based labeller):**
+    - a. Should `labeller.label_segments` switch from the stub to the rule-based labeller now (local code only; it goes live on the next deploy you approve)? Planned as step 3 of "Left to do".
+    - b. "X hone tak" where X is not in the sense table ("galne tak", a new colour word): leave it unplaced (current), or label it a look cue? Guessing the sense would break "nothing invented".
+    - c. "जीरा डाल दिया" (perfective, no "humne", no "tha"): narrating now, or a recap? Currently unplaced.
+    - d. Please check the Hindi in `backend/andaaz/rules/labeller_words.py` (verb stems, endings, time words, cue and texture words).
+    - e. Is the S14-style choice right ("नमक दो चम्मच" with no verb keeps her amount but claims no time and no add)? The hand labels say now and add.
+
 9. **What the checker cannot catch:** a label that is plausible but wrong, such as a wrong time tag or a real food word from another meaning. S07 adds time tag and pan rules; the rest depends on the labeller eval (S05, S06).
 
 ## Test results
 
+- S05 (partial, 2026-12-18): `.venv/Scripts/python.exe -m pytest tests/unit`: 510 passed, 5 xfailed (unchanged; no tests for the new labeller yet). `ruff check` on the two new files: 1 warning (RUF007, use `itertools.pairwise`). Hand run of the rule-based labeller on the fixture: 26 of 26 labelled, `check_part` 0 failures, 2 correct questions, 12 of 26 identical to the hand labels and the other 14 differ only by the choices in the decision log.
 - CloudFront restore (2026-12-18): `pytest tests/unit`: 510 passed, 5 xfailed (new `test_template_cloudfront.py`, 5 tests; removed `test_site.py`). `ruff` clean, `sam validate --lint` valid. Live through `https://d2n1h4siwsr3ab.cloudfront.net`: `/` and `/index.html` 200 text/html, `/config.json` 200, `clips/` test object 200 and byte-identical (sha256 match), `audio/` and `raw/` 403, http redirects 301, direct S3 URLs of both buckets 403, API preflight returns `Access-Control-Allow-Origin` of the CloudFront URL. Test objects deleted; only `config.json` left in the site bucket.
 - S04: `.venv/Scripts/python.exe -m pytest -q`: 516 passed, 5 xfailed (rule areas for S07, S08, S13). `ruff check backend tests scripts`: clean. `sam validate --lint`: valid. Live: `scripts/run_part.py local/preflight.wav --yes` ran S3 to EventBridge to Step Functions to `checked` in 33 s, 26 segments from 105 words, 0 labels (stub), 26 on the "We didn't understand" list, 1 question. First attempts failed on the presigned-link bug and a 120 s read timeout (fixed, see decisions).
 - Earlier: S03 484 passed and 74 of 74 planted errors caught; S02 372 passed; S01 37 passed plus a live curl test of the API (create 201, no token 403, wrong token 403, right token 201). No test calls AWS.
