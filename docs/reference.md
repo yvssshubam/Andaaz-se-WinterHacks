@@ -55,6 +55,13 @@ S04 (deployed, live run passed):
 | `scripts/fetch_ffmpeg.py` | Static ffmpeg (imageio-ffmpeg wheel, 79 MB) into `layers/ffmpeg/bin/` (gitignored). Run before `sam build` on a fresh clone |
 | `scripts/run_part.py` | Creates a recipe, uploads a wav, waits, prints segments, labels and checker report. Never prints the edit token |
 
+S06:
+
+| Path | What it is |
+| --- | --- |
+| `backend/andaaz/lines.py` | `build_lines(parts)`: one `Line` per item, her prep words and amount words kept, line numbers `part*1000+n` |
+| `backend/andaaz/linestate.py` | `save_lines(table, recipe, part, lines)`: replaces the part's `LINE#` items |
+
 S05:
 
 | Path | What it is |

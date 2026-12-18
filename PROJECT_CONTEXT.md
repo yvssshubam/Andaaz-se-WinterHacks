@@ -2,14 +2,18 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step". File lists, contract field names, PART item fields, key numbers and older test results are in `docs/reference.md` (look up by section).
 
-**Last updated:** S05, 2026-12-18
-**Current phase:** Part pipeline deployed and run live in Sydney (stack `andaaz-se`). Locally the pipeline now uses the rule-based labeller (setting `LABELLER`, default `rules`); this goes live on the next deploy the user approves. Bedrock is still blocked.
+**Last updated:** S06 (partial), 2026-12-18
+**Current phase:** Part pipeline deployed and run live in Sydney (stack `andaaz-se`) with the rule-based labeller (`Labeller=rules`) and `LINE#` items written by the check step. Bedrock is still blocked.
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00, S02, S03, S04 | S01 (Bedrock check only), S05 (only the user's Hindi review left) | user reviews the Hindi, commits; then S06 |
+| S00, S02, S03, S04 | S01 (Bedrock check only), S05 (user's Hindi review), S06 (rules labeller, line builder and live run done; Bedrock labeller, eval, plain page, CLAUDE.md trim left) | user reviews the live run, commits |
+
+## S06 live run (2026-12-18, Sonnet, user commits)
+
+Line builder `backend/andaaz/lines.py` (one `Line` per item, carries `prep` and `prep_words`, label flags copied), writer `linestate.py`, check Lambda saves `LINE#` items and re-checks them with `check_lines` (a failure stops the part). `Line` has new fields `prep`, `prep_words`; `check_lines` fails a line that drops, retypes or mis-points prep words. Deployed (change set approved by the user, `Labeller=rules`). `python scripts/run_part.py local/preflight.wav --yes`: upload to `checked` in 34 s (audio 5, Transcribe 16, rest 13), 26 segments, 26 labels, 0 retries, 0 not understood, 2 questions (S13 misheard "35 कटोरी", S15 low confidence), 27 `LINE#1001` to `LINE#1027` in DynamoDB. Recipe `6cbe258b269e08a6b5b8a2f8a0c4ef88`. Cost about $0.004 (Transcribe only).
 
 ## S05 result and vocabulary review (2026-12-18, Opus)
 
@@ -28,6 +32,7 @@ None yet.
 
 ## Exact next step
 
+0. **S06 left:** Bedrock labeller (blocked), eval run, plain page in `web/`, real P8 clip, CLAUDE.md trim.
 1. **The user:** check the Hindi in `tests/eval/labeller_sentences.yaml` (set `hindi_checked: true` per case), `backend/andaaz/rules/labeller_words.py`, and the sentences in `tests/unit/test_labeller_rules.py` and `backend/prompts/labeller.md`. Record it here. Then commit the S05 work (suggested: `S05: rule labeller, prompts, eval`).
 2. **S06** (Sonnet, medium): deploy with `Labeller=rules` (the default) and run `scripts/run_part.py local/preflight.wav --yes` (about $0.004) to see real labels; once Bedrock opens, build the Bedrock labeller behind `LABELLER=bedrock`, run `scripts/run_labeller_eval.py --labeller bedrock --yes` and compare with the rules result (26/30, 0 invented). The line builder should copy label flags into `Line.flags`.
 
@@ -37,6 +42,7 @@ Deploy command and stack outputs: `docs/reference.md`, "Deploy".
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
+| S06 | 2026-12-18 | Sonnet | partial | Line builder, `LINE#` writer, deploy with Labeller=rules, live run 34 s, 27 lines. Not committed |
 | Vocab | 2026-12-18 | Opus | done | Labeller vocabulary review: 16 changes, 69 regression cases, eval 26 to 27 right, 0 invented. Not committed |
 | S05 | 2026-12-18 | Opus | partial | Rule-based labeller wired in, 3 prompts, eval 26/30 right and 0 invented. Only the Hindi review left. Not committed (no git this session) |
 | S04 | 2026-12-17 | Sonnet | done | Part pipeline deployed and run live (33 s). Presigned-link bug fixed. CloudFront restored on 2026-12-18 |
@@ -92,6 +98,7 @@ S01 to S04 decisions (layer, token, concurrency, segmenter, suspect amounts, che
 | Vocab | Heat levels (dheemi, kam, tez, low) are an action only right after gas, aanch or flame | "Namak kam kar do" is not cooking |
 | Vocab | Item field `prep_words`: a participle before the name (bare: stems कट उबल भीग पिस छिल भुन, only at the start of a name and before the line's verb; with हुआ: any prep or cook stem). Never part of the name | User's decisions 1 and 2 |
 | Vocab | S08: an item with prep_words never gets the plain ingredient's grams unless she confirms (recorded in `tasks/S08.md`) | User's decision 3; पिसी चीनी is not चीनी |
+| S06 | Line numbers are `part * 1000 + n` (`LINE#1001`), so parts running in parallel never collide; raises above part 9 or 999 lines per part. S10 may renumber after the join | User approved 2026-12-18 |
 | Vocab | Conditional adds: taste cue on the condition (up to "तो"), flag `optional`, her amount kept. Other conditions ("ज़रूरत लगे तो") unplaced; a condition on a non-add step unplaced | User's decision 4 and approved rule |
 
 ## Open issues and questions for the user
@@ -115,6 +122,7 @@ S01 to S04 decisions (layer, token, concurrency, segmenter, suspect amounts, che
 
 ## Test results
 
+- S06 (2026-12-18): `.venv/Scripts/python.exe -m pytest tests/unit`: **788 passed, 5 xfailed** (was 762; new `test_lines.py`, chain tests). Planted errors 82 of 82. `ruff check backend tests scripts` clean. `sam build` ok. Live run above passed.
 - Follow-up (prep_words, optional): `pytest -q tests/unit`: **762 passed, 5 xfailed** (was 726). Planted errors **82 of 82** (was 75). Eval 27/0/3, 0 invented (unchanged). Vocabulary cases 84: 71 labelled right, 13 unplaced as expected, 0 wrong, 0 invented. `ruff` clean.
 - Vocabulary review (2026-12-18): `pytest -q tests/unit`: **726 passed, 5 xfailed** (77 new in `test_labeller_vocabulary.py`; 2 old tests changed: "सजा दो" is now garnish, "गलने तक" now a touch cue). `ruff check backend tests scripts` clean. Eval 27/0/3, 0 invented. Fixture unchanged (26/26, 0 checker failures).
 - S05 (2026-12-18): `.venv/Scripts/python.exe -m pytest -q tests/unit`: **649 passed, 5 xfailed** (was 510; new `test_labeller_rules.py`, `test_labeller_eval.py`, `test_prompts.py`, flag tests in `test_checker.py`). `ruff check backend tests scripts`: clean. Rule labeller on the fixture: 26/26 labelled, 0 checker failures. Eval: 26 right, 0 wrong, 4 abstained, 0 invented. `sam validate` not run (no sam this session). Bedrock eval not run.
