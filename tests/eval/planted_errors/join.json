@@ -1,6 +1,6 @@
 [
   {"name": "relabelled a step as a cue", "set": {"P1S2": {"type": "done_when_cue"}}, "expect": ["P1S2"]},
-  {"name": "moved an amount to other words", "set": {"P2S4": {"items": [{"ingredient_words": [3], "amount_words": [4, 5]}]}}, "expect": ["P2S4"]},
+  {"name": "moved an amount to other words", "set": {"P2S4": {"items": [{"ingredient_words": [3], "amount_words": [4, 5], "prep_words": []}]}}, "expect": ["P2S4"]},
   {"name": "changed a time tag", "set": {"P1S2": {"time_tag": "earlier"}}, "expect": ["P1S2"]},
   {"name": "changed a pan", "set": {"P1S7": {"vessel": "A"}}, "expect": ["P1S7"]},
   {"name": "rewrote a link the labeller made", "set": {"P1S3": {"linked_segment": "P1S2"}}, "expect": ["P1S3"]},

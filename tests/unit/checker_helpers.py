@@ -14,7 +14,7 @@ TESTS = Path(__file__).parents[1]
 EMPTY_LABEL = {
     "cue_sense": "none", "time_tag": "none", "time_tag_words": [], "vessel_event": "none",
     "vessel": None, "vessel_words": [], "linked_segment": None, "cue_words": [],
-    "texture_family": "none", "action_words": [], "items": [], "unsure": False,
+    "texture_family": "none", "action_words": [], "items": [], "unsure": False, "flags": [],
 }
 
 

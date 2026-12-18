@@ -2,8 +2,8 @@
 
 Labels that fail are retried once through the labeller with the exact errors, then held
 back on the "We didn't understand" list with her words and the video moment. Only labels
-that passed are in the saved "labels". LINE# items are written by S06, once a real
-labeller exists.
+that passed are in the saved "labels". LINE# items are written by S06. The retry goes to
+the labeller chosen by LABELLER, the same one the label step used.
 """
 
 import os

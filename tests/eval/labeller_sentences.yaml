@@ -1,0 +1,191 @@
+# Labeller eval set (S05). One case = optional earlier sentences of the same part
+# ("context"), the sentence being scored, and the fields its label must have. Fields
+# not listed are not scored. Word positions start at 1 in each sentence.
+#
+# NATIVE CHECK NEEDED: every Hindi and Hinglish line here was written by Claude.
+# Set hindi_checked to true on each case once the user has read it.
+#
+# Scored by tests/eval/labeller_eval.py: a case is right when every listed field
+# matches, abstained when the labeller left it unplaced, wrong otherwise.
+
+# Amounts
+- id: amount_paune
+  hindi_checked: false
+  sentence: फिर पौने दो कटोरी चावल डालो
+  expected: {type: ingredient_amount, time_tag: now, vessel_event: add, action_words: [6],
+             items: [{ingredient_words: [5], amount_words: [2, 3, 4], prep_words: []}]}
+
+- id: amount_two_items
+  hindi_checked: false
+  sentence: 2 कटोरी चावल 1 चम्मच नमक डालो
+  expected: {type: ingredient_amount, vessel_event: add,
+             items: [{ingredient_words: [3], amount_words: [1, 2], prep_words: []},
+                     {ingredient_words: [6], amount_words: [4, 5], prep_words: []}]}
+
+# Sensitive pinches
+- id: pinch_hing
+  hindi_checked: false
+  sentence: अब एक चुटकी हींग डालो
+  expected: {type: ingredient_amount, time_tag: now, time_tag_words: [1],
+             items: [{ingredient_words: [4], amount_words: [2, 3], prep_words: []}]}
+
+# Corrections
+- id: correction_no_name
+  hindi_checked: false
+  context: [नमक दो चम्मच]
+  sentence: सॉरी नहीं नहीं डेढ़ चम्मच
+  expected: {type: correction, linked_segment: S1,
+             items: [{ingredient_words: [], amount_words: [4, 5], prep_words: []}]}
+
+# Cues
+- id: cue_golden
+  hindi_checked: false
+  context: [अब इसमें प्याज डालो]
+  sentence: और सुनहरा होने तक भुनो
+  expected: {type: done_when_cue, cue_sense: look, cue_words: [2, 3, 4], linked_segment: S1}
+
+- id: cue_oil_leaves
+  hindi_checked: false
+  context: [मसाला डालो]
+  sentence: जब तक तेल ना छोड़े भुनो
+  expected: {type: done_when_cue, cue_sense: look, cue_words: [1, 2, 3, 4, 5], linked_segment: S1}
+
+- id: cue_whistles
+  hindi_checked: false
+  context: [अब पकाओ]
+  sentence: तीन सीटी आने दो
+  expected: {type: done_when_cue, cue_sense: sound, cue_words: [1, 2], linked_segment: S1}
+
+- id: cue_splutter
+  hindi_checked: false
+  context: [जीरा डालो]
+  sentence: जब जीरा चटकने लगे
+  expected: {type: done_when_cue, cue_sense: sound, cue_words: [1, 2, 3, 4], linked_segment: S1}
+
+# Texture targets and aise
+- id: texture_soft
+  hindi_checked: false
+  sentence: आटा मुलायम लगना चाहिए
+  expected: {type: texture_target, cue_words: [2, 3, 4], texture_family: soft}
+
+- id: texture_aisa
+  hindi_checked: false
+  sentence: ऐसा हो जाना चाहिए
+  expected: {type: texture_target, cue_words: [1, 2, 3, 4], texture_family: unsure}
+
+# Meanwhile prep and two pans
+- id: meanwhile_tomatoes
+  hindi_checked: false
+  sentence: तब तक टमाटर काट लेते हैं
+  expected: {type: meanwhile_prep, time_tag: meanwhile_prep, time_tag_words: [1, 2],
+             vessel_event: prep, items: [{ingredient_words: [3], amount_words: [], prep_words: []}]}
+
+- id: two_pans
+  hindi_checked: false
+  context: [छोटी कढ़ाई में घी गरम करो]
+  sentence: दूसरी कढ़ाई में तेल डालो
+  expected: {vessel: B, vessel_words: [1, 2], vessel_event: add,
+             items: [{ingredient_words: [4], amount_words: [], prep_words: []}]}
+
+# Forgot: six phrasings
+- id: forgot_pehle_daalna_tha
+  hindi_checked: false
+  sentence: अरे जीरा तो पहले डालना था
+  expected: {time_tag: forgot_says_where, vessel_event: add,
+             items: [{ingredient_words: [2], amount_words: [], prep_words: []}]}
+
+- id: forgot_bhool_gayi
+  hindi_checked: false
+  sentence: सॉरी मैं जीरा डालना भूल गई
+  expected: {time_tag: forgot_not_where, items: [{ingredient_words: [3], amount_words: [], prep_words: []}]}
+
+- id: forgot_bhool_gaye_haldi
+  hindi_checked: false
+  sentence: हल्दी डालना भूल गए
+  expected: {time_tag: forgot_not_where, items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}
+
+- id: forgot_reh_gaya
+  hindi_checked: false
+  sentence: अरे ये तो रह गया था
+  expected: {time_tag: forgot_not_where}
+
+- id: forgot_skip_ho_gaya
+  hindi_checked: false
+  sentence: जीरा भी था स्किप हो गया
+  expected: {time_tag: forgot_not_where, items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}
+
+- id: forgot_dhyan_nahi_raha
+  hindi_checked: false
+  sentence: इसका तो ध्यान ही नहीं रहा
+  expected: {time_tag: forgot_not_where}
+
+# Add now: six phrasings
+- id: now_ab_isme
+  hindi_checked: false
+  sentence: अब इसमें प्याज डालो
+  expected: {time_tag: now, time_tag_words: [1], vessel_event: add, vessel_words: [2],
+             items: [{ingredient_words: [3], amount_words: [], prep_words: []}]}
+
+- id: now_abhi_future
+  hindi_checked: false
+  sentence: अभी हम इसमें जीरा डालेंगे
+  expected: {time_tag: now, time_tag_words: [1], vessel_event: add,
+             items: [{ingredient_words: [4], amount_words: [], prep_words: []}]}
+
+- id: now_latin_daal_do
+  hindi_checked: false
+  sentence: jeera daal do
+  expected: {time_tag: now, vessel_event: add, items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}
+
+- id: now_dete_hain
+  hindi_checked: false
+  sentence: चलो अब जीरा भी डाल देते हैं
+  expected: {time_tag: now, vessel_event: add, items: [{ingredient_words: [3], amount_words: [], prep_words: []}]}
+
+- id: now_daal_diya
+  hindi_checked: false
+  sentence: जीरा डाल दिया
+  expected: {time_tag: now, vessel_event: add, items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}
+
+- id: now_latin_milao
+  hindi_checked: false
+  sentence: ab haldi milao
+  expected: {time_tag: now, time_tag_words: [1], vessel_event: add,
+             items: [{ingredient_words: [2], amount_words: [], prep_words: []}]}
+
+# Later: six phrasings (a promise adds nothing yet)
+- id: later_baad_mein
+  hindi_checked: false
+  sentence: बाद में ऊपर से धनिया डालेंगे
+  expected: {time_tag: later, time_tag_words: [1, 2], vessel_event: none,
+             items: [{ingredient_words: [5], amount_words: [], prep_words: []}]}
+
+- id: later_latin
+  hindi_checked: false
+  sentence: baad mein dhaniya daalenge
+  expected: {time_tag: later, time_tag_words: [1, 2], vessel_event: none,
+             items: [{ingredient_words: [3], amount_words: [], prep_words: []}]}
+
+- id: later_word_order
+  hindi_checked: false
+  sentence: धनिया बाद में डालेंगे
+  expected: {time_tag: later, time_tag_words: [2, 3], vessel_event: none,
+             items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}
+
+- id: later_aakhir_mein
+  hindi_checked: false
+  sentence: आखिर में नींबू निचोड़ेंगे
+  expected: {time_tag: later, time_tag_words: [1, 2], vessel_event: none,
+             items: [{ingredient_words: [3], amount_words: [], prep_words: []}]}
+
+- id: later_end_mein
+  hindi_checked: false
+  sentence: end mein garam masala daalenge
+  expected: {time_tag: later, time_tag_words: [1, 2], vessel_event: none,
+             items: [{ingredient_words: [3, 4], amount_words: [], prep_words: []}]}
+
+- id: later_serve_karte_samay
+  hindi_checked: false
+  sentence: मक्खन सर्व करते समय डालेंगे
+  expected: {time_tag: later, time_tag_words: [2, 3, 4], vessel_event: none,
+             items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}

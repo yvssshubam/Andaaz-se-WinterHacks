@@ -1,4 +1,4 @@
-"""Label step: asks the labeller (a stub until S06) and saves its raw answer unchanged.
+"""Label step: asks the labeller chosen by LABELLER and saves its raw answer unchanged.
 
 The answer is not trusted here. The check step reads it, and nothing is used before
 it passes the checker.

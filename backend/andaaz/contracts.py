@@ -60,6 +60,14 @@ class TextureFamily(StrEnum):
     NONE = "none"
 
 
+class LabelFlag(StrEnum):
+    """Something the labeller inferred instead of reading it in her words."""
+
+    VERB_ELIDED = "verb_elided"  # "namak do chammach": the add is inferred, no verb said
+    CUE_SENSE_GUESSED = "cue_sense_guessed"  # "galne tak": the pattern is a cue, the sense is not known
+    OPTIONAL = "optional"  # "pasand ho to", "achha lage to": an add she leaves to taste or liking
+
+
 class ReadingStatus(StrEnum):
     PARSED = "parsed"
     SUSPECT = "suspect"  # read, but probably misheard: needs a question, has no value
@@ -215,10 +223,16 @@ class AmountReading:
 
 @dataclass(frozen=True)
 class LabelItem:
-    """One ingredient in a segment. Empty amount_words means she gave no amount."""
+    """One ingredient in a segment. Empty amount_words means she gave no amount.
+
+    prep_words: how it was prepared, said right before the name ("कटे टमाटर",
+    "कटा हुआ प्याज"). The ingredient is the noun; the prep words are kept as her
+    note and are never part of the name (S08: no plain-ingredient weight for it).
+    """
 
     ingredient_words: tuple[int, ...]
     amount_words: tuple[int, ...] = ()
+    prep_words: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -239,6 +253,7 @@ class Label:
     action_words: tuple[int, ...]
     items: tuple[LabelItem, ...]
     unsure: bool
+    flags: tuple[LabelFlag, ...] = ()  # what was inferred, so later steps can say so
 
 
 @dataclass(frozen=True)

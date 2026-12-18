@@ -4,3 +4,4 @@ ruff>=0.6
 moto[dynamodb,s3]>=5.0
 jsonschema>=4.20
 awscrt>=0.20  # lets boto3 use "aws login" credentials in scripts/
+pyyaml>=6.0  # tests/eval/labeller_sentences.yaml

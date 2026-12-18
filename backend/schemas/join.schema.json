@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "description": "Links the join pass adds between existing labels across parts. Code applies them; nothing else in a label can change.",
+  "properties": {
+    "links": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/link" }
+    }
+  },
+  "required": ["links"],
+  "additionalProperties": false,
+  "$defs": {
+    "link": {
+      "type": "object",
+      "properties": {
+        "segment_id": {
+          "type": "string",
+          "description": "Full id of the segment that gets the link, such as P2S3. Its linked_segment must still be null.",
+          "pattern": "^P[1-9][0-9]*S[1-9][0-9]*$"
+        },
+        "linked_segment": {
+          "type": "string",
+          "description": "Full id of an earlier segment in another part, such as P1S9.",
+          "pattern": "^P[1-9][0-9]*S[1-9][0-9]*$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["cue", "correction", "forgot", "promise_kept", "same_pan"]
+        },
+        "evidence_words": {
+          "type": "array",
+          "description": "Word positions in segment_id that show the link. Never retyped text.",
+          "items": { "type": "integer" }
+        }
+      },
+      "required": ["segment_id", "linked_segment", "kind", "evidence_words"],
+      "additionalProperties": false
+    }
+  }
+}

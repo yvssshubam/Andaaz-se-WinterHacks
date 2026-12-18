@@ -53,8 +53,17 @@ def test_transcribe_is_polled_every_twenty_seconds():
     assert STATES["IsTranscribeDone"]["Default"] == "WaitForTranscribe"
 
 
-def test_the_stub_labeller_is_visible_in_the_run_graph():
-    assert "LabelStub" in STATES and "ClipsNotBuiltYet" in STATES
+def test_the_label_step_and_the_unbuilt_clips_step_are_in_the_run_graph():
+    assert STATES["Segment"]["Next"] == "Label" and STATES["Label"]["Next"] == "Check"
+    assert "LabelStub" not in STATES and "ClipsNotBuiltYet" in STATES
+
+
+def test_the_label_and_check_functions_use_one_labeller_setting():
+    for function in ("LabelFunction:", "CheckFunction:"):
+        body = TEMPLATE.split(function)[1].split("Policies:")[0]
+        assert "LABELLER: !Ref Labeller" in body
+    parameter = TEMPLATE.split("  Labeller:")[1].split("  DailyMinutesPerCook:")[0]
+    assert "Default: rules" in parameter and "[rules, stub, bedrock]" in parameter
 
 
 def test_substitutions_in_the_machine_are_all_supplied_by_the_template():

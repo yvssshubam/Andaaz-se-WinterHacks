@@ -16,6 +16,7 @@ RULES = (
     invented.label_is_complete,
     invented.amounts_come_from_the_parser,
     invented.ingredients_are_her_words,
+    invented.prep_words_describe,
     invented.amounts_sit_by_their_ingredient,
     invented.adds_are_not_hidden_in_a_cue,
     invented.links_exist,

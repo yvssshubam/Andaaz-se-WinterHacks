@@ -1,0 +1,228 @@
+# Regression cases for the vocabulary review of the rule-based labeller (2026-12-18).
+# One case per change: the sentence that showed the problem or the new expression,
+# and the label it must get now (fields not listed are not checked), or the reason
+# it must stay unplaced. "change" is the number in the review list in
+# PROJECT_CONTEXT.md. Run by tests/unit/test_labeller_vocabulary.py, which also
+# runs the checker on every answer: nothing may be invented.
+#
+# NATIVE CHECK NEEDED: every expression here was written by Claude. Set
+# hindi_checked to true once the user has read it.
+
+# 1. How it is cut is not part of the ingredient name
+- {id: cut_bareek, change: 1, hindi_checked: false, sentence: प्याज बारीक काट लो,
+   expected: {type: step, time_tag: now, vessel_event: prep, action_words: [3, 4],
+              items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: cut_lambi, change: 1, hindi_checked: false, sentence: मिर्च लंबी काट लो,
+   expected: {vessel_event: prep, items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+
+# 2. "Everything" is not an ingredient
+- {id: everything_sab_kuch, change: 2, hindi_checked: false, sentence: सब कुछ अच्छे से मिला लो,
+   expected: {type: step, vessel_event: none, items: [], action_words: [5, 6]}}
+- {id: everything_sabko, change: 2, hindi_checked: false, sentence: सबको मिला दो,
+   expected: {vessel_event: none, items: []}}
+
+# 3. Everyday prep verbs
+- {id: prep_koot, change: 3, hindi_checked: false, sentence: लहसुन कूट लो,
+   expected: {vessel_event: prep, action_words: [2, 3], items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: prep_goondh, change: 3, hindi_checked: false, sentence: आटा गूंध लो,
+   expected: {vessel_event: prep, action_words: [2, 3], items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: prep_goonth, change: 3, hindi_checked: false, sentence: आटा गूंथ लो,
+   expected: {vessel_event: prep, items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: prep_katar, change: 3, hindi_checked: false, sentence: धनिया बारीक कतर लो,
+   expected: {vessel_event: prep, action_words: [3, 4], items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: prep_mash, change: 3, hindi_checked: false, sentence: आलू मैश कर लो,
+   expected: {vessel_event: prep, action_words: [2, 3, 4], items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: prep_paste, change: 3, hindi_checked: false, sentence: टमाटर का पेस्ट बना लो,
+   expected: {vessel_event: prep, action_words: [3, 4, 5], items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+
+# 4. दाल (lentil) or डाल (add)
+- {id: dal_do, change: 4, hindi_checked: false, sentence: दाल दो, unplaced: dal_or_daal}
+- {id: dal_do_after_salt, change: 4, hindi_checked: false, sentence: नमक दाल दो, unplaced: dal_or_daal}
+- {id: dal_do_katori, change: 4, hindi_checked: false, sentence: दाल दो कटोरी डालो,
+   expected: {type: ingredient_amount, vessel_event: add,
+              items: [{ingredient_words: [1], amount_words: [2, 3], prep_words: []}]}}
+- {id: dal_latin_ko, change: 16, hindi_checked: false, sentence: dal ko dho lo,
+   expected: {vessel_event: prep, items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: dal_latin_then_daal, change: 16, hindi_checked: false, sentence: dal daal do,
+   expected: {vessel_event: add, action_words: [2, 3], items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: dal_latin_alone, change: 16, hindi_checked: false, sentence: daal do,
+   expected: {vessel_event: add, items: []}}
+
+# 5. Up to here: an amount shown with her hand
+- {id: yahan_tak, change: 5, hindi_checked: false, sentence: यहाँ तक पानी डालो, unplaced: amount_by_gesture}
+
+# 6. Mixing in, or only stirring
+- {id: mix_in, change: 6, hindi_checked: false, sentence: अब हल्दी मिला दो,
+   expected: {vessel_event: add, items: [{ingredient_words: [2], amount_words: [], prep_words: []}]}}
+- {id: mix_stir, change: 6, hindi_checked: false, context: [हल्दी डालो], sentence: अच्छे से मिला लो,
+   expected: {type: step, time_tag: now, vessel_event: none, linked_segment: null, items: []}}
+- {id: mix_stir_hinglish, change: 6, hindi_checked: false, sentence: सब मिक्स कर लो,
+   expected: {vessel_event: none, items: []}}
+
+# 7. Garnish
+- {id: garnish_karo, change: 7, hindi_checked: false, sentence: धनिया से गार्निश करो,
+   expected: {time_tag: now, vessel_event: add, action_words: [3, 4],
+              items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: garnish_sajaayein, change: 7, hindi_checked: false, sentence: धनिया पत्ती से सजाएं,
+   expected: {vessel_event: add, items: [{ingredient_words: [1, 2], amount_words: [], prep_words: []}]}}
+
+# 8. Serve, and "at serving time"
+- {id: serve_garam_garam, change: 8, hindi_checked: false, sentence: गरम गरम सर्व करो,
+   expected: {type: step, time_tag: now, vessel_event: none, action_words: [3, 4], items: []}}
+- {id: serve_parosiye, change: 8, hindi_checked: false, sentence: परोसिए,
+   expected: {type: step, time_tag: now, vessel_event: none}}
+- {id: serve_time_waqt, change: 8, hindi_checked: false, sentence: मक्खन परोसते वक्त डालेंगे,
+   expected: {time_tag: later, time_tag_words: [2, 3], vessel_event: none,
+              items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: serve_se_pehle, change: 8, hindi_checked: false, sentence: परोसने से पहले धनिया डालेंगे,
+   expected: {time_tag: later, time_tag_words: [1, 2, 3], vessel_event: none,
+              items: [{ingredient_words: [4], amount_words: [], prep_words: []}]}}
+- {id: usse_pehle, change: 8, hindi_checked: false, sentence: उससे पहले जीरा डालना था,
+   expected: {time_tag: forgot_says_where, items: [{ingredient_words: [3], amount_words: [], prep_words: []}]}}
+
+# 9. Tempering and the lid
+- {id: tadka_lagao, change: 9, hindi_checked: false, sentence: अब तड़का लगाओ,
+   expected: {type: step, time_tag: now, vessel_event: none, action_words: [2, 3]}}
+- {id: chhaunk_laga_do, change: 9, hindi_checked: false, sentence: छौंक लगा दो,
+   expected: {type: step, vessel_event: none, action_words: [1, 2, 3]}}
+- {id: dhakkan_laga_do, change: 9, hindi_checked: false, sentence: ढक्कन लगा दो,
+   expected: {type: step, vessel_event: none, action_words: [1, 2, 3]}}
+- {id: tadka_names_jeera, change: 9, hindi_checked: false, sentence: जीरे का तड़का लगाओ,
+   unplaced: tempering_names_an_ingredient}
+
+# 10. Cues named by a sense word, without "tak" or "jab"
+- {id: cue_tel_chhodne_lage, change: 10, hindi_checked: false, context: [मसाला डालो],
+   sentence: तेल छोड़ने लगे,
+   expected: {type: done_when_cue, cue_sense: look, cue_words: [1, 2, 3], linked_segment: S1}}
+- {id: cue_jeera_chatakne_do, change: 10, hindi_checked: false, context: [जीरा डालो],
+   sentence: जीरा चटकने दो,
+   expected: {type: done_when_cue, cue_sense: sound, cue_words: [1, 2, 3], linked_segment: S1}}
+- {id: cue_khushboo_aane_lage, change: 10, hindi_checked: false, context: [मसाला डालो],
+   sentence: खुशबू आने लगे,
+   expected: {type: done_when_cue, cue_sense: smell, cue_words: [1, 2, 3], linked_segment: S1}}
+- {id: cue_ubaal_aane_do, change: 10, hindi_checked: false, context: [पानी डालो],
+   sentence: उबाल आने दो,
+   expected: {type: done_when_cue, cue_sense: look, cue_words: [1, 2, 3], linked_segment: S1,
+              unsure: false}}
+- {id: cue_ek_ubaal, change: 10, hindi_checked: false, context: [पानी डालो], sentence: एक उबाल आने दो,
+   expected: {type: done_when_cue, cue_sense: look, cue_words: [1, 2], linked_segment: S1}}
+- {id: cue_seeti_aane_do, change: 10, hindi_checked: false, context: [कुकर बंद करो],
+   sentence: सीटी आने दो,
+   expected: {type: done_when_cue, cue_sense: sound, cue_words: [1, 2, 3], linked_segment: S1}}
+- {id: cue_gulabi_ho_jaaye, change: 10, hindi_checked: false, context: [प्याज डालो],
+   sentence: प्याज गुलाबी हो जाए,
+   expected: {type: done_when_cue, cue_sense: look, cue_words: [1, 2, 3, 4], linked_segment: S1}}
+- {id: cue_kachchi_khushboo, change: 10, hindi_checked: false, context: [मसाला डालो],
+   sentence: कच्ची खुशबू चली जाए,
+   expected: {type: done_when_cue, cue_sense: smell, cue_words: [1, 2, 3, 4], linked_segment: S1}}
+- {id: cue_dal_gal_jaaye, change: 10, hindi_checked: false, context: [दाल डालो], sentence: दाल गल जाए,
+   expected: {type: done_when_cue, cue_sense: touch, cue_words: [1, 2, 3], linked_segment: S1}}
+- {id: cue_galne_tak, change: 10, hindi_checked: false, sentence: दाल गलने तक पकाओ,
+   expected: {type: done_when_cue, cue_sense: touch, unsure: false, flags: []}}
+- {id: no_cue_pakne_do, change: 10, hindi_checked: false, sentence: 5 मिनट पकने दो,
+   expected: {type: step, time_tag: now, vessel_event: none}}
+- {id: no_cue_garam_ho_jaaye, change: 10, hindi_checked: false, sentence: घी गरम हो जाए,
+   expected: {type: step, vessel_event: none}}
+- {id: no_cue_add_jaaye, change: 10, hindi_checked: false, sentence: नमक स्वाद अनुसार डाला जाए,
+   expected: {type: ingredient_amount, vessel_event: add, cue_sense: taste}}
+- {id: pighalne_do, change: 10, hindi_checked: false, sentence: गुड़ पिघलने दो,
+   expected: {type: step, time_tag: now, vessel_event: none}}
+
+# 11. Heat control, only with the heat named
+- {id: heat_gas_dheemi, change: 11, hindi_checked: false, sentence: गैस धीमी कर दो,
+   expected: {type: step, time_tag: now, vessel_event: none, action_words: [2, 3, 4]}}
+- {id: heat_aanch_ko_dheema, change: 11, hindi_checked: false, sentence: आंच को धीमा कर दो,
+   expected: {type: step, action_words: [3, 4, 5]}}
+- {id: heat_flame_low, change: 11, hindi_checked: false, sentence: flame low kar do,
+   expected: {type: step, vessel_event: none}}
+- {id: heat_not_salt_kam, change: 11, hindi_checked: false, sentence: नमक कम कर दो, unplaced: no_pattern}
+- {id: heat_not_salt_tez, change: 11, hindi_checked: false, sentence: नमक तेज़ कर दो, unplaced: no_pattern}
+
+# 12. "Ke rakh do" keeps the first action
+- {id: keep_dhak_ke_rakh, change: 12, hindi_checked: false, sentence: ढक के रख दो,
+   expected: {type: step, time_tag: now, vessel_event: none, action_words: [1, 2, 3, 4]}}
+- {id: keep_kaat_ke_rakh, change: 12, hindi_checked: false, sentence: प्याज काट के रख लो,
+   expected: {vessel_event: prep, items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: keep_bhigo_ke_rakho, change: 12, hindi_checked: false, sentence: चावल भिगो के रखो,
+   expected: {vessel_event: prep, items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+
+# 13. Keep doing
+- {id: keep_doing_daalte_jaao, change: 13, hindi_checked: false, sentence: पानी डालते जाओ,
+   expected: {time_tag: now, vessel_event: add, action_words: [2, 3],
+              items: [{ingredient_words: [1], amount_words: [], prep_words: []}]}}
+- {id: keep_doing_chalaate_raho, change: 13, hindi_checked: false, sentence: चलाते रहो,
+   expected: {type: step, vessel_event: none, action_words: [1, 2]}}
+
+# 14. "Kata hua pyaaz": the name is pyaaz, "kata hua" is her prep note (prep_words)
+- {id: participle_kata_hua, change: 14, hindi_checked: false, sentence: बारीक कटा हुआ प्याज डालो,
+   expected: {vessel_event: add, items: [{ingredient_words: [4], amount_words: [], prep_words: [2, 3]}]}}
+- {id: participle_pisi_hui, change: 14, hindi_checked: false, sentence: पिसी हुई चीनी डालो,
+   expected: {vessel_event: add, items: [{ingredient_words: [3], amount_words: [], prep_words: [1, 2]}]}}
+- {id: participle_kate_hue, change: 14, hindi_checked: false, sentence: कटे हुए टमाटर डालो,
+   expected: {vessel_event: add, items: [{ingredient_words: [3], amount_words: [], prep_words: [1, 2]}]}}
+- {id: participle_chhile_hue, change: 14, hindi_checked: false, sentence: छिले हुए आलू डालो,
+   expected: {vessel_event: add, items: [{ingredient_words: [3], amount_words: [], prep_words: [1, 2]}]}}
+
+# 15. Ready
+- {id: ready_ye_taiyaar, change: 15, hindi_checked: false, sentence: अब ये तैयार है,
+   expected: {type: step, time_tag: now, vessel_event: none, action_words: [3]}}
+- {id: ready_names_dal, change: 15, hindi_checked: false, sentence: दाल तैयार है,
+   unplaced: done_with_other_words}
+
+# 17. A participle without "hua" before the name (stems कट उबल भीग पिस छिल भुन)
+- {id: bare_kate_tamatar, change: 17, hindi_checked: false, sentence: कटे टमाटर डालो,
+   expected: {time_tag: now, vessel_event: add, action_words: [3],
+              items: [{ingredient_words: [2], amount_words: [], prep_words: [1]}]}}
+- {id: bare_uble_aloo, change: 17, hindi_checked: false, sentence: उबले आलू डालो,
+   expected: {vessel_event: add, items: [{ingredient_words: [2], amount_words: [], prep_words: [1]}]}}
+- {id: bare_bheegi_dal, change: 17, hindi_checked: false, sentence: भीगी दाल डालो,
+   expected: {vessel_event: add, items: [{ingredient_words: [2], amount_words: [], prep_words: [1]}]}}
+- {id: bare_katori_uble_chawal, change: 17, hindi_checked: false, sentence: एक कटोरी उबले चावल डालो,
+   expected: {type: ingredient_amount, vessel_event: add,
+              items: [{ingredient_words: [4], amount_words: [1, 2], prep_words: [3]}]}}
+- {id: bare_bhuna_jeera_powder, change: 17, hindi_checked: false, sentence: भुना जीरा पाउडर डालो,
+   expected: {vessel_event: add, items: [{ingredient_words: [2, 3], amount_words: [], prep_words: [1]}]}}
+- {id: bare_pisi_cheeni, change: 17, hindi_checked: false, sentence: पिसी चीनी डालो,
+   expected: {vessel_event: add, items: [{ingredient_words: [2], amount_words: [], prep_words: [1]}]}}
+- {id: bare_after_aur, change: 17, hindi_checked: false, sentence: प्याज और कटे टमाटर डालो,
+   expected: {vessel_event: add, items: [{ingredient_words: [1], amount_words: [], prep_words: []},
+                                         {ingredient_words: [4], amount_words: [], prep_words: [3]}]}}
+- {id: bare_after_a_name, change: 17, hindi_checked: false, sentence: प्याज कटा टमाटर डालो,
+   unplaced: several_actions}
+- {id: bare_no_name_after, change: 17, hindi_checked: false, sentence: कटे डालो, unplaced: several_actions}
+- {id: bare_tamatar_kate_hain, change: 17, hindi_checked: false, sentence: टमाटर कटे हैं,
+   unplaced: prep_in_unclear_tense}
+
+# 18. Conditional adds: taste cue on her condition, flag optional; other conditions unplaced
+- {id: if_achha_lage, change: 18, hindi_checked: false, context: [नमक डालो], sentence: अच्छा लगे तो और डालो,
+   expected: {type: step, time_tag: now, vessel_event: add, cue_sense: taste,
+              cue_words: [1, 2, 3], flags: [optional], linked_segment: S1, items: []}}
+- {id: if_pasand_ho, change: 18, hindi_checked: false, sentence: पसंद हो तो हरी मिर्च डालो,
+   expected: {cue_sense: taste, cue_words: [1, 2, 3], flags: [optional], vessel_event: add,
+              items: [{ingredient_words: [4, 5], amount_words: [], prep_words: []}]}}
+- {id: if_chahein, change: 18, hindi_checked: false, sentence: चाहें तो एक चम्मच घी डालो,
+   expected: {type: ingredient_amount, cue_sense: taste, cue_words: [1, 2], flags: [optional],
+              items: [{ingredient_words: [5], amount_words: [3, 4], prep_words: []}]}}
+- {id: if_agar_pasand_hai, change: 18, hindi_checked: false,
+   sentence: अगर आपको तीखा पसंद है तो लाल मिर्च डालो,
+   expected: {cue_sense: taste, cue_words: [1, 2, 3, 4, 5, 6], flags: [optional],
+              items: [{ingredient_words: [7, 8], amount_words: [], prep_words: []}]}}
+- {id: if_kam_lage, change: 18, hindi_checked: false, sentence: नमक कम लगे तो और डालो,
+   expected: {cue_sense: taste, cue_words: [1, 2, 3, 4], flags: [optional], vessel_event: add}}
+- {id: if_man_ho, change: 18, hindi_checked: false, sentence: मन हो तो ऊपर से मक्खन डालो,
+   expected: {cue_sense: taste, cue_words: [1, 2, 3], flags: [optional],
+              items: [{ingredient_words: [6], amount_words: [], prep_words: []}]}}
+- {id: if_optional_word, change: 18, hindi_checked: false, context: [प्याज डालो], sentence: हरी मिर्च ऑप्शनल है,
+   expected: {cue_sense: taste, cue_words: [3], flags: [verb_elided, optional]}}
+- {id: if_zaroorat, change: 18, hindi_checked: false, sentence: ज़रूरत लगे तो पानी डालो,
+   unplaced: condition_not_understood}
+- {id: if_gaadha_lage, change: 18, hindi_checked: false, sentence: गाढ़ा लगे तो पानी डालो,
+   unplaced: condition_not_understood}
+- {id: if_on_a_step, change: 18, hindi_checked: false, sentence: चाहें तो ढक दो, unplaced: condition_on_a_step}
+- {id: to_without_condition, change: 18, hindi_checked: false, sentence: अरे जीरा तो पहले डालना था,
+   expected: {time_tag: forgot_says_where, flags: [], cue_sense: none}}
+- {id: to_recap, change: 18, hindi_checked: false, context: [घी डालो], sentence: तो हमने डाला,
+   expected: {time_tag: recap, flags: []}}
+- {id: to_after_a_cue, change: 18, hindi_checked: false, context: [मसाला डालो],
+   sentence: मसाला तेल छोड़ने लगे तो,
+   expected: {type: done_when_cue, cue_sense: look, linked_segment: S1, flags: []}}

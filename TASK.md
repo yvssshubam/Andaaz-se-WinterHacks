@@ -28,7 +28,7 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | S02 | Data contracts and Hindi number parser | Opus | high | done | Also built the segmenter logic that S04 wires up |
 | S03 | Checker core and planted-error suite | Opus | high | done | Vessel, time tag, texture, sensitive and picture rules wait for S07, S08, S13 |
 | S04 | Part pipeline: audio, Transcribe, segmenter | Sonnet | medium | done | Deployed and run live (33 s). Stub labeller and checker included. Presigned-link bug from S01 fixed. Not committed (user's instruction) |
-| S05 | Labeller, join and second-opinion prompts, eval set | Opus | medium | todo | |
+| S05 | Labeller, join and second-opinion prompts, eval set | Opus | medium | partial | Rule-based labeller wired in (`LABELLER` setting), 3 prompts, eval 26/30 right, 0 invented. Only the user's Hindi review left. Not committed (no git) |
 | S06 | Labeller and checker live in the pipeline, first end-to-end run | Sonnet | medium | todo | |
 | S07 | Pans, done moments and out-of-order logic | Opus | high | todo | |
 | S08 | Rule-table features and the grams engine | Sonnet | medium | todo | |

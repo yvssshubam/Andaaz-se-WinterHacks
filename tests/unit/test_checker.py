@@ -25,8 +25,9 @@ from checker_helpers import (
 CLEAN = ["labels_part01", "labels_two_parts"]
 
 
-def item(ingredient, amount=()):
-    return {"ingredient_words": list(ingredient), "amount_words": list(amount)}
+def item(ingredient, amount=(), prep=()):
+    return {"ingredient_words": list(ingredient), "amount_words": list(amount),
+            "prep_words": list(prep)}
 
 
 def add(*items):
@@ -115,6 +116,53 @@ def test_an_unsure_label_is_a_question():
 
 
 # Amounts, ingredients and corrections
+
+@pytest.mark.parametrize("sentence, fields", [
+    ("namak daalo", {**add(item([1])), "action_words": [2], "flags": ["verb_elided"]}),
+    ("namak do chammach", {"type": "ingredient_amount", "items": [item([1], [2, 3])],
+                           "flags": ["verb_elided"]}),
+    ("galne tak pakao", {"type": "done_when_cue", "cue_sense": "look", "cue_words": [1, 2],
+                         "flags": ["cue_sense_guessed"]}),
+], ids=["verb_said", "not_an_add", "guess_not_marked_unsure"])
+def test_a_flag_cannot_hide_a_claim(sentence, fields):
+    assert ("label_is_complete", "P1S1") in found(check_part(part_of((sentence, fields))).failures)
+
+
+def test_honest_flags_pass():
+    part = part_of(
+        ("namak do chammach", {**add(item([1], [2, 3])), "flags": ["verb_elided"]}),
+        ("galne tak pakao", {"type": "done_when_cue", "cue_sense": "look", "cue_words": [1, 2],
+                             "action_words": [3], "unsure": True,
+                             "flags": ["cue_sense_guessed"]}),
+    )
+    assert check_part(part).failures == ()
+
+
+def test_honest_prep_words_and_an_optional_add_pass():
+    part = part_of(
+        ("कटे टमाटर डालो", {**add(item([2], prep=[1])), "type": "step", "action_words": [3]}),
+        ("एक कटोरी उबले चावल डालो", {**add(item([4], [1, 2], prep=[3])), "action_words": [5]}),
+        ("बारीक कटा हुआ प्याज डालो", {**add(item([4], prep=[2, 3])), "type": "step",
+                                       "action_words": [5]}),
+        ("पसंद हो तो हरी मिर्च डालो", {**add(item([4, 5])), "cue_sense": "taste",
+                                       "cue_words": [1, 2, 3], "action_words": [6],
+                                       "flags": ["optional"]}),
+    )
+    assert check_part(part).failures == ()
+
+
+@pytest.mark.parametrize("ingredient, prep, problem", [
+    ([2, 3], [1, 2], "share a word"),  # covers the ingredient
+    ([3], [1], "right before"),  # a gap between the prep words and the name
+    ([3], [2], "not a participle"),  # "hari" (green) is not how it was prepared
+])
+def test_prep_words_must_be_her_participle_right_before_the_name(ingredient, prep, problem):
+    part = part_of(("उबले हरी मिर्च डालो", {**add(item(ingredient, prep=prep)), "type": "step",
+                                             "action_words": [4]}))
+    messages = [issue.message for issue in check_part(part).failures
+                if issue.rule == "prep_words_describe"]
+    assert messages and problem in messages[0]
+
 
 def test_one_amount_for_two_ingredients_is_a_question():
     words = "ek chammach namak aur mirch"

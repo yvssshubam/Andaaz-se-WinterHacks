@@ -61,11 +61,11 @@
       "TimeoutSeconds": 120,
       "Retry": [{"ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 5, "MaxAttempts": 2, "BackoffRate": 2.0}],
       "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "MarkPartFailed"}],
-      "Next": "LabelStub"
+      "Next": "Label"
     },
-    "LabelStub": {
+    "Label": {
       "Type": "Task",
-      "Comment": "Labeller not wired yet: returns no labels and says so. S06 puts Bedrock here.",
+      "Comment": "The labeller chosen by the LABELLER setting of the label function (rules, stub or bedrock).",
       "Resource": "${LabelFunctionArn}",
       "Parameters": {"part.$": "$.part", "segment.$": "$.segment"},
       "ResultPath": "$.label",

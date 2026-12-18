@@ -3,7 +3,15 @@
 from collections.abc import Iterable
 
 from andaaz.checker.view import Issue, Level, RecipeView, bad_positions
-from andaaz.contracts import CueSense, Label, ReadingStatus, SegmentType, VesselEvent
+from andaaz.contracts import (
+    CueSense,
+    Label,
+    LabelFlag,
+    ReadingStatus,
+    SegmentType,
+    VesselEvent,
+)
+from andaaz.rules import labeller_words as words
 from andaaz.rules import number_words as table
 from andaaz.text import match_key
 
@@ -46,6 +54,23 @@ def _what_is_missing(label: Label) -> str | None:
     needs_cue_words = label.type in {SegmentType.DONE_WHEN_CUE, SegmentType.TEXTURE_TARGET}
     if not label.cue_words and (needs_cue_words or label.cue_sense is not CueSense.NONE):
         return "the cue needs cue_words: point at the words that say it."
+    return _flag_problem(label)
+
+
+def _flag_problem(label: Label) -> str | None:
+    """A flag says what was inferred. It must not hide a claim her words do not back."""
+    if LabelFlag.VERB_ELIDED in label.flags and (
+        label.action_words or label.vessel_event is not VesselEvent.ADD
+    ):
+        return "verb_elided is only for an add with no verb in her words (action_words empty)."
+    if LabelFlag.CUE_SENSE_GUESSED in label.flags and (
+        label.type is not SegmentType.DONE_WHEN_CUE or not label.unsure
+    ):
+        return "cue_sense_guessed is only for a done_when_cue marked unsure."
+    if LabelFlag.OPTIONAL in label.flags and (
+        label.cue_sense is not CueSense.TASTE or not label.cue_words
+    ):
+        return "optional needs cue_sense taste and cue_words pointing at her condition."
     return None
 
 
@@ -104,6 +129,35 @@ def ingredients_are_her_words(view: RecipeView) -> Iterable[Issue]:
                     f"item {number} ingredient_words {list(item.ingredient_words)} "
                     "do not name an ingredient.", item.ingredient_words,
                 )
+
+
+def prep_words_describe(view: RecipeView) -> Iterable[Issue]:
+    """ "Kate tamatar": prep_words are her participle, right before the ingredient words,
+    and never share a word with the ingredient or the amount."""
+    for full_id, segment, label in view.labelled():
+        keys = view.keys(full_id)
+        for number, item in enumerate(label.items, start=1):
+            prep = list(item.prep_words)
+            if not prep or any(not 1 <= position <= len(segment.words) for position in prep):
+                continue  # none, or positions_exist already reports it
+            problem = _prep_problem(view, full_id, item, prep, keys)
+            if problem:
+                yield view.issue("prep_words_describe", Level.FAILED, full_id,
+                                 f"item {number} prep_words {prep} {problem}", tuple(prep))
+
+
+def _prep_problem(view: RecipeView, full_id: str, item, prep: list[int], keys) -> str | None:
+    if not item.ingredient_words:
+        return "need ingredient_words: prep words describe an ingredient."
+    reading = view.amount(full_id, item.amount_words)
+    amount = set(reading.positions if reading else item.amount_words)
+    if set(prep) & (set(item.ingredient_words) | amount):
+        return "share a word with the ingredient or the amount."
+    if prep != list(range(prep[0], min(item.ingredient_words))):
+        return "must be the words right before the ingredient words."
+    if not all(words.is_participle(keys[p - 1]) or keys[p - 1] in table.HUI for p in prep):
+        return "are not a participle in her words (kate, uble, kata hua)."
+    return None
 
 
 def amounts_sit_by_their_ingredient(view: RecipeView) -> Iterable[Issue]:

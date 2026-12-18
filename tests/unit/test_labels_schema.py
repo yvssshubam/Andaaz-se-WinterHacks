@@ -17,7 +17,7 @@ def label(segment_id, label_type, **changes):
         "segment_id": segment_id, "type": label_type, "cue_sense": "none", "time_tag": "now",
         "time_tag_words": [], "vessel_event": "none", "vessel": None, "vessel_words": [],
         "linked_segment": None, "cue_words": [], "texture_family": "none", "action_words": [],
-        "items": [], "unsure": False,
+        "items": [], "unsure": False, "flags": [],
     }
     return {**fields, **changes}
 
@@ -25,15 +25,15 @@ def label(segment_id, label_type, **changes):
 # The example table in the measuring doc, "The AI labeller and the checker"
 DOC_EXAMPLES = [
     label("S4", "step", vessel_event="add", action_words=[2],  # pyaaz daalo
-          items=[{"ingredient_words": [1], "amount_words": []}]),
+          items=[{"ingredient_words": [1], "amount_words": [], "prep_words": []}]),
     label("S5", "done_when_cue", cue_sense="look", linked_segment="S4",  # halka mehroon hone tak
           cue_words=[1, 2, 3], action_words=[5]),
     label("S6", "meanwhile_prep", time_tag="meanwhile_prep", time_tag_words=[1, 2],
           vessel_event="prep", action_words=[4, 5],  # tab tak tamatar kaat lete hain
-          items=[{"ingredient_words": [3], "amount_words": []}]),
+          items=[{"ingredient_words": [3], "amount_words": [], "prep_words": []}]),
     label("S7", "ingredient_amount", cue_sense="taste", cue_words=[2, 3],  # namak chakh ke daalna
           vessel_event="add", action_words=[4],
-          items=[{"ingredient_words": [1], "amount_words": []}]),
+          items=[{"ingredient_words": [1], "amount_words": [], "prep_words": []}]),
 ]
 
 
@@ -53,8 +53,8 @@ def test_examples_become_contracts_and_back(example):
 
 @pytest.mark.parametrize("changes", [
     {"amount": "2 katori"},  # retyped text has nowhere to go
-    {"items": [{"ingredient_words": ["pyaaz"], "amount_words": []}]},
-    {"items": [{"ingredient_words": [1], "amount_words": [], "amount": 2}]},
+    {"items": [{"ingredient_words": ["pyaaz"], "amount_words": [], "prep_words": []}]},
+    {"items": [{"ingredient_words": [1], "amount_words": [], "prep_words": [], "amount": 2}]},
     {"cue_words": "halka mehroon"},
     {"type": "recipe"},
     {"segment_id": "4"},
@@ -80,6 +80,9 @@ def test_schema_and_contracts_agree():
         "time_tag": contracts.TimeTag, "vessel_event": contracts.VesselEvent,
         "texture_family": contracts.TextureFamily,
     }
+    assert LABEL_SCHEMA["properties"]["flags"]["items"]["enum"] == [
+        member.value for member in contracts.LabelFlag
+    ]
     for field, enum in enums.items():
         assert LABEL_SCHEMA["properties"][field]["enum"] == [member.value for member in enum]
 

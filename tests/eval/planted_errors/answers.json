@@ -6,6 +6,6 @@
   {"name": "half a position", "set": {"action_words": [1.5]}, "message": "action_words"},
   {"name": "false in quotes", "set": {"unsure": "false"}, "message": "unsure"},
   {"name": "positions not in a list", "set": {"action_words": 2}, "message": "expected a list"},
-  {"name": "a number typed into an item", "set": {"items": [{"ingredient_words": [1], "amount_words": [], "grams": 5}]}, "message": "grams"},
+  {"name": "a number typed into an item", "set": {"items": [{"ingredient_words": [1], "amount_words": [], "prep_words": [], "grams": 5}]}, "message": "grams"},
   {"name": "a missing field", "remove": "linked_segment", "message": "linked_segment"}
 ]

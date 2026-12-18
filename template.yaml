@@ -10,6 +10,11 @@ Parameters:
     Type: String
     Default: "*"
     Description: Browser origin allowed to PUT upload parts to the media bucket. Set it to the CloudFront URL (SiteUrl output) after the distribution exists. It cannot reference the distribution directly, because that would be a dependency cycle.
+  Labeller:
+    Type: String
+    Default: rules
+    AllowedValues: [rules, stub, bedrock]
+    Description: Which labeller answers. bedrock is not built yet (S06) and fails the part.
   DailyMinutesPerCook:
     Type: Number
     Default: 120
@@ -353,7 +358,7 @@ Resources:
     DependsOn: LabelLogGroup
     Properties:
       FunctionName: !Sub ${AWS::StackName}-label
-      Description: "Part pipeline: labeller (stub until S06)"
+      Description: "Part pipeline: labeller (rules, stub or bedrock, by LABELLER)"
       CodeUri: backend/
       Handler: functions/label/app.handler
       Timeout: 30
@@ -361,6 +366,7 @@ Resources:
         Variables:
           TABLE_NAME: !Ref Table
           MEDIA_BUCKET: !Ref MediaBucket
+          LABELLER: !Ref Labeller
       Policies:
         - Statement:
             - Effect: Allow
@@ -390,6 +396,7 @@ Resources:
         Variables:
           TABLE_NAME: !Ref Table
           MEDIA_BUCKET: !Ref MediaBucket
+          LABELLER: !Ref Labeller
       Policies:
         - Statement:
             - Effect: Allow

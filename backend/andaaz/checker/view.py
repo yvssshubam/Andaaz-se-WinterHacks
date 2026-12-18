@@ -139,6 +139,7 @@ def pointed_words(label: Label) -> list[tuple[str, tuple[int, ...]]]:
     for number, item in enumerate(label.items, start=1):
         fields.append((f"item {number} ingredient_words", item.ingredient_words))
         fields.append((f"item {number} amount_words", item.amount_words))
+        fields.append((f"item {number} prep_words", item.prep_words))
     return fields
 
 

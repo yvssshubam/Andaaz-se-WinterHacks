@@ -264,15 +264,40 @@ def test_segments_are_saved_with_every_word(env):
     assert part_item(table)["segment_count"] == segment["segment_count"]
 
 
-def test_the_stub_labeller_invents_nothing(env):
+def test_the_rule_based_labeller_is_the_default(env, monkeypatch):
+    monkeypatch.delenv(labeller.SETTING, raising=False)
+    table, s3 = env
+    segment, label, check = run_chain(table, s3)
+    answer = saved(s3, label["labels_key"])
+    assert answer["labeller_status"] == "rules" and len(answer["labels"]) == 26
+    verdict = saved(s3, check["checked_key"])
+    assert verdict["retried"] is False and verdict["not_understood"] == []
+    assert len(verdict["labels"]) == segment["segment_count"] == 26
+    item = part_item(table)
+    assert item["labeller_status"] == "rules" and item["label_count"] == 26
+    assert item["question_count"] == 2  # the suspect "35 कटोरी" and the unsure correction
+
+
+def test_the_stub_setting_invents_nothing(env, monkeypatch):
+    monkeypatch.setenv(labeller.SETTING, "stub")
     table, s3 = env
     _, label, _ = run_chain(table, s3)
     answer = saved(s3, label["labels_key"])
-    assert answer["labels"] == [] and answer["labeller_status"] == labeller.STATUS == "not_wired"
+    assert answer["labels"] == [] and answer["labeller_status"] == labeller.STUB_STATUS
     assert part_item(table)["labeller_status"] == "not_wired"
 
 
-def test_with_no_labels_every_segment_goes_to_we_didnt_understand(env):
+@pytest.mark.parametrize("choice, error", [("bedrock", NotImplementedError), ("nova", ValueError)])
+def test_a_labeller_that_is_not_built_fails_the_part_instead_of_faking(env, monkeypatch,
+                                                                       choice, error):
+    monkeypatch.setenv(labeller.SETTING, choice)
+    table, s3 = env
+    with pytest.raises(error):
+        run_chain(table, s3)
+
+
+def test_with_no_labels_every_segment_goes_to_we_didnt_understand(env, monkeypatch):
+    monkeypatch.setenv(labeller.SETTING, "stub")
     table, s3 = env
     segment, _, check = run_chain(table, s3)
     verdict = saved(s3, check["checked_key"])

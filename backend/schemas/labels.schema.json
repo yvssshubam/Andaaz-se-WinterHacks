@@ -21,9 +21,14 @@
       "type": "object",
       "properties": {
         "ingredient_words": { "$ref": "#/$defs/positions" },
-        "amount_words": { "$ref": "#/$defs/positions" }
+        "amount_words": { "$ref": "#/$defs/positions" },
+        "prep_words": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "description": "How it was prepared, said right before the ingredient words: the participle and any hua/hui/hue (kate tamatar, kata hua pyaaz). Never part of ingredient_words. Empty when she says none."
+        }
       },
-      "required": ["ingredient_words", "amount_words"],
+      "required": ["ingredient_words", "amount_words", "prep_words"],
       "additionalProperties": false
     },
     "label": {
@@ -71,9 +76,14 @@
         "unsure": {
           "type": "boolean",
           "description": "True when a person could not tell either."
+        },
+        "flags": {
+          "type": "array",
+          "description": "What was inferred rather than said. verb_elided: an add with no verb in her words. cue_sense_guessed: a cue whose sense her words do not show (unsure must be true). optional: an add she makes conditional on taste or liking (pasand ho to, achha lage to); cue_sense is taste and cue_words point at the condition. Empty when nothing was inferred.",
+          "items": { "type": "string", "enum": ["verb_elided", "cue_sense_guessed", "optional"] }
         }
       },
-      "required": ["segment_id", "type", "cue_sense", "time_tag", "time_tag_words", "vessel_event", "vessel", "vessel_words", "linked_segment", "cue_words", "texture_family", "action_words", "items", "unsure"],
+      "required": ["segment_id", "type", "cue_sense", "time_tag", "time_tag_words", "vessel_event", "vessel", "vessel_words", "linked_segment", "cue_words", "texture_family", "action_words", "items", "unsure", "flags"],
       "additionalProperties": false
     }
   }

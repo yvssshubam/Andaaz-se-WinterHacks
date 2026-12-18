@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "description": "The second opinion before any ingredient is moved: yes, no or unsure. Only yes from both calls allows a move.",
+  "properties": {
+    "answer": {
+      "type": "string",
+      "enum": ["yes", "no", "unsure"]
+    }
+  },
+  "required": ["answer"],
+  "additionalProperties": false
+}
