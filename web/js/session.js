@@ -9,6 +9,12 @@ function randomHex(bytes) {
   return [...data].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// She tapped Finish on an earlier visit, every part arrived, and the server never heard of it.
+export function shouldFinishNow(saved, state, unsentCount) {
+  return Boolean(saved?.finish_tapped) && !state.offline && !state.finish_requested && unsentCount === 0
+    && state.parts.length > 0 && state.parts.every((part) => part.upload_complete);
+}
+
 export class Session {
   constructor(storage = globalThis.localStorage) {
     this.storage = storage;
@@ -26,5 +32,10 @@ export class Session {
     return raw ? JSON.parse(raw) : null;
   }
   saveRecipe(recipe) { this.storage.setItem(RECIPE_KEY, JSON.stringify(recipe)); }
+  // Kept until the server has it, so a page closed too soon still finishes on the next visit.
+  rememberFinish(tapped) {
+    const saved = this.recipe();
+    if (saved) this.saveRecipe({ ...saved, finish_tapped: tapped });
+  }
   clearRecipe() { this.storage.removeItem(RECIPE_KEY); }
 }

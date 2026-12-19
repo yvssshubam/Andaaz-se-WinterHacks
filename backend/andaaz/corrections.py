@@ -9,6 +9,8 @@ gets grams.
 from dataclasses import dataclass, field
 
 from andaaz.contracts import ReadingStatus, SegmentType
+from andaaz.doubted import amounts_taken_back
+from andaaz.numbers import is_the_amount_taken_back
 from andaaz.rules import number_words as numbers
 from andaaz.view import RecipeView
 
@@ -47,11 +49,27 @@ def versions(view: RecipeView) -> Versions:
     for full_id in view.ids:
         label = view.trusted.get(full_id)
         if label is None:
-            if _sounds_like_a_correction(view.keys(full_id)):
+            if _sounds_like_a_correction(view.keys(full_id)) and \
+                    not _took_back_something_else(view, full_id):
                 _doubt(view, found, full_id, None)
         elif label.type is SegmentType.CORRECTION:
             _read_correction(view, found, full_id)
     return found
+
+
+def _took_back_something_else(view: RecipeView, full_id: str) -> bool:
+    """ "Nahi nahi, 2.5 nahi" leaves no line in doubt when the line after it corrects the
+    amount, or when the last amount placed before it was another number."""
+    taken = amounts_taken_back(view.words(full_id))
+    if not taken:
+        return False
+    following = view.ids[view.index(full_id) + 1:][:1]
+    if following and is_correction(view, following[0]):
+        return True
+    last = _last_amount_before(view, full_id)
+    return last not in view.trusted or not any(
+        is_the_amount_taken_back(reading, back)
+        for reading in view.readings(last) for back in taken)
 
 
 def _read_correction(view: RecipeView, found: Versions, full_id: str) -> None:

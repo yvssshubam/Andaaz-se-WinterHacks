@@ -27,7 +27,7 @@ KE = frozenset({"के", "ke"})
 ADD_SLOWLY = "Small but important: add slowly, taste first."
 SCALES = frozenset({UnitKind.VESSEL, UnitKind.REAL, UnitKind.PACKET, UnitKind.COUNT,
                     UnitKind.NOT_STATED, UnitKind.LENGTH})
-WHOLE_ONLY = frozenset({UnitKind.PINCH, UnitKind.HANDFUL})
+WHOLE_ONLY = frozenset({UnitKind.PINCH, UnitKind.HANDFUL, UnitKind.DROP})
 
 
 @dataclass(frozen=True)
@@ -159,10 +159,10 @@ class ScaledAmount:
     note: str | None = None
 
     def __post_init__(self):
-        if self.unit in {"pinch", "handful"} and self.low is not None and (
+        if self.unit in {"pinch", "handful", "drop"} and self.low is not None and (
             self.low.denominator != 1 or self.high.denominator != 1
         ):
-            raise ValueError("a pinch or a handful is never shown as a fraction")
+            raise ValueError("a pinch, a handful or a drop is never shown as a fraction")
 
 
 def scaled(

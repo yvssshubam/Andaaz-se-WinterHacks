@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 
 from andaaz.amount_answers import AMOUNT_UNCLEAR, amount_in, answer_for_card
+from andaaz.conditions import condition_before
 from andaaz.contracts import (
     AmountReading,
     Label,
@@ -127,6 +128,7 @@ def _one_line(
         time_tag=label.time_tag, cue_sense=label.cue_sense,
         vessel_event=label.vessel_event, vessel=label.vessel,
         flags=tuple(flag.value for flag in label.flags),
+        only_if=condition_before(view, full_id),
     )
     return replace(line, amount_answer=answer_for_card(view, line))
 

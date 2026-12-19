@@ -25,13 +25,18 @@ Features postponed during the build. Never deleted: each stays listed until it i
 
 ## Exact next step
 
+0. **Live run 1: fixes 1 to 8 are built locally (2026-12-19), not deployed.** The user reviews the new Hindi (issue 8, and `tapFinish` in `web/js/strings.js`) and answers issue 34. Not done on purpose: 9, 10 and 12 (the user said no) and 11 (not asked for). The coverage fixes are safe to do after this, because the question rules are in place.
 1. **User reviews S09** (`web/`, every Hindi string in `web/js/strings.js`), then runs the phone checks below.
 2. **User reviews the earlier wording work and S09 backend**, then commits (the user's instruction: no git in these sessions) and deploys with their OK.
 3. **S10** must call `state.work_out` with `second_opinion.from_setting()` and store the opinions and placements; add `SECOND_OPINION` (default unsure) to `template.yaml`. It also stores the grams after `checker.grams.check_grams`, and the title and servings as separate fields (`tasks/S10.md`). **S10 also owns the finish transition:** `POST /recipes/{id}/finish` only sets `finish_requested`; S10 adds the conditional `recording` to `processing` update that both the API and the last part's end use, and starts the finish run. It must read `META.edited` (no durations when true), `META.servings_answer` (her own answer, only for a base number of people), and each part's `offset_seconds` and `overlap_before` (pieces of a whole upload share one clock).
 4. **S11:** ask in `questions_by_priority` order, cap at 6 (target 3); store her answers in `CheckSettings` (`sensitive_answers`, `texture_answers`, `plain_weight_confirmed`, `title_answer`, `servings_answer`). A skip or "nahi, badlo" confirms nothing. **S16:** lines through `lines.lines_for_card`, amounts through `lines.amount_for_card`, scaling through `servings.scaled`, textures through `texture.texture_for_card`.
 5. S06 left: Bedrock labeller (blocked), eval run, plain page in `web/`, real P8 clip, CLAUDE.md trim.
 
-## Needs AWS (S09, all skipped on the user's instruction, none run)
+**Deploy failure found 2026-12-19:** Step Functions rejected the machine with DUPLICATE_STATE_NAME (names must be unique across Map insides too). The states inside the Map are now `MarkPieceFailed` and `PieceFailed`; `test_part_state_machine.py` walks nested Map and Parallel states and checks names, reachability and Next/End rules. Not redeployed yet.
+
+## Needs AWS (S09 and live run 1, all skipped on the user's instruction, none run)
+
+0. Live run 1 fixes: deploy the backend and the built site, then check on a phone that ख़त्म sets `finish_requested` (also with the tab hidden right after the tap, and after a reload) and that "12 चम्मच जीरा" comes back as a question. The stored live run still has the old labels and the 12.
 
 1. `sam build` and deploy: new API permissions and methods, audio function (900 s, 10 GB temp), state machine with a Map state, new `raw/` extensions.
 2. One live run of a recorded 2-part recipe: the `complete` route creates the object, the pipeline starts, `DELETE .../parts/last` and `DELETE /recipes/{id}` leave nothing in S3 or DynamoDB.
@@ -44,6 +49,8 @@ Deploy command and stack outputs: `docs/reference.md`, "Deploy".
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
+| Live run 1 fixes | 2026-12-19 | Opus | review | Fixes 1 to 8 with tests. No git, no AWS |
+| Live run 1 analysis | 2026-12-19 | Opus | review | Six minute upload, rule labeller. Breakdown, causes and fixes proposed; fixture and `test_live_run1.py` added. No code changed, no git |
 | S09 | 2026-12-19 | Sonnet | partial | API routes, whole upload split and Map state, resume route, `web/` (gate, questions, record, upload, resume, failure handling), `scripts/build_web.py`. No git (not even read-only), AWS or sam |
 | Wording decisions | 2026-12-19 | Opus | review | "Nahi" leads to the real amount, pans by her sentence, utensil grammar, third title shape. No git, AWS or sam |
 | Issues 20 to 23 | 2026-12-19 | Opus | review | Title, servings, replaced lines, question wording. No git, AWS or sam (user's instruction) |
@@ -103,6 +110,12 @@ S01 to S04 decisions are in `docs/reference.md`, "Decisions S01 to S04"; S05 and
 | Wording | No wording may make her feel she made a mistake. "Nahi, kuchh aur kaha tha" always leads to the real amount: never a line with no amount and no open question. "Yahin theek hai" only for a step's place. No pan name or number is ever made up. "Naya" stays in a title. Open issue numbers are never reused | User, 2026-12-19 |
 | Issue 22 | A replaced amount never reaches the card. The old line stays, marked `replaced_by`. A "sorry" with no clear target keeps both, behind a blocking question | User's decision |
 
+| Live run 1 | More than 4 spoons of a spice or of salt is a blocking safety question with no stored value. Never for oil or ghee. A question only, no value is ever filled in (`rules/spice_words.py`, `doubted.py`) | User approved 2026-12-19 |
+| Live run 1 | The digit "1" before one of her own units is a blocking question ("एक" is not). One false alarm on the jaggery is accepted. If the cap of 6 is reached, safety questions come first | User approved 2026-12-19 |
+| Live run 1 | An amount followed by "नहीं" is taken back: never a value, never asked as "did you say this?". The next line gives the new amount if it names the same thing or nothing; otherwise a blocking question (`numbers.is_taken_back`) | User approved 2026-12-19 |
+| Live run 1 | A condition cut off by a pause stays on the line as `Line.only_if`, in her words. **S16 must show it next to the add.** Drops (`UnitKind.DROP`) never give grams or a fraction | User asked for fixes 5 and 8 |
+| Live run 1 | The Finish tap is remembered in the browser until the server has it, is sent even from a hidden tab, and is sent again on the next visit. Continuing the recording takes it back | User asked for fix 7 |
+
 ## Open issues and questions for the user
 
 1. **The "15 value-integrity requirements"** are not a numbered list in either design doc. `CLAUDE.md` section 5 compiles the 17 rules the docs state. If a separate list of 15 exists, paste it.
@@ -111,7 +124,7 @@ S01 to S04 decisions are in `docs/reference.md`, "Decisions S01 to S04"; S05 and
 4. **The 15% katori threshold** is a guess, set from P6 photos and S15.
 5. **Nova Micro has no Bedrock structured outputs** (checked 2026-12-17); it does tool calling. S05 prompts and the eval runner use a tool schema. Nova Lite not checked.
 7. **Digit words get almost no time in Transcribe** ("35" lasts 0.02 s after a 1.1 s gap). Clips must start before the gap (S08, S13).
-8. **Hindi needs a native check:** `rules/number_words.py`, `rules/labeller_words.py` (new entries marked "(V)"), `tests/eval/vocabulary_cases.yaml` (84 cases), `tests/eval/labeller_sentences.yaml` (all 30 `hindi_checked: false`), the sentences in `tests/unit/test_labeller_rules.py` and `backend/prompts/labeller.md`. The user said they will check `labeller_words.py`. S08 added `rules/sensitive_words.py`, the mix-up lists in `number_words.py` and the food names in `rules/weight_per_ml.py`. Issues 20 to 23 added `rules/question_words.py`, `rules/title_words.py` and the people words in `number_words.py`. "मात्रा" is to be tried with real users.
+8. **Hindi needs a native check:** `rules/number_words.py`, `rules/labeller_words.py` (new entries marked "(V)"), `tests/eval/vocabulary_cases.yaml` (84 cases), `tests/eval/labeller_sentences.yaml` (all 30 `hindi_checked: false`), the sentences in `tests/unit/test_labeller_rules.py` and `backend/prompts/labeller.md`. The user said they will check `labeller_words.py`. S08 added `rules/sensitive_words.py`, the mix-up lists in `number_words.py` and the food names in `rules/weight_per_ml.py`. Issues 20 to 23 added `rules/question_words.py`, `rules/title_words.py` and the people words in `number_words.py`. "मात्रा" is to be tried with real users. Live run 1 fixes added `rules/spice_words.py`, the "बूँद" unit, "फेट", and the squeeze, water and hand words in `labeller_words.py`, plus the page text `tapFinish`.
 9. **What the checker cannot catch:** a plausible but wrong label (wrong time tag, a real food word in another meaning). S07 adds time tag and pan rules; the rest rests on the eval.
 10. **State machine failure path not verified live.** Cheap check: upload a non-audio file and look at the PART item.
 11. **Slow uplink:** 3.7 MB took 79 s. S09 built retries, progress and a 5 minute chunk timeout; not tried on a real slow link.
@@ -132,11 +145,17 @@ S01 to S04 decisions are in `docs/reference.md`, "Decisions S01 to S04"; S05 and
     **Known limitation, accepted by the user 2026-12-19:** "आज की रेसिपी माँ की याद है" is set as the title "माँ की याद", because code cannot tell it from a dish. No extra title filtering is to be added. A one-word title is never set, only pre-filled for confirmation.
 25. **Wording (approved 2026-12-19):** the unnamed pan left over, the same-fill question, the sensitive and unsure question (names her amount and ingredient; with no ingredient it falls back to `low_confidence_amount`) and the pan count. `too_many_pans` shows a count only when every pan is named in her words and no line's pan is assumed or open; otherwise it asks only "क्या हर स्टेप सही बर्तन में है?".
 26. **Texture buttons (decided 2026-12-19):** नरम = soft, मुलायम (बिना गाँठ) = smooth. Her spoken मुलायम is still read as soft (speech parser unchanged).
+31. **Transcribe writes some fractions as whole numbers (live run 1). Now asked, not solved:** "सवा चम्मच" became 12 and "पाव" became "1", at confidences that do not separate right from wrong ("3.5" was right at 0.20). Still unseen by any rule: a wrong number that looks normal, such as 3 spoons of a spice, or 12 of something that is not a spice.
+32. **Fixed 2026-12-19 (live run 1):** "2.5 नहीं", "एक 1 चम्मच तेल", the cut-off "अगर", squeezing water out, and "हल्के हाथ", "फेट", "बूँद तेल" as names. Limits: the oil question is not blocking (oil is no risky ingredient); "अगर ... / add" without "तो" is not linked; "फेट लीजिए" and "हल्के हाथ से धोना है" go to "We didn't understand".
+33. **Rule labeller coverage (live run 1):** 103 of 156 segments unplaced (107 after the fixes: wrong labels became unplaced). By hand, for the 103: 15 hold an amount, 23 a step, 5 a condition, 4 say which utensil, 1 the servings, 31 tips or reasons, 24 talk.
+34. **Finish was never sent (live run 1), cause not confirmed:** either the tab was hidden when she tapped, or the tap never happened because "sent" looked like the end. Both are covered now (hint "सब भेज दिया गया है। अब "ख़त्म" दबाएँ।", request sent from a hidden tab, tap remembered). **Question for the user:** what did the screen show after ख़त्म, and was the tab ever in the background? `status` stays `recording` until S10 either way.
 27. **An amount she types gives no grams yet**, and "आपका यह गिलास?" has no question type until S11 or S12.
 
 ## Test results
 
-- S09 (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **1940 passed, 1 xfailed** (87 in `test_uploads.py`, 19 in `test_web.py` which also runs the 33 node tests in `tests/web/`). Planted errors 172 of 172. Labeller eval: 0 wrong, 0 invented. `ruff check backend tests scripts` clean. Not run live.
+- Live run 1 fixes (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **2063 passed, 6 xfailed** (5 in `test_live_run1.py`, 1 pictures). Planted errors **172 of 172**. Eval 27 right, 0 wrong, 3 abstained, 0 invented. Node tests 41 of 41. `ruff check backend tests scripts` clean. Not run live.
+- Live run 1 fixture (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **1955 passed, 9 xfailed** (8 new strict xfails in `test_live_run1.py`, each with its reason). Planted errors and eval unchanged.
+- S09 (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **1947 passed, 1 xfailed** (87 in `test_uploads.py`, 19 in `test_web.py` which also runs the 33 node tests in `tests/web/`). Planted errors 172 of 172. Labeller eval: 0 wrong, 0 invented. `ruff check backend tests scripts` clean. Not run live.
 - Wording decisions (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **1833 passed, 1 xfailed** (pictures, S13). Planted errors **171 of 171**. Labeller eval (rules, all 30): 27 right, 0 wrong, 3 abstained, 0 invented (unchanged). `ruff check backend tests scripts` clean. Not run live. Before it, issues 20 to 23: 1724 passed, planted 158 of 158.
 - Earlier results: `docs/reference.md`, "Earlier test results".
 

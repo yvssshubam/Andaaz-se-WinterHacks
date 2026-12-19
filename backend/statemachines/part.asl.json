@@ -164,7 +164,7 @@
                   "States.ALL"
                 ],
                 "ResultPath": "$.error",
-                "Next": "MarkPartFailed"
+                "Next": "MarkPieceFailed"
               }
             ],
             "Next": "WaitForTranscribe"
@@ -203,7 +203,7 @@
                   "States.ALL"
                 ],
                 "ResultPath": "$.error",
-                "Next": "MarkPartFailed"
+                "Next": "MarkPieceFailed"
               }
             ],
             "Next": "IsTranscribeDone"
@@ -247,7 +247,7 @@
                   "States.ALL"
                 ],
                 "ResultPath": "$.error",
-                "Next": "MarkPartFailed"
+                "Next": "MarkPieceFailed"
               }
             ],
             "Next": "Label"
@@ -281,7 +281,7 @@
                   "States.ALL"
                 ],
                 "ResultPath": "$.error",
-                "Next": "MarkPartFailed"
+                "Next": "MarkPieceFailed"
               }
             ],
             "Next": "Check"
@@ -315,7 +315,7 @@
                   "States.ALL"
                 ],
                 "ResultPath": "$.error",
-                "Next": "MarkPartFailed"
+                "Next": "MarkPieceFailed"
               }
             ],
             "Next": "ClipsNotBuiltYet"
@@ -324,7 +324,7 @@
             "Type": "Succeed",
             "Comment": "S13 adds the clips step here, then mark the piece done."
           },
-          "MarkPartFailed": {
+          "MarkPieceFailed": {
             "Type": "Task",
             "Resource": "arn:aws:states:::dynamodb:updateItem",
             "Parameters": {
@@ -360,12 +360,12 @@
                   "States.ALL"
                 ],
                 "ResultPath": null,
-                "Next": "PartFailed"
+                "Next": "PieceFailed"
               }
             ],
-            "Next": "PartFailed"
+            "Next": "PieceFailed"
           },
-          "PartFailed": {
+          "PieceFailed": {
             "Type": "Fail",
             "Error": "PartPipelineFailed",
             "Cause": "See the part item's failure fields in DynamoDB"

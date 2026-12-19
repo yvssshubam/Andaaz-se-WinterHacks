@@ -10,8 +10,9 @@ TEMPLATE = (ROOT / "template.yaml").read_text(encoding="utf-8")
 OUTER = MACHINE["States"]
 PROCESSOR = OUTER["ProcessPieces"]["ItemProcessor"]
 INNER = PROCESSOR["States"]
-# Names are unique across the outer machine and the Map's processor, so one dict is enough.
-STATES = {**OUTER, **{name: state for name, state in INNER.items() if name not in OUTER}}
+# Step Functions needs every state name unique across the WHOLE definition, Map insides included
+# (an earlier version had MarkPartFailed twice and was refused on deploy with DUPLICATE_STATE_NAME).
+STATES = {**OUTER, **INNER}
 
 
 def targets(state):
@@ -49,9 +50,10 @@ def test_retries_stop_after_two_and_every_work_state_has_a_failure_path():
         for name, state in states.items():
             for retry in state.get("Retry", []):
                 assert retry["MaxAttempts"] <= 2, name
-            if state["Type"] == "Task" and name not in {"Begin", "MarkPartFailed"}:
+            if state["Type"] == "Task" and name not in {"Begin", "MarkPartFailed", "MarkPieceFailed"}:
                 assert state["Retry"] and state["Catch"], name
-                assert state["Catch"][0]["Next"] == "MarkPartFailed", name
+                expected = "MarkPieceFailed" if states is INNER else "MarkPartFailed"
+                assert state["Catch"][0]["Next"] == expected, name
                 assert "TimeoutSeconds" in state, name
 
 
@@ -60,6 +62,7 @@ def test_the_pieces_run_in_a_map_after_the_audio_step_with_a_failure_path():
     pieces = OUTER["ProcessPieces"]
     assert pieces["Type"] == "Map" and pieces["ItemsPath"] == "$.audio.pieces"
     assert pieces["Catch"][0]["Next"] == "PartFailed"
+    assert INNER["MarkPieceFailed"]["Next"] == "PieceFailed" and INNER["PieceFailed"]["Type"] == "Fail"
     assert PROCESSOR["StartAt"] == "StartTranscribe"
     assert 1 <= pieces["MaxConcurrency"] <= 5  # the account allows 10 parallel Lambdas (P3)
 
@@ -102,3 +105,89 @@ def test_word_list_uses_the_precomposed_nukta_letter_transcribe_accepts():
     words = TEMPLATE.split("HindiWords:")[1].split("FfmpegLayer:")[0]
     assert "u093c" not in words.lower()
     assert words.lower().count("u095d") == 2
+
+
+# ---- rules Step Functions checks on deploy, over the whole definition ----
+
+def walk(states, path=""):
+    """Every (name, state, scope) in the definition, however deeply Map and Parallel states nest."""
+    for name, state in states.items():
+        yield name, state, path
+        for key in ("ItemProcessor", "Iterator"):
+            if key in state:
+                yield from walk(state[key]["States"], f"{path}/{name}")
+        for branch in state.get("Branches", []):
+            yield from walk(branch["States"], f"{path}/{name}")
+
+
+def scopes(states=None, start=None):
+    """Each list of states that must stand on its own: (StartAt, States)."""
+    states = MACHINE["States"] if states is None else states
+    start = MACHINE["StartAt"] if start is None else start
+    yield start, states
+    for state in states.values():
+        for key in ("ItemProcessor", "Iterator"):
+            if key in state:
+                yield from scopes(state[key]["States"], state[key]["StartAt"])
+        for branch in state.get("Branches", []):
+            yield from scopes(branch["States"], branch["StartAt"])
+
+
+def test_no_state_name_is_used_twice_anywhere_in_the_definition():
+    names = [name for name, _, _ in walk(MACHINE["States"])]
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    assert duplicates == [], f"duplicate state names: {duplicates}"
+
+
+def test_the_duplicate_check_really_sees_into_a_map_and_a_parallel_state():
+    nested = {
+        "A": {"Type": "Map", "ItemProcessor": {"StartAt": "X", "States": {"X": {"Type": "Succeed"}}}, "End": True},
+        "B": {"Type": "Parallel", "Branches": [{"StartAt": "X", "States": {"X": {"Type": "Succeed"}}}], "End": True},
+    }
+    names = [name for name, _, _ in walk(nested)]
+    assert names.count("X") == 2
+
+
+def test_state_names_are_short_enough():
+    assert all(len(name) <= 80 for name, _, _ in walk(MACHINE["States"]))
+
+
+def test_every_state_is_reachable_from_its_own_start():
+    for start, states in scopes():
+        seen, todo = set(), [start]
+        while todo:
+            name = todo.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            todo += targets(states[name])
+        assert seen == set(states), f"unreachable: {sorted(set(states) - seen)}"
+
+
+def test_every_state_either_moves_on_or_ends_and_has_a_known_type():
+    known = {"Task", "Choice", "Wait", "Succeed", "Fail", "Pass", "Map", "Parallel"}
+    for name, state, _ in walk(MACHINE["States"]):
+        assert state["Type"] in known, name
+        if state["Type"] in {"Task", "Wait", "Pass", "Map", "Parallel"}:
+            assert ("Next" in state) != bool(state.get("End")), f"{name} needs exactly one of Next and End"
+        if state["Type"] == "Choice":
+            assert "Default" in state and "Next" not in state, name
+        if state["Type"] == "Fail":
+            assert state.get("Error") and state.get("Cause"), name
+
+
+def test_a_map_state_has_what_a_map_needs():
+    for name, state, _ in walk(MACHINE["States"]):
+        if state["Type"] == "Map":
+            processor = state["ItemProcessor"]
+            assert processor["StartAt"] in processor["States"] and "ItemsPath" in state, name
+            assert processor["ProcessorConfig"]["Mode"] == "INLINE", name
+
+
+def test_no_jump_leaves_its_own_machine_or_map():
+    # A Next or Catch may only name a state in the same list. Names are unique, so a jump to a
+    # state of another list would also be a jump to a state that does not exist in this one.
+    for _, states in scopes():
+        for name, state in states.items():
+            for target in targets(state):
+                assert target in states, f"{name} -> {target}"

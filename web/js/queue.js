@@ -139,9 +139,9 @@ export class UploadQueue {
     this.links.delete(item.id);
   }
 
-  async _retry(operation) {
+  async _retry(operation, { evenWhenHidden = false } = {}) {
     for (let attempt = 0; ; attempt += 1) {
-      await this.whenActive();
+      if (!evenWhenHidden) await this.whenActive();
       try {
         return await operation();
       } catch (error) {
@@ -288,7 +288,9 @@ export class UploadQueue {
     if (stuck) return { ok: false, stuck };
     if (this.items.some((i) => i.state !== "sent")) return { ok: false, stuck: null };
     try {
-      await this._retry(() => this.api.finish(recipeId));
+      // One tiny request that she has already asked for. Waiting for a hidden tab to come back
+      // would lose it if she closes the page instead.
+      await this._retry(() => this.api.finish(recipeId), { evenWhenHidden: true });
     } catch (error) {
       return { ok: false, stuck: null, error: error instanceof ApiError ? error.code : "network" };
     }

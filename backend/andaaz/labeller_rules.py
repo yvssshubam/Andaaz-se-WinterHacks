@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 
 from andaaz.contracts import ReadingStatus, Segment
-from andaaz.numbers import read_amounts
+from andaaz.numbers import is_taken_back, is_the_amount_taken_back, read_amounts
 from andaaz.recipe_info import gives_recipe_info
 from andaaz.rules import labeller_words as words
 from andaaz.rules import number_words as numbers
@@ -78,6 +78,7 @@ class _Sentence:
     classes: dict[int, str] = field(init=False)
     amounts: list[tuple[int, ...]] = field(init=False)  # amount spans, in order
     numbers: list = field(init=False)  # parsed readings that are not ingredient amounts
+    taken_back: list = field(init=False)  # "2.5 nahi": readings she says are not it
     unsure_reading: str | None = field(init=False)
     verb_info: dict[int, tuple[str, str]] = field(init=False)  # position -> (kind, ending)
     state_kinds: dict[int, str] = field(init=False)  # "garam karo", "tadka lagao": the action
@@ -90,6 +91,7 @@ class _Sentence:
         self.keys = [match_key(word.text) for word in self.segment.words]
         self.classes, self.verb_info, self.state_kinds = {}, {}, {}
         self.amounts, self.numbers, self.unsure_reading = [], [], None
+        self.taken_back = []
         self._read_numbers()
         self.condition, self.unknown_condition = self._read_condition()
         for position in self.condition:
@@ -129,7 +131,12 @@ class _Sentence:
     # Sorting her words
 
     def _read_numbers(self):
-        for reading in read_amounts([word.text for word in self.segment.words]):
+        said = [word.text for word in self.segment.words]
+        for reading in read_amounts(said):
+            if is_taken_back(said, reading):
+                self.taken_back.append(reading)
+                self.classes.update(dict.fromkeys(reading.positions, "taken_back"))
+                continue
             if reading.reason in UNSURE_READING_REASONS:
                 self.unsure_reading = reading.reason
             if reading.status is ReadingStatus.PARSED and reading.is_ingredient_amount:
@@ -170,6 +177,10 @@ class _Sentence:
             return "gesture"  # "yahan tak": up to here, shown with her hand
         if key in words.LENTIL and self._give_follows(position):
             return "lentil_or_add"  # "दाल दो" may be "डाल दो" misheard
+        if (key in words.LIGHT and self.is_in(position + 1, words.HANDS)) or (
+            key in words.HANDS and self.is_in(position - 1, words.LIGHT)
+        ):
+            return "function"  # "halke haath se"
         state = self._state_action(position)
         if state:
             self.state_kinds[position] = state
@@ -459,8 +470,9 @@ class _PartLabeller:
         self.actions: dict[int, str] = {}  # segment number -> what its verb does
         self.pans: dict[str, str] = {}  # her word for a pan -> its letter
         self.pans_made = 0
-        for segment in segments:
-            sentence = _Sentence(segment)
+        all_sentences = [_Sentence(segment) for segment in segments]
+        self.next_sentence = {first.number: second for first, second in pairwise(all_sentences)}
+        for segment, sentence in zip(segments, all_sentences, strict=True):
             self.sentences[segment.number] = sentence
             try:
                 label = self.label(sentence)
@@ -479,8 +491,15 @@ class _PartLabeller:
         if _opens_correction(sentence):
             if sentence.amounts:
                 return self.correction(sentence)
+            if sentence.taken_back:
+                return self.took_back(sentence)
             if sentence.has("negation"):
                 raise Unplaced("correction_without_amount")
+        before = self.sentences.get(sentence.number - 1)
+        if before is not None and before.taken_back and _opens_correction(before):
+            taken_from = self.line_taken_back(before)
+            if taken_from and self.gives_the_new_amount(sentence, taken_from):
+                return self.correction(sentence, linked=f"S{taken_from}")
         for rule in (self.size_statement, self.recipe_info, self.not_about_recipe, self.cue,
                      self.texture):
             label = rule(sentence)
@@ -606,7 +625,41 @@ class _PartLabeller:
 
     # The rules, tried in order
 
-    def correction(self, sentence: _Sentence) -> dict:
+    def took_back(self, sentence: _Sentence) -> dict:
+        """ "Nahi nahi, 2.5 nahi" gives no amount. When the line after it has the right one,
+        that line is the correction. When nothing does, she is asked: an amount she took back
+        must not stay on the card."""
+        taken_from = self.line_taken_back(sentence)
+        following = self.next_sentence.get(sentence.number)
+        if taken_from is None or (
+            following is not None and self.gives_the_new_amount(following, taken_from)
+        ):
+            raise Unplaced("took_back_an_amount")
+        return self.new_label(sentence, "correction", linked_segment=f"S{taken_from}")
+
+    def line_taken_back(self, sentence: _Sentence) -> int | None:
+        """The last line before it with an amount, if it was placed and has that same amount."""
+        for number in range(sentence.number - 1, 0, -1):
+            earlier = self.sentences.get(number)
+            if earlier is None or not earlier.amounts:
+                continue
+            if not self.by_number.get(number, {}).get("items"):
+                return None
+            said = read_amounts([word.text for word in earlier.segment.words])
+            return number if any(is_the_amount_taken_back(amount, taken)
+                                 for amount in said for taken in sentence.taken_back) else None
+        return None
+
+    def gives_the_new_amount(self, sentence: _Sentence, taken_from: int) -> bool:
+        """ "Teen katori", or "teen katori paani" when paani was the one thing in that line."""
+        items = self.by_number[taken_from]["items"]
+        if len(sentence.amounts) != 1 or len(items) != 1:
+            return False
+        earlier = self.sentences[taken_from]
+        was = [earlier.key(p) for p in items[0]["ingredient_words"]]
+        return all([sentence.key(p) for p in run] == was for run in sentence.content_runs())
+
+    def correction(self, sentence: _Sentence, linked: str | None = None) -> dict:
         """ "Sorry, nahi nahi, dedh chammach": replaces an amount said just before."""
         if len(sentence.amounts) != 1:
             raise Unplaced("correction_with_several_amounts")
@@ -617,7 +670,7 @@ class _PartLabeller:
         named = [sentence.key(p) for p in items[0]["ingredient_words"]]
         actions = [p for group in sentence.groups for p in sentence.action_words(group)]
         return self.new_label(sentence, "correction", items=items, action_words=actions,
-                              linked_segment=self.corrected_segment(sentence, named))
+                              linked_segment=linked or self.corrected_segment(sentence, named))
 
     def corrected_segment(self, sentence: _Sentence, named: list[str]) -> str | None:
         """With no ingredient named, the last amount before it. Otherwise the last
@@ -778,11 +831,18 @@ class _PartLabeller:
                 raise Unplaced("condition_on_a_step")
             self.actions[sentence.number] = "cook" if group.kind == "mix" else "garnish"
             return self.cook_line(sentence, group, tense)
+        if self.squeezes_water_out(sentence, group):
+            return self.cook_line(sentence, group, tense)
         if group.kind in {"add", "take"}:
             return self.add_line(sentence, group, tense)
         if group.kind == "prep":
             return self.prep_line(sentence, group, tense)
         return self.cook_line(sentence, group, tense)
+
+    @staticmethod
+    def squeezes_water_out(sentence: _Sentence, group: _Group) -> bool:
+        return _has_stem(sentence.key(group.main), words.SQUEEZE_STEMS) and \
+            any(sentence.is_in(p, words.WATER) for p in sentence.where("content"))
 
     def add_line(self, sentence: _Sentence, group: _Group, tense: str) -> dict:
         tag, tag_words = _add_time_tag(sentence, group, tense)

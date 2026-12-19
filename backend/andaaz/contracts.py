@@ -81,6 +81,7 @@ class UnitKind(StrEnum):
     VESSEL = "vessel"
     PINCH = "pinch"
     HANDFUL = "handful"
+    DROP = "drop"
     REAL = "real"
     PACKET = "packet"
     COUNT = "count"
@@ -287,6 +288,9 @@ class Line:
     # What the card shows instead of amount_text, once she said it was another amount
     # (amount_answers.py). amount_text and amount stay as they were recorded.
     amount_answer: str | None = None
+    # "अगर दाल बहुत गाढ़ी लगे", said just before a pause and "तो ... डाल दीजिए" (conditions.py).
+    # The card must show it with this add, which is not always done.
+    only_if: str | None = None
 
 
 @dataclass(frozen=True)

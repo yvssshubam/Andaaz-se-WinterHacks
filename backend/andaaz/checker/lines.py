@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from andaaz.amount_answers import answer_for_card
 from andaaz.checker.invented import ingredients_corrected
 from andaaz.checker.view import Issue, Level, RecipeView
+from andaaz.conditions import condition_before
 from andaaz.contracts import CueSense, Line, Segment, UnitKind
 from andaaz.corrections import versions
 from andaaz.numbers import variable_letter
@@ -109,6 +110,10 @@ def _check_line(view: RecipeView, line: Line) -> Iterable[Issue]:
     if line.amount_answer != answer:
         yield failed("her_answer_is_on_the_line",
                      f"it carries the answer {line.amount_answer!r}, but hers was {answer!r}.")
+    condition = condition_before(view, full_id)
+    if line.only_if != condition:
+        yield failed("her_condition_is_on_the_line",
+                     f"its condition is {line.only_if!r}, but hers was {condition!r}.")
     if not _prep_was_said(segment, line):
         yield failed("her_words_unchanged", f"her prep words are not as recorded: {line.prep!r}.")
     if line.variable is not None and not _variable_fits(line):

@@ -4,7 +4,7 @@ import { Api, putChunk, whenVisible } from "./api.js";
 import { PartRecorder } from "./recorder.js";
 import { extensionOf, lengthProblem, minutesToClaim, timerView } from "./recorder-logic.js";
 import { UploadQueue, chunkPlan } from "./queue.js";
-import { Session } from "./session.js";
+import { Session, shouldFinishNow } from "./session.js";
 import { watchAudioCheck, failureNotice } from "./watch.js";
 import { ERROR_TEXT, S, errorText } from "./strings.js";
 import { IndexedDbStorage, spaceIsLow } from "./storage.js";
@@ -29,7 +29,9 @@ function h(tag, attributes = {}, ...children) {
   element.append(...children.flat().filter((child) => child != null && child !== false));
   return element;
 }
-const show = (...nodes) => { root.replaceChildren(...nodes); };
+// The browser writes a null child as the word "null", so what is not there is left out first
+const present = (nodes) => nodes.filter((node) => node != null && node !== false);
+const show = (...nodes) => { root.replaceChildren(...present(nodes)); };
 const button = (label, onclick, className = "", extra = {}) => h("button", { type: "button", class: className, onclick, ...extra }, label);
 
 let currentRefresh = null; // the screen that wants to redraw when the upload engine changes
@@ -88,6 +90,12 @@ async function gate() {
 }
 
 async function home() {
+  return openHome({ carryOn: true });
+}
+
+// carryOn: send a Finish she tapped on an earlier visit. Not after it has just failed, so that
+// "back" always leads to the card where she can also resend or discard.
+async function openHome({ carryOn }) {
   currentRefresh = null;
   const saved = session.recipe();
   if (saved) {
@@ -98,6 +106,7 @@ async function home() {
       if (error.status === 404 || error.status === 403) { session.clearRecipe(); await queue.forgetAll(); }
       else state = { parts: [], total_seconds: 0, status: "recording", offline: true };
     }
+    if (carryOn && state && state.status === "recording" && shouldFinishNow(saved, state, unsentItems().length)) return finishFlow();
     if (state && state.status === "recording" && (state.parts.length || unsentItems().length)) return resumeCard(saved, state);
     if (state && state.status !== "recording") session.clearRecipe();
   }
@@ -190,11 +199,18 @@ let finishing = false;
 async function finishFlow() {
   if (finishing) return;
   finishing = true;
+  session.rememberFinish(true);
   const saved = session.recipe();
   currentRefresh = null;
   show(h("h1", {}, S.sending));
-  const result = await queue.finish(saved.recipe_id);
-  finishing = false;
+  let result;
+  try {
+    result = await queue.finish(saved.recipe_id);
+  } catch { // the phone's own storage failed: she can still try again
+    result = { ok: false, stuck: null, error: "network" };
+  } finally {
+    finishing = false;
+  }
   if (result.ok) {
     await watchServer(saved);
     return;
@@ -212,7 +228,7 @@ async function finishFlow() {
   const serverPart = result.error === "part_not_uploaded"; // a part on the server with no copy here
   show(h("h1", {}, S.errorGeneric), body,
     stuck ? null : serverPart ? button(S.remove, () => confirmDiscardServerPart(saved), "danger") : button(S.resend, finishFlow),
-    button(S.back, home, "quiet"));
+    button(S.back, () => openHome({ carryOn: false }), "quiet"));
 }
 
 // After Finish: the server measures the real length of a file the browser could not read. If it is
@@ -352,7 +368,17 @@ function uploadScreen(mode) {
   const saved = session.recipe();
   const message = h("p", { class: "warn" });
   const list = h("div");
-  currentRefresh = () => list.replaceChildren(partList());
+  const hint = h("p", { class: "note" });
+  let finishButton = null;
+  // "Part 1 sent" looks like the end, but nothing is finished until she taps Finish. The button is
+  // changed in place: replacing it on every progress event could swallow her tap.
+  const showWhatIsLeft = () => {
+    const allSent = sentCount() > 0 && !unsentItems().length;
+    const text = allSent ? S.tapFinish : "";
+    if (hint.textContent !== text) hint.textContent = text;
+    finishButton?.setAttribute("class", allSent ? "" : "quiet");
+  };
+  currentRefresh = () => { list.replaceChildren(partList()); showWhatIsLeft(); };
   currentRefresh();
   const picker = h("input", { type: "file", hidden: true, accept: ".mp4,.mov,.m4a,.mp3,.ogg,.wav,.webm,video/*,audio/*" });
   const actions = h("div", { class: "row" });
@@ -361,11 +387,13 @@ function uploadScreen(mode) {
     const next = sentCount() + unsentItems().length + 1;
     const whole = mode === "whole";
     const hasOne = sentCount() + unsentItems().length > 0;
-    actions.replaceChildren(
+    finishButton = hasOne ? button(S.finish, finishFlow, "quiet") : null;
+    actions.replaceChildren(...present([
       hasOne && whole ? null : button(whole ? S.pickFile : S.addPart(next), () => picker.click()),
-      hasOne ? button(S.finish, finishFlow, "quiet") : null,
+      finishButton,
       hasOne && !whole ? button(S.discardLast, discardLastSent, "quiet") : null,
-    );
+    ]));
+    showWhatIsLeft();
   };
 
   async function discardLastSent() {
@@ -405,7 +433,7 @@ function uploadScreen(mode) {
     return;
   }
   draw();
-  show(h("h1", {}, mode === "whole" ? S.uploadAllAtOnce : S.uploadInParts), picker, actions, message, list);
+  show(h("h1", {}, mode === "whole" ? S.uploadAllAtOnce : S.uploadInParts), picker, hint, actions, message, list);
 }
 
 // ---- resume ----
@@ -415,7 +443,12 @@ function resumeCard(saved, state) {
   sentMinutes = state.parts.filter((p) => p.upload_complete).reduce((t, p) => t + p.seconds / 60, 0);
   const minutes = Math.round(state.total_seconds / 60 + unsentItems().filter((i) => !i.server).reduce((t, i) => t + i.minutes, 0));
   const failedHere = h("div");
-  currentRefresh = () => failedHere.replaceChildren(...unsentItems().length ? [partList()] : []);
+  const hadUnsent = unsentItems().length > 0;
+  currentRefresh = () => {
+    failedHere.replaceChildren(...unsentItems().length ? [partList()] : []);
+    // She had tapped Finish and only this part was missing: carry on to the end
+    if (hadUnsent && saved.finish_tapped && sentCount() && !unsentItems().length) finishFlow();
+  };
   currentRefresh();
   const message = h("p", { class: "warn" }, failureNotice(state) ?? "");
   const finishHere = () => {
@@ -423,7 +456,10 @@ function resumeCard(saved, state) {
     if (unsent) { message.textContent = S.resendOrRemove(numberOf(unsent)); return; } // she decides first
     finishFlow();
   };
-  const cont = () => (saved.mode === "upload" ? uploadScreen(state.whole ? "whole" : "parts") : startRecording());
+  const cont = () => {
+    session.rememberFinish(false); // she is adding more, so the old tap no longer counts
+    return saved.mode === "upload" ? uploadScreen(state.whole ? "whole" : "parts") : startRecording();
+  };
   show(h("h1", {}, S.resumeTitle(minutes)), message, failedHere,
     button(S.resumeContinue, cont),
     button(S.resumeFinish, finishHere, "quiet"),

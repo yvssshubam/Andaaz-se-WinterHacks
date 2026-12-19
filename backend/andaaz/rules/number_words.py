@@ -77,6 +77,8 @@ _UNITS = {
     "ladle": ("vessel", "L", "करछी कड़छी कलछी karchhi karchi kadchhi kalchhi"),
     "pinch": ("pinch", "P", "चुटकी चुटकियां chutki pinch"),
     "handful": ("handful", "H", "मुट्ठी मुठ्ठी मुठी mutthi muthi muththi"),
+    # NATIVE CHECK NEEDED (2026-12-19). No letter and no size: drops never become grams.
+    "drop": ("drop", None, "बूँद बूँदें बूँदों boond boondein drop drops"),
     "gram": ("real", None, "ग्राम gram grams gm gms g"),
     "kilo": ("real", None, "किलो किलोग्राम kilo kilos kg"),
     "ml": ("real", None, "एमएल मिलीलीटर ml"),
@@ -187,9 +189,9 @@ BREAD_AFTER_PAAV = _keys("भाजी को bhaji ko")
 DO_IS_A_WORD = _keys("दो do")
 VERB_STEMS = _keys(
     "डाल मिला छोड़ रख काट पका कर बना चला भून उबाल निकाल हटा ढक ढंक लगा पीस छिड़क सजा उतार पलट "
-    "घोल गला सेक सेंक तल धो छान फेंट गूंथ बेल दे छौंक जला घुमा हिला दबा फैला निचोड़ भर सुखा भिगो "
+    "घोल गला सेक सेंक तल धो छान फेंट फेट गूंथ बेल दे छौंक जला घुमा हिला दबा फैला निचोड़ भर सुखा भिगो "
     "daal mila chhod chod rakh kaat paka kar bana chala bhoon ubaal nikaal hata dhak laga pees "
-    "chhidak saja utaar palat ghol gala sek tal dho chhaan phent goondh bel de chhaunk jala ghuma "
+    "chhidak saja utaar palat ghol gala sek tal dho chhaan phent phet goondh bel de chhaunk jala ghuma "
     "hila daba phaila nichod bhar sukha bhigo"
 )
 GIVEN_THINGS = _keys("ध्यान तड़का दम हवा धुआं आराम रेस्ट dhyan dhyaan tadka dum hawa rest")
@@ -224,4 +226,5 @@ def is_command(key: str) -> bool:
 
 CORRECTIONS = _keys("सॉरी सोरी माफ गलती sorry maaf galti")
 NAHI = _keys("नहीं nahi nahin")
+TO = _keys("तो toh to")  # "nahi to": or else
 OPENERS = _keys("अरे अच्छा चलो हाँ तो फिर अब और arre are achha accha chalo haan to phir fir ab aur")

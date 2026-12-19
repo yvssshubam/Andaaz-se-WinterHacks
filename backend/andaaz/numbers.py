@@ -77,6 +77,25 @@ def amount_at(words: Sequence[str], positions: Sequence[int]) -> AmountReading |
     return found[0] if found else None
 
 
+def is_taken_back(words: Sequence[str], reading: AmountReading) -> bool:
+    """ "2.5 nahi", "dhai katori nahi, teen": she says this amount is not it. "Nahi nahi" after
+    an amount opens the correction instead, and "nahi to" means "or else". A time or a
+    number of people is not an amount of anything."""
+    if reading.status is ReadingStatus.NOT_AMOUNT or (
+        reading.status is ReadingStatus.PARSED and not reading.is_ingredient_amount
+    ):
+        return False
+    after = [match_key(word) for word in words[reading.positions[-1]:][:2]]
+    return bool(after) and after[0] in table.NAHI and \
+        not set(after[1:]) & (table.NAHI | table.TO)
+
+
+def is_the_amount_taken_back(amount: AmountReading, taken: AmountReading) -> bool:
+    """ "Dhai katori" and then "dhai nahi": the same number, and the same unit if she says one."""
+    return (amount.low, amount.high) == (taken.low, taken.high) and \
+        taken.unit in {None, amount.unit}
+
+
 def variable_letter(unit: str) -> str | None:
     """K for a katori, C for a spoon, P for a pinch. None for real units."""
     return table.VARIABLE_LETTERS.get(unit)
@@ -322,6 +341,10 @@ class _Reader:
     def read_grammar(self, start: int) -> tuple[AmountReading, int] | None:
         if self.cardinal_is(start, 1):
             if self.cardinal_is(start + 1, 1):
+                if self.written_as_digit_and_word(start) and self.read_household(start + 2):
+                    # "Ek 1 chammach tel": a word was lost between them ("ek bada chammach")
+                    return self.unparsed("numbers_do_not_combine", start,
+                                         self.end_with_unit(start + 2))
                 return self.not_amount("one_by_one", start, start + 2)
             if self.is_in(start + 1, table.AFTER_IDIOM_EK):
                 return self.not_amount("idiom", start, start + 2)
@@ -330,6 +353,13 @@ class _Reader:
         if self.is_in(start, table.DO_IS_A_WORD):
             return self.read_do(start)
         return None
+
+    def written_as_digit_and_word(self, start: int) -> bool:
+        return (self.key(start) == "1") != (self.key(start + 1) == "1")
+
+    def read_household(self, start: int) -> _Unit | None:
+        unit = self.read_unit(start)
+        return unit if unit and unit.name in table.HOUSEHOLD_UNITS else None
 
     def read_do(self, start: int) -> tuple[AmountReading, int] | None:
         """Decide if "do" is 2 or "give / let". None means it is the number."""

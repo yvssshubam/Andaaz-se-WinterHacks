@@ -13,6 +13,7 @@ from andaaz.checker.sensitive import sensitive_amounts
 from andaaz.checker.texture import texture
 from andaaz.checker.view import CheckSettings, Issue, LabelledPart, Level, RecipeView
 from andaaz.contracts import Button, Line, SegmentType
+from andaaz.doubted import TOO_MUCH_SPICE
 from andaaz.findings import Finding, is_risky, sentence_is_risky
 from andaaz.grams import FILL_NOT_SAID, SAME_FILL
 from andaaz.recipe_info import (
@@ -216,12 +217,19 @@ def _with_priority(view: RecipeView, issue: Issue, matters: set[str]) -> Issue:
     if issue.level is not Level.QUESTION:
         return issue
     if issue.blocking:
-        risky = issue.segment_id in view.segments and _risky_ingredient(
-            view, issue.segment_id, matters)
+        risky = issue.segment_id in view.segments and (
+            _risky_ingredient(view, issue.segment_id, matters) or _too_much_spice(view, issue))
         priority = Priority.SAFETY if risky else Priority.BLOCKING
     else:
         priority = Priority.OPTIONAL if issue.rule in OPTIONAL_QUESTIONS else Priority.NORMAL
     return replace(issue, priority=int(priority))
+
+
+def _too_much_spice(view: RecipeView, issue: Issue) -> bool:
+    """ "12 chammach jeera" is asked with the safety questions, so S11's limit never drops it."""
+    return issue.rule == "misheard_amount" and any(
+        reading.reason == TOO_MUCH_SPICE and reading.positions == issue.positions
+        for reading in view.readings(issue.segment_id))
 
 
 def _mark_blocking(view: RecipeView, issue: Issue, matters: set[str]) -> Issue:

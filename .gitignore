@@ -42,3 +42,5 @@ local/
 layers/ffmpeg/bin/
 
 dist/
+
+tests/fixtures/live_run1/

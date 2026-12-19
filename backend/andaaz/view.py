@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 
 from andaaz.contracts import AmountReading, Button, Fill, Label, Segment
+from andaaz.doubted import without_doubted_values
 from andaaz.numbers import amount_at, read_amounts
 from andaaz.rules.question_words import buttons_for, wording
 from andaaz.text import match_key
@@ -164,11 +165,17 @@ class RecipeView:
 
     def readings(self, full_id: str) -> list[AmountReading]:
         if full_id not in self._readings:
-            self._readings[full_id] = read_amounts(self.words(full_id))
+            self._readings[full_id] = without_doubted_values(
+                self, full_id, read_amounts(self.words(full_id)))
         return self._readings[full_id]
 
     def amount(self, full_id: str, positions: tuple[int, ...]) -> AmountReading | None:
-        return amount_at(self.words(full_id), positions) if positions else None
+        found = amount_at(self.words(full_id), positions) if positions else None
+        if found is None:
+            return None
+        # The same reading as the checker sees, so a doubted amount has no value here either
+        return next((reading for reading in self.readings(full_id)
+                     if reading.positions == found.positions), found)
 
     def link(self, full_id: str) -> str | None:
         """The segment this one is linked to, if that segment exists."""

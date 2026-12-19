@@ -22,6 +22,13 @@ def _keys(words: str) -> frozenset[str]:
 # Verb stems by what the action does to an ingredient. "Add, prep or later:
 # the action decides" (measuring doc, "Things said out of order").
 ADD_STEMS = _keys("डाल छिड़क निचोड़ daal chhidak nichod")  # nichod: lemon over the dish
+# NATIVE CHECK NEEDED (2026-12-19). "Uska paani nichod do" takes water out, and adds nothing;
+# "aakhir mein neembu nichodenge" is an add
+SQUEEZE_STEMS = _keys("निचोड़ nichod")
+WATER = _keys("पानी paani water")
+# "Halke haath se": how she does it, never an ingredient
+LIGHT = _keys("हल्के halke")
+HANDS = _keys("हाथ हाथों haath haathon")
 # Mixing: with an ingredient named it mixes that ingredient in (an add); with
 # none ("achhe se mila lo") it only stirs what is already in the pan.
 MIX_STEMS = _keys("मिला mila")
