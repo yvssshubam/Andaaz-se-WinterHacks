@@ -18,11 +18,11 @@ the forgotten item added late) points at the counted one with same_as.
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
-from andaaz.checker.view import RecipeView
 from andaaz.contracts import Label, SegmentType, TimeTag, VesselEvent
 from andaaz.findings import Finding, is_risky, note, question
 from andaaz.rules import labeller_words as words
 from andaaz.second_opinion import AlwaysUnsure, Answer, SecondOpinion, safely_ask
+from andaaz.view import RecipeView
 
 
 class Place(StrEnum):
@@ -43,7 +43,7 @@ COUNTED_PLACES = frozenset({Place.STEP, Place.MOVED, Place.BEFORE_YOU_START, Pla
 STEP_TYPES = frozenset({SegmentType.STEP, SegmentType.INGREDIENT_AMOUNT})
 NOT_PLACED_TYPES = frozenset({
     SegmentType.NOT_ABOUT_RECIPE, SegmentType.CORRECTION, SegmentType.TEXTURE_TARGET,
-    SegmentType.DONE_WHEN_CUE,
+    SegmentType.DONE_WHEN_CUE, SegmentType.SIZE_STATEMENT,
 })
 FORGOT_TAGS = frozenset({TimeTag.FORGOT_SAYS_WHERE, TimeTag.FORGOT_NOT_WHERE, TimeTag.EARLIER})
 

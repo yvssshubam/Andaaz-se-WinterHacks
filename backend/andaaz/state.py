@@ -8,9 +8,9 @@ CheckSettings.second_opinions; any move without one is asked about.
 from dataclasses import dataclass, field
 
 from andaaz import done_moment, timeline, vessels
-from andaaz.checker.view import RecipeView
 from andaaz.findings import Finding
 from andaaz.second_opinion import SecondOpinion
+from andaaz.view import RecipeView
 
 
 @dataclass

@@ -1,0 +1,7 @@
+[
+  {"name": "a size statement labelled as rice added", "sentence": "एक कटोरी चावल मतलब 200 ग्राम", "set": {"type": "ingredient_amount", "vessel_event": "add", "items": [{"ingredient_words": [3], "amount_words": [1, 2], "prep_words": []}]}, "expect": ["size_statement_fits", "number_is_used"]},
+  {"name": "a size statement labelled as not about the recipe", "sentence": "एक कटोरी मतलब 200 ग्राम", "set": {"type": "not_about_recipe"}, "expect": ["size_statement_fits", "number_is_used"]},
+  {"name": "a size statement that also adds", "sentence": "एक कटोरी मतलब 200 ग्राम", "set": {"vessel_event": "add"}, "expect": ["size_statement_fits"]},
+  {"name": "a size statement with an item inside", "sentence": "एक कटोरी चावल मतलब 200 ग्राम", "set": {"items": [{"ingredient_words": [3], "amount_words": [], "prep_words": []}]}, "expect": ["size_statement_fits"]},
+  {"name": "a real add hidden as a size statement", "sentence": "दो कटोरी चावल डालो", "set": {"type": "size_statement", "vessel_event": "none", "time_tag": "none", "action_words": [], "items": []}, "expect": ["size_statement_fits", "number_is_used"]}
+]

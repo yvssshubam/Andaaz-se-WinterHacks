@@ -148,6 +148,28 @@ def _misheard_half(value: Fraction) -> tuple[Fraction, str] | None:
     return tens + HALF, names[tens]
 
 
+def _number_word(value: Fraction) -> str:
+    """The Hindi word for a small whole number, for a suggestion only."""
+    names = ("एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ")
+    return names[int(value) - 1] if 1 <= value <= 9 else str(value)
+
+
+def _misheard_large(value: Fraction) -> tuple[Fraction | None, str] | None:
+    """ "Sawa" written as 125, "paune do" as 175 (the decimal point is lost), or "do
+    teen" as 23. They may only pre-fill a question."""
+    if not _is_whole(value) or not 10 <= value <= 999:
+        return None
+    whole, rest = divmod(int(value), 100)
+    if whole and rest == 25:
+        return whole + QUARTER, "सवा" if whole == 1 else f"सवा {_number_word(Fraction(whole))}"
+    if whole and rest == 75:
+        return whole + 1 - QUARTER, f"पौने {_number_word(Fraction(whole + 1))}"
+    tens, ones = divmod(int(value), 10)
+    if ones == tens + 1 and value < 100:
+        return None, f"{_number_word(Fraction(tens))} {_number_word(Fraction(ones))}"
+    return None
+
+
 class _Reader:
     def __init__(self, tokens: list[_Token]):
         self.tokens = tokens
@@ -191,6 +213,8 @@ class _Reader:
             return self.read_der(start)
         if unit_full := self.read_unit_bhar(start):
             return unit_full
+        if mixed_up := self.read_mixed_up(start) or self.read_lost_number(start):
+            return mixed_up
         if not self.starts_number(start):
             if self.is_in(start, table.PAAV):
                 return self.read_bare_paav(start)
@@ -220,6 +244,62 @@ class _Reader:
             ReadingStatus.SUSPECT, "likely_misheard_dedh", start, unit.end,
             unit=unit.name, unit_kind=self.kind_of(unit), unit_size=unit.size,
             suggested=Fraction(3, 2), suggested_words="डेढ़",
+        )
+
+    def read_mixed_up(self, start: int) -> tuple[AmountReading, int] | None:
+        """ "Dahi katori chawal" is probably dhai, "pune do katori" paune do. "Dahi do
+        katori" and "dahi katori mein" are dahi."""
+        key = self.key(start)
+        if key in table.MIXED_UP_BEFORE_UNIT:
+            unit = self.read_unit(start + 1)
+            if not self.measures_a_thing(unit):
+                return None
+            likely = table.MIXED_UP_BEFORE_UNIT[key]
+            return self.misheard("likely_misheard_fraction", start, unit,
+                                 table.MIXED_UP_VALUES[likely], likely)
+        if key in table.MIXED_UP_PAUNE:
+            whole = _cardinal(self.key(start + 1) or "")
+            unit = self.read_unit(start + 2)
+            if whole is None or not _is_whole(whole) or whole < 2 or unit is None or \
+                    unit.name not in table.HOUSEHOLD_UNITS:
+                return None
+            return self.misheard("likely_misheard_paune", start, unit, whole - QUARTER,
+                                 f"पौने {_number_word(whole)}")
+        return None
+
+    def read_lost_number(self, start: int) -> tuple[AmountReading, int] | None:
+        """ "Katori chawal daalo": a unit with no number before it. The number may have
+        been lost, so it is asked about. "Chammach se", "katori mein" name a tool."""
+        if self.key(start) not in table.UNITS and self.key(start) not in table.UNIT_SIZES:
+            return None
+        if self.is_in(start - 1, table.BEFORE_UNIT_WITHOUT_NUMBER | table.KA | table.BHARI
+                      | table.HUI):
+            return None  # "aadhi bhari katori" is already a reading of its own
+        unit = self.read_unit(start)
+        if not self.measures_a_thing(unit):
+            return None
+        return self.misheard("unit_without_number", start, unit)
+
+    def measures_a_thing(self, unit: _Unit | None) -> bool:
+        """A household unit, then what it measures, then nothing or a verb that puts it
+        in. "Chammach lagataar chalao" only stirs."""
+        if unit is None or unit.name not in table.HOUSEHOLD_UNITS:
+            return False
+        index = unit.end
+        while index < len(self.tokens) and self.names_a_thing(index) and \
+                not self.starts_number(index) and self.key(index) not in table.UNITS:
+            index += 1
+        if not 1 <= index - unit.end <= 4:
+            return False
+        after = self.key(index)
+        return after is None or after.startswith(tuple(table.PUTS_IN_STEMS))
+
+    def misheard(self, reason: str, start: int, unit: _Unit, suggested: Fraction | None = None,
+                 suggested_words: str | None = None) -> tuple[AmountReading, int]:
+        return self.without_value(
+            ReadingStatus.SUSPECT, reason, start, unit.end, unit=unit.name,
+            unit_kind=self.kind_of(unit), unit_size=unit.size, suggested=suggested,
+            suggested_words=suggested_words,
         )
 
     def read_unit_bhar(self, start: int) -> tuple[AmountReading, int] | None:
@@ -478,6 +558,9 @@ class _Reader:
             return self.unparsed(phrase.error, start, self.end_with_unit(phrase.end))
         unit = self.read_unit(phrase.end)
         if unit is None:
+            if self.is_in(phrase.end, table.MIXED_UP_CHUTKI) and self.names_a_thing(phrase.end + 1):
+                return self.misheard("likely_misheard_chutki", start,
+                                     _Unit("pinch", phrase.end + 1), suggested_words="चुटकी")
             return self.read_without_unit(phrase, start)
 
         if unit.name in table.HOUSEHOLD_UNITS:
@@ -486,6 +569,9 @@ class _Reader:
             unit = self.read_fill_after(unit)
             if container := self.read_container(phrase, unit, start):
                 return container
+            if phrase.high >= table.LARGE_HOUSEHOLD_COUNT:
+                suggested = _misheard_large(phrase.low) if len(phrase.numbers) == 1 else None
+                return self.misheard("likely_misheard_large", start, unit, *(suggested or ()))
         if unit.name == "paav":
             return self.read_paav(phrase, unit, start)
         packets_follow = self.is_in(unit.end, table.KE_PLURAL) and (

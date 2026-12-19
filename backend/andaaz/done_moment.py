@@ -18,13 +18,13 @@ never across a gap between parts, and never when she confirms within 30 seconds
 from dataclasses import dataclass, field
 from itertools import pairwise
 
-from andaaz.checker.view import RecipeView
 from andaaz.contracts import SegmentType
 from andaaz.findings import Finding, note, question
 from andaaz.rules import kitchen_words as kitchen
 from andaaz.rules import labeller_words as words
 from andaaz.timeline import Place, Timeline, is_step
 from andaaz.vessels import Kitchen
+from andaaz.view import RecipeView
 
 EXPLAINED_AFTER_S = 30.0
 

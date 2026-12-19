@@ -81,6 +81,28 @@ S07 question kinds (blocking in brackets): `move_needs_answer`, `forgot_where`, 
 
 S07 checker rules. Label (FAILED): `recap_adds_nothing`, `promise_adds_nothing`, `move_has_quoted_words`, `pan_letters_agree`, `transfer_names_source`. State (FAILED): `counted_once`, `every_mention_placed`, `before_you_start_listed`, `forgot_placed`, `move_backed`, `promise_tracked`, `recap_checked`, `prep_tracked`, `one_pan_at_a_time`, `contents_need_an_event`, `assignment_has_evidence`, `done_on_its_pan`, `duration_in_one_part`.
 
+S08 (rule tables and grams; rules approved by the user 2026-12-19):
+
+| Path | What it is |
+| --- | --- |
+| `backend/andaaz/view.py` | `RecipeView`, `Issue`, `CheckSettings`, `Priority`, `SavedAnswer` (moved out of `checker/`, which re-exports them) |
+| `rules/sensitive_words.py`, `sensitive.py`, `checker/sensitive.py` | Sensitive lists, dish context (`sweet`, `drink`, `small`), one question per ingredient |
+| `rules/number_words.py`, `numbers.py`, `checker/heard.py` | Mix-ups, lost numbers, 20 or more of a household unit. Reasons: `likely_misheard_fraction`, `_paune`, `_chutki`, `_large`, `unit_without_number` |
+| `rules/weight_per_ml.py` | 41 foods, exact names only. Source: USDA SR Legacy 2018 household measures (NDB numbers in the file) |
+| `rules/size_words.py` | Words that change nothing, and guesses ("maan lo", "lagbhag") that make a size line go to her |
+| `rules/fill_factors.py` | Level 1, heaped katori 1.2 to 2.0, glass 1.0 to 1.2, spoon 1.5 to 2.0 (own geometry estimate, to weigh in S18), half 0.4 to 0.6 |
+| `sizes.py` | `UtensilLink` (refuses any typical source), `read_statement` (one strict reader for "ek katori matlab 200 gram", used by labeller and checker), `said_sizes` (from `size_statement` labels) |
+| `kitchen_set.py` | `link_vessel(view, recipe_id, name, unit, kitchen, confirmations)`: confirmed, confirmed_earlier, automatic, assumed or ask; `.for_grams()` gives the `UtensilLink` |
+| `grams.py`, `checker/grams.py` | `GramsEngine(view, state, questions).for_line(line, link)`: `GramRange` or `NoGrams(Why)`. `check_grams` works shown grams out again |
+| `card.py`, `checker/grams.py` | `card_amount(engine, line, result)`: her words, grams only within 10 percent of the middle, or the "Weigh one katori" hint. `check_cards` works it out again |
+| `fill_habit.py`, `checker/fills.py` | "Level or heaped?" per cook and utensil; `same_fill_question` for a gram size she stated (a weighed katori asks level or heaped) |
+| `corrections.py` | Which line holds her final amount; lines a correction makes doubtful |
+| `servings.py` | Base servings from her words, `scaled` (no half pinch, add-slowly note) |
+| `texture.py`, `checker/texture.py` | Her words first, family fits, `aise_needs_an_answer`, `texture_for_card` |
+| `tests/eval/planted_errors/{grams,texture,sizes,card}.json` | 24 planted errors |
+
+S08 questions: `sensitive_amount` (blocking), `aise_needs_an_answer`, `size_needs_a_food`, `fill_not_said`, `same_fill_as_her_size` (optional; the last two never stop grams), `size_food_never_added`, `low_confidence_mix_up` (blocking on a correction or careful line, else a note). Notes: `sensitive_line`, `size_said`. Failures: `texture_words_are_hers`, `texture_family_fits`, `size_statement_fits`, `grams_are_backed`, `grams_have_a_line`, `card_shows_what_is_known`. Priority: 1 safety, 2 blocking, 3 normal, 4 optional. Settings: `sensitive_answers`, `saved_sensitive`, `texture_answers`, `plain_weight_confirmed`, `fill_answers`, `fill_picks`, `same_fill_answers`.
+
 S05:
 
 | Path | What it is |
@@ -144,9 +166,30 @@ Deploy: `sam deploy --no-execute-changeset --parameter-overrides AlertEmail=<ema
 | Vocab | S08: an item with prep_words never gets the plain ingredient's grams unless she confirms (recorded in `tasks/S08.md`) | User's decision 3; पिसी चीनी is not चीनी |
 | Vocab | Conditional adds: taste cue on the condition (up to "तो"), flag `optional`, her amount kept. Other conditions ("ज़रूरत लगे तो") unplaced; a condition on a non-add step unplaced | User's decision 4 and approved rule |
 
+## Decisions S07 (still apply)
+
+| Session | Decision | Reason |
+| --- | --- | --- |
+| S07 | S07 rules as proposed (time tags, pan signals, contents, roles, done moments, checker rules; list in `docs/reference.md`, "S07") | User approved 2026-12-18 |
+| S07 | D1: live second opinion is "unsure" (every move asks) until Bedrock; `RuleOpinion` only for tests and demos | Rule-based opinion shares tables with the rule labeller, so it is not independent |
+| S07 | D2 (revised by the user before the commit): the thread alone assigns the pan as "assumed, tap to change" (note `pan_assumed`, non-blocking) and is never used for grams (`Kitchen.confirmed_pan` leaves it out). Only disagreeing signals, or none at all, ask. Video alone is not decided yet (S13) | Fewer questions; grams only from confirmed evidence |
+| S07 | A suspected misheard amount ("35 कटोरी") is always a blocking question. Skipped, the card shows "amount unclear" with her clip, never the misheard number (`lines.amount_for_card`, S16 must use it) | User's rule |
+| S07 | An add moves an item out of another pan only with "ऊपर से" or serve words and the exact name (cashew garnish); otherwise it is a new add (salt into dal and into tadka). "One pan at a time" compares each added item, not names | Found while applying D2: "hari mirch daalo" was read as moving the earlier mirch |
+| S07 | D3: prepped and never added is a non-blocking question. D4: recap matches exact or a unique partial name; adds missing from the recap are notes. D5: no transfers in the rule labeller yet | User's decisions |
+| S07 | Blocking: moves, forgot and earlier placement, corrections always; hing, salt, chilli lines when risky; everything else skippable. S08 adds sensitive amounts and two-meaning words | User's rule |
+| S07 | A cue linked to a step is part of that step ("पहले" skips it); only cook verbs or cues mark a pan as cooking (kneading does not); the 30 s explained-after rule and durations only within one part | Found while testing the pulao and dough cases |
+
 ## S06 live run (2026-12-18, Sonnet)
 
 Line builder `backend/andaaz/lines.py` (one `Line` per item, carries `prep` and `prep_words`, label flags copied), writer `linestate.py`, check Lambda saves `LINE#` items and re-checks them with `check_lines` (a failure stops the part). `Line` has new fields `prep`, `prep_words`; `check_lines` fails a line that drops, retypes or mis-points prep words. Deployed (change set approved by the user, `Labeller=rules`). `python scripts/run_part.py local/preflight.wav --yes`: upload to `checked` in 34 s (audio 5, Transcribe 16, rest 13), 26 segments, 26 labels, 0 retries, 0 not understood, 2 questions (S13 misheard "35 कटोरी", S15 low confidence), 27 `LINE#1001` to `LINE#1027` in DynamoDB. Recipe `6cbe258b269e08a6b5b8a2f8a0c4ef88`. Cost about $0.004 (Transcribe only).
+
+## S07 result (2026-12-18, Opus, rules approved by the user)
+
+Modules `timeline.py`, `vessels.py`, `done_moment.py`, `second_opinion.py`, `state.py`, `findings.py`, `rules/kitchen_words.py`; checker `time_tags.py` and `vessels.py` replace the S03 stubs. File list, question kinds and rule names: `docs/reference.md`, "S07". Pulao (real Transcribe words, rule labeller and hand labels both tested):
+- With a recorded second opinion of yes: जीरा moves after S5 "घी गरम होने दो"; S10 is the same jeera "added late" (note). With no, unsure or an error: a blocking question, prefilled S5.
+- Final questions (yes recorded): S13 misheard "35 कटोरी पानी" (blocking), S15 correction low confidence (blocking), S8 टमाटर prepped never added (non-blocking), S19 धनिया promise (non-blocking), S26 मटर recap only (non-blocking). Live default (D1 unsure) adds S9 जीरा move (blocking): 6 in all, 3 blocking.
+- Recap adds nothing; S3 soaked चावल under Before you start, counted once at S12. One pan (कुकर), no pan questions. S7 cue done at S10 (next action, 8.1 s); S18 whistles done at S20 (confirmation within 30 s: no duration).
+- Doc worked example: exactly two questions. Dal, tadka and cashew: contents match the doc table, roles tadka and garnish.
 
 ## Contract field names (`backend/andaaz/contracts.py`)
 

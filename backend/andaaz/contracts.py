@@ -20,6 +20,7 @@ class SegmentType(StrEnum):
     TEXTURE_TARGET = "texture_target"
     CORRECTION = "correction"
     MEANWHILE_PREP = "meanwhile_prep"
+    SIZE_STATEMENT = "size_statement"  # "ek katori matlab 200 gram": her utensil, not an add
     NOT_ABOUT_RECIPE = "not_about_recipe"
 
 
@@ -294,9 +295,23 @@ class Vessel:
     deciding_signals: tuple[str, ...] = ()
 
 
+# How far off a size she states may be, each way. PROVISIONAL, approved by the user on
+# 2026-12-19: the wide end of what the design doc expects from AR (15 to 30 percent), so a
+# remark never looks surer than a measurement. Change it only with their approval.
+SAID_WIDTH = Fraction(30, 100)
+SAID_SOURCES = frozenset({"her_words", "her_answer"})
+# One katori of one food on her kitchen scale. 5 percent each way, approved 2026-12-19.
+# SOURCE: America's Test Kitchen, "Taking Multiple Measures": 10 people, flour scooped and
+# levelled the same way, most samples under 3 percent apart. So it holds for a level katori
+# only; any other fill is multiplied by the fill range (grams.py).
+WEIGHED_BY_HER = "weighed_by_her"
+WEIGHED_WIDTH = Fraction(5, 100)
+
+
 @dataclass(frozen=True)
 class UtensilSize:
-    """Size of one of her utensils. Never built from a typical value."""
+    """Size of one of her utensils. An estimate, so always a range, whatever its source.
+    Never built from a typical value."""
 
     state: SizeState = SizeState.UNKNOWN
     low: Fraction | None = None
@@ -316,10 +331,33 @@ class UtensilSize:
             return
         if None in (self.low, self.high, self.measure, self.source):
             raise ValueError("a known size needs low, high, measure and source")
-        if self.state is SizeState.SAID_BY_COOK and self.low != self.high:
-            raise ValueError("a size she said is exact, not a range")
-        if self.state is SizeState.APPROXIMATE and self.low >= self.high:
-            raise ValueError("an approximate size is always a range")
+        if self.state is SizeState.SAID_BY_COOK and self.source not in SAID_SOURCES:
+            raise ValueError(f"a size from {self.source} is not one she said")
+        if not 0 < self.low < self.high:
+            raise ValueError("a size is always a range, never one exact number")
+        if self.source in SAID_SOURCES and \
+                self.high * (1 - SAID_WIDTH) < self.low * (1 + SAID_WIDTH):
+            raise ValueError("a size she stated is an estimate: its range is too narrow")
+        if self.source == WEIGHED_BY_HER:
+            self._check_weighed()
+
+    def _check_weighed(self):
+        if self.measure != "gram":
+            raise ValueError("a scale gives grams of one food, not ml")
+        if self.high * (1 - WEIGHED_WIDTH) < self.low * (1 + WEIGHED_WIDTH):
+            raise ValueError("a weighed katori is still a range: this one is too narrow")
+
+    @classmethod
+    def said(cls, stated: Fraction, measure: str, source: str = "her_words") -> "UtensilSize":
+        """ "Meri katori 200 ml ki hoti hai": her estimate, stored only as a range."""
+        return cls(SizeState.SAID_BY_COOK, stated * (1 - SAID_WIDTH), stated * (1 + SAID_WIDTH),
+                   measure, source)
+
+    @classmethod
+    def weighed(cls, grams: Fraction) -> "UtensilSize":
+        """One katori of one food on her scale: good for that food in that katori only."""
+        return cls(SizeState.APPROXIMATE, grams * (1 - WEIGHED_WIDTH),
+                   grams * (1 + WEIGHED_WIDTH), "gram", WEIGHED_BY_HER)
 
 
 @dataclass(frozen=True)
@@ -334,6 +372,8 @@ class Question:
     clip_number: int | None = None
     answer: str | None = None
     skipped: bool = False
+    # 1 safety, 2 blocking, 3 normal, 4 optional (view.Priority). S11 asks in this order.
+    priority: int | None = None
 
 
 @dataclass(frozen=True)

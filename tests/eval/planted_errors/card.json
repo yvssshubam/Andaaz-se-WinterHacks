@@ -1,0 +1,7 @@
+[
+  {"name": "card shows a wide range", "sentence": "दो समतल कटोरी चावल डालो", "card": {"words": "दो समतल कटोरी, level", "grams": "about 200 to 470 g", "hint": null}},
+  {"name": "card shows a range narrowed to fit", "sentence": "दो समतल कटोरी चावल डालो", "card": {"words": "दो समतल कटोरी, level", "grams": "about 310 to 370 g", "hint": null}},
+  {"name": "card shows the middle", "sentence": "दो समतल कटोरी चावल डालो", "card": {"words": "दो समतल कटोरी, level", "grams": "about 330 g", "hint": null}},
+  {"name": "card leaves out how to get grams", "sentence": "दो कटोरी चावल डालो", "card": {"words": "दो कटोरी", "grams": null, "hint": null}},
+  {"name": "card assumes level", "sentence": "दो कटोरी चावल डालो", "card": {"words": "दो कटोरी, level", "grams": null, "hint": "Weigh one katori of चावल once to get grams."}}
+]

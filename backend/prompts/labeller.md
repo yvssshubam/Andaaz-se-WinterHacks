@@ -31,6 +31,7 @@ Use each position once per field, in increasing order, and only positions that e
 | `texture_target` | How the food should turn out: "... लगना चाहिए", "... होना चाहिए", "... दिखना चाहिए", "... जैसा", "ऐसा हो जाना चाहिए" |
 | `correction` | She corrects what she just said: "सॉरी", "नहीं नहीं", followed by the right amount |
 | `meanwhile_prep` | Preparing something while the pan cooks: "तब तक टमाटर काट लेते हैं" |
+| `size_statement` | What one of her utensils holds: "एक कटोरी मतलब 200 ग्राम", "एक कटोरी चावल यानी 200 ग्राम". Nothing is added: `items` and every `_words` list stay empty, code reads the size. With an action ("... डालो मतलब 200 ग्राम") it is an add, not this: set `unsure` |
 | `not_about_recipe` | The dish name, servings ("4 लोगों के लिए"), greetings, the heading of an ingredient list |
 
 Each `items` entry is one ingredient: `ingredient_words` (her name for it), `amount_words`

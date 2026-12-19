@@ -8,6 +8,7 @@ import dataclasses
 from fractions import Fraction
 
 import pytest
+from andaaz.card import CardAmount, card_amount
 from andaaz.checker import (
     CheckSettings,
     Level,
@@ -15,11 +16,22 @@ from andaaz.checker import (
     join_only_added_links,
     read_answer,
 )
+from andaaz.checker.grams import check_cards, check_grams
 from andaaz.checker.time_tags import check_timeline
 from andaaz.checker.vessels import check_done_moments, check_kitchen
 from andaaz.checker.view import RecipeView
-from andaaz.contracts import AmountReading, ReadingStatus
+from andaaz.contracts import (
+    AmountReading,
+    Label,
+    ReadingStatus,
+    SizeState,
+    UtensilSize,
+    from_plain,
+    to_plain,
+)
+from andaaz.grams import GramRange, GramsEngine
 from andaaz.numbers import read_amounts
+from andaaz.sizes import UtensilLink
 from andaaz.state import work_out
 from andaaz.timeline import Place
 from andaaz.vessels import Item
@@ -27,6 +39,7 @@ from checker_helpers import (
     correct_lines,
     found,
     full_label,
+    labelled_recipe,
     parts_from,
     raw_labels,
     read_json,
@@ -191,7 +204,64 @@ def test_planted_state_errors(case):
     assert found(state_failures(view, state)) == {tuple(pair) for pair in case["expect"]}
 
 
+@pytest.mark.parametrize("case", cases("texture") + cases("sizes"))
+def test_planted_one_line_errors(case):
+    (part,) = labelled_recipe(case["sentence"])
+    assert check_recipe([part]).failures == ()  # the clean label passes
+    (label,) = part.labels
+    wrong = from_plain(Label, {**to_plain(label), **case["set"]})
+    report = check_recipe([dataclasses.replace(part, labels=(wrong,))])
+    assert found(report.failures) == {(rule, "P1S1") for rule in case["expect"]}
+
+
+# Test sizes only: the app never has a size she did not give or measure
+GRAM_LINKS = {
+    unit: UtensilLink(unit, UtensilSize(SizeState.APPROXIMATE, Fraction(low), Fraction(high),
+                                        "ml", "ar_capture"), confirmed=True)
+    for unit, low, high in (("katori", 170, 190), ("spoon", 4, 6))
+}
+
+
+@pytest.mark.parametrize("case", cases("grams"))
+def test_planted_gram_errors(case):
+    """Grams stored on a line that may not have them, or that do not add up."""
+    parts = parts_from(case["recipe"], raw_labels(case["recipe"]))
+    view = RecipeView(parts)
+    engine = GramsEngine(view, work_out(view), check_recipe(parts).questions)
+    lines = [line for line in correct_lines(parts) if line.amount]
+    links = {line.line_number: GRAM_LINKS[line.amount.unit] for line in lines
+             if line.amount.unit in GRAM_LINKS}
+    if case.get("unconfirmed"):
+        links = {number: dataclasses.replace(link, confirmed=False)
+                 for number, link in links.items()}
+    worked_out = {line.line_number: engine.for_line(line, links.get(line.line_number))
+                  for line in lines}
+    allowed = {number: grams for number, grams in worked_out.items()
+               if isinstance(grams, GramRange)}
+    assert check_grams(engine, lines, allowed, links) == []  # the clean grams pass
+    line = next(line for line in lines if line.segment_id == case["segment"])
+    low, high = map(Fraction, case["grams"])
+    issues = check_grams(engine, lines, {**allowed, line.line_number: GramRange(low, high, "x")},
+                         links)
+    assert found(issues) == {("grams_are_backed", case["segment"])}
+    assert case["because"] in issues[0].message
+
+
+@pytest.mark.parametrize("case", cases("card"))
+def test_planted_card_errors(case):
+    """Grams on a range that is too wide, a narrowed range, a middle value, a quiet guess."""
+    parts = labelled_recipe("एक कटोरी मतलब 200 एमएल", "कुकर गरम करो", case["sentence"])
+    view = RecipeView(parts)
+    engine = GramsEngine(view, work_out(view), check_recipe(parts).questions)
+    line = [line for line in correct_lines(parts) if line.amount][-1]
+    clean = card_amount(engine, line, engine.for_line(line))
+    assert check_cards(engine, [line], {line.line_number: clean}) == []
+    issues = check_cards(engine, [line], {line.line_number: CardAmount(**case["card"])})
+    assert found(issues) == {("card_shows_what_is_known", line.segment_id)}
+
+
 def test_the_suite_is_big_enough():
-    names = [param.id for name in ("labels", "lines", "join", "answers", "state")
+    names = [param.id for name in ("labels", "lines", "join", "answers", "state", "texture",
+                                   "grams", "sizes", "card")
              for param in cases(name)]
     assert len(names) == len(set(names)) >= 25

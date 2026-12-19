@@ -138,6 +138,27 @@ BEFORE_DER = _keys(
     "थोड़ी कुछ इतनी उतनी कितनी बहुत काफी ज़्यादा thodi kuch kuchh itni utni kitni bahut kaafi zyada"
 )
 
+# Known mix-ups beside a household unit (S08, approved 2026-12-18). Each one only makes
+# a question; the word in quotes may pre-fill it. Entries need a native Hindi check.
+MIXED_UP_BEFORE_UNIT = _index({"ढाई": "दही dahi", "सवा": "सेवा seva sewa"})  # "dahi katori chawal"
+MIXED_UP_VALUES = {"ढाई": Fraction(5, 2), "सवा": Fraction(5, 4)}
+MIXED_UP_PAUNE = _keys("पुणे pune")  # "pune do katori chawal"
+MIXED_UP_CHUTKI = _keys("छुट्टी chhutti chutti")  # "ek chhutti hing"
+# These may be foods or places, so on their own they are never flagged as misheard
+MIXED_UP_WORDS = frozenset(MIXED_UP_BEFORE_UNIT) | MIXED_UP_PAUNE | MIXED_UP_CHUTKI | DER
+AFTER_DER = _keys("तक से बाद में tak se baad mein me")  # "der tak", "der baad": only time
+# Nobody counts this many spoons or katoris aloud: "125 katori" is sawa, "23 chammach"
+# is do teen. Only a reason to ask, never a value.
+LARGE_HOUSEHOLD_COUNT = 20
+# "Itni katori", "wahi katori", "poori katori": not a number that got lost
+BEFORE_UNIT_WITHOUT_NUMBER = _keys(
+    "इतनी इतना इतने उतनी उतना उतने कितनी कितना वही यही इसी उसी अपनी अपना हर सारी पूरी पूरा दूसरी दूसरा "
+    "itni itna itne utni utna utne kitni kitna wahi yahi isi usi apni apna har saari poori poora "
+    "doosri dusri doosra dusra"
+)
+# The verbs that put a measured amount in: "katori chawal daalo"
+PUTS_IN_STEMS = _keys("डाल मिला छिड़क daal mila chhidak")
+
 # "Ek" that is grammar, not an amount: ek saath, ek baar, ek taraf...
 AFTER_IDIOM_EK = _keys(
     "साथ बार दम तरफ ओर जैसा जैसी जैसे सा सी सार दूसरे बात तो "

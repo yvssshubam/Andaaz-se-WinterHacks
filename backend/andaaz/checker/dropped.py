@@ -5,6 +5,7 @@ from collections.abc import Iterable
 
 from andaaz.checker.view import Issue, Level, RecipeView
 from andaaz.contracts import Label, ReadingStatus, SegmentType, UnitKind
+from andaaz.sizes import read_statement
 
 
 def every_segment_has_one_label(view: RecipeView) -> Iterable[Issue]:
@@ -23,10 +24,11 @@ def every_segment_has_one_label(view: RecipeView) -> Iterable[Issue]:
 
 def every_number_is_used(view: RecipeView) -> Iterable[Issue]:
     for full_id, _, label in view.labelled():
+        used = _used_words(label, _size_words(view, full_id, label))
         for reading in view.readings(full_id):
             if reading.status is not ReadingStatus.PARSED:
                 continue  # grammar, or already a question from heard.py
-            if set(reading.positions) & _used_words(label):
+            if set(reading.positions) & used:
                 continue
             if not reading.is_ingredient_amount:
                 # The number stays in her sentence, and code reads it from there
@@ -47,8 +49,16 @@ def every_number_is_used(view: RecipeView) -> Iterable[Issue]:
             )
 
 
-def _used_words(label: Label) -> set[int]:
-    used = {*label.cue_words, *label.time_tag_words, *label.vessel_words}
+def _size_words(view: RecipeView, full_id: str, label: Label) -> tuple[int, ...]:
+    """ "Ek katori matlab 200 gram": code reads both numbers of a size statement."""
+    if label.type is not SegmentType.SIZE_STATEMENT:
+        return ()
+    size = read_statement(view.words(full_id))
+    return (*size.utensil.positions, *size.weight.positions) if size else ()
+
+
+def _used_words(label: Label, size_words: tuple[int, ...] = ()) -> set[int]:
+    used = {*label.cue_words, *label.time_tag_words, *label.vessel_words, *size_words}
     for item in label.items:
         used.update(item.amount_words)
     return used

@@ -71,6 +71,12 @@ def test_a_parsed_reading_needs_a_proper_range():
                       unit_kind=UnitKind.COUNT)
 
 
+@pytest.mark.parametrize("source", ["her_words", "her_answer"])
+def test_what_she_states_is_stored_30_percent_each_way(source):
+    size = UtensilSize.said(Fraction(200), "ml", source)
+    assert (size.state, size.low, size.high) == (SizeState.SAID_BY_COOK, 140, 260)
+
+
 def test_time_and_people_are_not_ingredient_amounts():
     kinds = {
         sentence: read_amounts(sentence.split())[0].is_ingredient_amount
@@ -92,6 +98,18 @@ def test_a_utensil_size_starts_unknown():
     {"state": SizeState.APPROXIMATE, "low": Fraction(150), "high": Fraction(150),
      "measure": "ml", "source": "ar_capture"},
     {"state": SizeState.APPROXIMATE, "low": Fraction(140), "high": Fraction(160), "measure": "ml"},
+    # A measured size may not slip in as one exact number by being marked "said"
+    {"state": SizeState.SAID_BY_COOK, "low": Fraction(150), "high": Fraction(150),
+     "measure": "ml", "source": "ar_capture"},
+    {"state": SizeState.SAID_BY_COOK, "low": Fraction(150), "high": Fraction(150),
+     "measure": "ml", "source": "palm_ratio"},
+    # What she states is never exact, nor a narrow range, also as an "approximate" answer
+    {"state": SizeState.SAID_BY_COOK, "low": Fraction(200), "high": Fraction(200),
+     "measure": "ml", "source": "her_words"},
+    {"state": SizeState.SAID_BY_COOK, "low": Fraction(200), "high": Fraction(200),
+     "measure": "ml", "source": "her_answer"},
+    {"state": SizeState.APPROXIMATE, "low": Fraction(195), "high": Fraction(205),
+     "measure": "ml", "source": "her_answer"},
 ])
 def test_dishonest_sizes_are_refused(fields):
     with pytest.raises(ValueError):

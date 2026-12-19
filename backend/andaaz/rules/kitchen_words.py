@@ -18,6 +18,10 @@ def _keys(text: str) -> frozenset[str]:
 RISKY_INGREDIENTS = _keys(
     "हींग हिंग नमक मिर्च मिर्ची hing heeng namak salt mirch mirchi chilli chili"
 )
+# "Shimla mirch" (capsicum) and "kali mirch" (pepper) are not chilli: said right before
+# mirch, these words mean something else (the user's fix, S08).
+CHILLI = _keys("मिर्च मिर्ची mirch mirchi chilli chili")
+NOT_CHILLI_BEFORE = _keys("शिमला काली shimla kali")
 
 # Roles from her words: "tadke ke liye", "garnish ke liye", "upar daalne ke liye"
 FOR = numbers.KA | _keys("लिए liye")  # "ke liye"

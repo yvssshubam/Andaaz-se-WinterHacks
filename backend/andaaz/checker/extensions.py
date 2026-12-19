@@ -11,20 +11,9 @@ from collections.abc import Iterable
 from andaaz.checker.view import Issue, RecipeView
 
 
-def texture(view: RecipeView) -> Iterable[Issue]:
-    """S08: target words exist, and "aise" is never published as a bare "like this"."""
-    raise NotImplementedError("texture rules are not built yet (S08)")
-
-
-def sensitive_amounts(view: RecipeView) -> Iterable[Issue]:
-    """S08: fixed rule tables. Also fills CheckSettings.careful_segments, which turns a
-    low-confidence note into a question."""
-    raise NotImplementedError("sensitive amount rules are not built yet (S08)")
-
-
 def pictures(view: RecipeView) -> Iterable[Issue]:
     """S13: frames only from the confirmed moment, each with its evidence level."""
     raise NotImplementedError("picture rules are not built yet (S13)")
 
 
-NOT_BUILT = {rule.__name__: rule for rule in (texture, sensitive_amounts, pictures)}
+NOT_BUILT = {rule.__name__: rule for rule in (pictures,)}

@@ -139,9 +139,12 @@ def test_pulao_final_question_list(pulao):
     assert {(q.rule, q.segment_id, q.blocking) for q in report.questions} == {
         ("misheard_amount", "P1S13", True),  # "35 कटोरी पानी": always blocks
         ("low_confidence_amount", "P1S15", True),  # a correction
+        ("sensitive_amount", "P1S11", True),  # हींग: always sensitive (S08, D1)
         ("prep_never_added", "P1S8", False),  # टमाटर
         ("promise_kept", "P1S19", False),  # धनिया
         ("recap_only", "P1S26", False),  # मटर
+        ("fill_not_said", "P1S4", False),  # S08: level or heaped, once for each utensil
+        ("fill_not_said", "P1S12", False),
     }
     unsure = check_recipe(pulao())
     assert {(q.rule, q.segment_id, q.blocking) for q in unsure.questions} - {

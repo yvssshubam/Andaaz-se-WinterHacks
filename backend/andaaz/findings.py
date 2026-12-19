@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-from andaaz.rules.kitchen_words import RISKY_INGREDIENTS
+from andaaz.rules.kitchen_words import CHILLI, NOT_CHILLI_BEFORE, RISKY_INGREDIENTS
 
 # The agent stand-in (S11) asks at most this many correction questions per recipe,
 # aiming for three, plus at most three cook's-tip questions.
@@ -30,7 +30,21 @@ class Finding:
 
 def is_risky(name: frozenset[str] | None) -> bool:
     """Hing, salt and chilli lines block publishing until she answers."""
-    return bool(name and name & RISKY_INGREDIENTS)
+    return bool(name and without_pepper(name) & RISKY_INGREDIENTS)
+
+
+def without_pepper(name: frozenset[str]) -> frozenset[str]:
+    """An ingredient name with its "mirch" taken out when it is shimla or kali mirch."""
+    return name - CHILLI if name & NOT_CHILLI_BEFORE else name
+
+
+def sentence_is_risky(keys: list[str]) -> bool:
+    """The same for a whole sentence in order: "kali mirch aur laal mirch" has a chilli."""
+    return any(
+        key in RISKY_INGREDIENTS
+        and not (key in CHILLI and index and keys[index - 1] in NOT_CHILLI_BEFORE)
+        for index, key in enumerate(keys)
+    )
 
 
 def question(kind: str, segment_id: str, message: str, **fields) -> Finding:

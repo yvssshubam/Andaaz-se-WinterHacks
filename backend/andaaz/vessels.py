@@ -24,13 +24,13 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Protocol
 
-from andaaz.checker.view import RecipeView
 from andaaz.contracts import Label, Line, SegmentType, Vessel, VesselEvent, VesselRole
 from andaaz.findings import Finding, is_risky, note, question
 from andaaz.rules import kitchen_words as kitchen
 from andaaz.rules import labeller_words as words
 from andaaz.rules import number_words as numbers
 from andaaz.timeline import Place, Placement, Timeline, is_step, match
+from andaaz.view import RecipeView
 
 # More pans than this besides the main one go to review (hackathon scope)
 MAX_OTHER_PANS = 2

@@ -37,7 +37,7 @@
         "segment_id": { "type": "string", "pattern": "^S[1-9][0-9]*$" },
         "type": {
           "type": "string",
-          "enum": ["ingredient_amount", "step", "done_when_cue", "texture_target", "correction", "meanwhile_prep", "not_about_recipe"]
+          "enum": ["ingredient_amount", "step", "done_when_cue", "texture_target", "correction", "meanwhile_prep", "size_statement", "not_about_recipe"]
         },
         "cue_sense": {
           "type": "string",

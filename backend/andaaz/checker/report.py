@@ -3,18 +3,29 @@
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
+from andaaz import sensitive, sizes
 from andaaz.checker import dropped, heard, invented, time_tags, vessels
 from andaaz.checker.extensions import NOT_BUILT
+from andaaz.checker.fills import fill_questions
+from andaaz.checker.invented import ingredients_corrected
 from andaaz.checker.lines import check_lines
+from andaaz.checker.sensitive import sensitive_amounts
+from andaaz.checker.texture import texture
 from andaaz.checker.view import CheckSettings, Issue, LabelledPart, Level, RecipeView
 from andaaz.contracts import Line, SegmentType
-from andaaz.findings import Finding, is_risky
+from andaaz.findings import Finding, is_risky, sentence_is_risky
+from andaaz.grams import FILL_NOT_SAID, SAME_FILL
+from andaaz.rules.weight_per_ml import plain_name
+from andaaz.state import work_out
+from andaaz.timeline import Timeline
+from andaaz.view import Priority
 
 RULES = (
     dropped.every_segment_has_one_label,
     dropped.every_number_is_used,
     invented.positions_exist,
     invented.label_is_complete,
+    invented.size_statements_are_read,
     invented.amounts_come_from_the_parser,
     invented.ingredients_are_her_words,
     invented.prep_words_describe,
@@ -23,10 +34,12 @@ RULES = (
     invented.links_exist,
     heard.unclear_numbers,
     heard.low_confidence_amounts,
+    heard.low_confidence_mix_ups,
     heard.labeller_was_unsure,
     time_tags.labels_place_nothing_twice,
     vessels.pan_letters_agree,
     vessels.transfers_name_what_moves,
+    texture,
 )
 # A missing link may still be added by the join, so these know which check it is
 LINK_RULES = (
@@ -36,9 +49,14 @@ LINK_RULES = (
 # Questions that always block publishing: corrections, and a suspected misheard amount
 # ("35 katori"; skipped, the card shows "amount unclear" with her clip, never the number).
 # S07 findings carry their own.
-BLOCKING_RULES = frozenset({"correction_target", "low_confidence_amount", "misheard_amount"})
-# Questions that block only on a risky line (hing, salt, chilli)
+BLOCKING_RULES = frozenset({"correction_target", "low_confidence_amount", "misheard_amount",
+                            "low_confidence_mix_up"})
+# Questions that block only on a risky line (hing, salt, chilli) or a sensitive one (soda)
 BLOCKING_WHEN_RISKY = frozenset({"unclear_amount", "amount_shared"})
+# The recipe cooks the same without these answers, so S11 may leave them out first
+OPTIONAL_QUESTIONS = frozenset({"aise_needs_an_answer", "done_not_shown", "role_mismatch",
+                                "pan_left_over", "too_many_pans", "size_needs_a_food",
+                                FILL_NOT_SAID, SAME_FILL})
 
 
 @dataclass(frozen=True)
@@ -56,6 +74,12 @@ class Report:
     @property
     def questions(self) -> tuple[Issue, ...]:
         return self._at(Level.QUESTION)
+
+    @property
+    def questions_by_priority(self) -> tuple[Issue, ...]:
+        """Safety first, optional last, and recipe order within each. All of them: only
+        S11 applies the limit (MAX_CORRECTION_QUESTIONS)."""
+        return tuple(sorted(self.questions, key=lambda issue: issue.priority))
 
     @property
     def notes(self) -> tuple[Issue, ...]:
@@ -92,18 +116,49 @@ def check_recipe(
 def _run(view: RecipeView, whole_recipe: bool) -> Report:
     issues = [issue for rule in RULES for issue in rule(view)]
     issues.extend(issue for rule in LINK_RULES for issue in rule(view, whole_recipe))
-    issues = [_mark_blocking(view, issue) for issue in issues]
+    matters: set[str] = set()
     if whole_recipe:
-        issues.extend(recipe_state_issues(view))
-    return Report(tuple(issues))
+        state = work_out(view)
+        found = sensitive.find(view, state.timeline)
+        matters = found.segments()
+        issues.extend(recipe_state_issues(view, state))
+        issues.extend(sensitive_amounts(view, found))
+        issues.extend(size_issues(view, state.timeline))
+        issues.extend(fill_questions(view, state))
+    issues = [_mark_blocking(view, issue, matters) for issue in issues]
+    return Report(tuple(_with_priority(view, issue, matters) for issue in issues))
 
 
-def recipe_state_issues(view: RecipeView) -> list[Issue]:
+def size_issues(view: RecipeView, timeline: Timeline) -> Iterable[Issue]:
+    """ "Ek katori chawal matlab 200 gram" is saved. One question when she named no food,
+    or a food that goes in nowhere (she may have meant that she added it)."""
+    for said in sizes.said_sizes(view):
+        if said.in_doubt:
+            yield view.issue("size_said", Level.NOTE, said.segment_id,
+                             f"Her {said.unit} is not used: she corrected it, not settled yet.")
+        elif said.needs_food:
+            yield view.issue("size_needs_a_food", Level.QUESTION, said.segment_id,
+                             f"Your {said.unit} is {sizes.size_text(said.size)}: of which food?",
+                             suggested_words=sizes.water_guess(said))
+        else:
+            yield view.issue("size_said", Level.NOTE, said.segment_id,
+                             f"Her {said.unit}: {sizes.size_text(said.size)}.")
+            if said.food and not said.usual and not _goes_in(timeline, said.food):
+                yield view.issue("size_food_never_added", Level.QUESTION, said.segment_id,
+                                 "Did you also add this, or only say what your "
+                                 f"{said.unit} holds?")
+
+
+def _goes_in(timeline: Timeline, food: frozenset[str]) -> bool:
+    return any(placement.name and (plain_name(placement.name) <= food
+                                   or food <= plain_name(placement.name))
+               for placement in timeline.placements)
+
+
+def recipe_state_issues(view: RecipeView, state=None) -> list[Issue]:
     """S07 across the whole recipe: placements, pans and done moments, with their
     questions and notes, then the checks on that state."""
-    from andaaz.state import work_out  # the state modules import the checker's view
-
-    state = work_out(view)
+    state = state or work_out(view)
     issues = [_from_finding(view, finding) for finding in state.findings]
     issues.extend(time_tags.check_timeline(view, state.timeline))
     issues.extend(vessels.check_kitchen(view, state.kitchen))
@@ -116,25 +171,50 @@ def _from_finding(view: RecipeView, finding: Finding) -> Issue:
     prefilled = view.segments[finding.prefilled].text if finding.prefilled in view.segments \
         else finding.prefilled
     return view.issue(finding.kind, level, finding.segment_id, finding.message,
-                      suggested_words=prefilled, blocking=finding.blocking)
+                      suggested_words=prefilled, blocking=finding.blocking,
+                      choices=finding.choices)
 
 
-def _mark_blocking(view: RecipeView, issue: Issue) -> Issue:
+def _with_priority(view: RecipeView, issue: Issue, matters: set[str]) -> Issue:
+    if issue.level is not Level.QUESTION:
+        return issue
+    if issue.blocking:
+        risky = issue.segment_id in view.segments and _risky_ingredient(
+            view, issue.segment_id, matters)
+        priority = Priority.SAFETY if risky else Priority.BLOCKING
+    else:
+        priority = Priority.OPTIONAL if issue.rule in OPTIONAL_QUESTIONS else Priority.NORMAL
+    return replace(issue, priority=int(priority))
+
+
+def _mark_blocking(view: RecipeView, issue: Issue, matters: set[str]) -> Issue:
     if issue.level is not Level.QUESTION or issue.segment_id not in view.segments:
         return issue
     if issue.rule in BLOCKING_RULES:
         return replace(issue, blocking=True)
-    if issue.rule in BLOCKING_WHEN_RISKY and _risky_line(view, issue.segment_id):
+    if issue.rule in BLOCKING_WHEN_RISKY and _risky_line(view, issue.segment_id, matters):
         return replace(issue, blocking=True)
     return issue
 
 
-def _risky_line(view: RecipeView, full_id: str) -> bool:
+def _risky_line(view: RecipeView, full_id: str, matters: set[str]) -> bool:
+    """matters: the sensitive lines of the whole recipe. In one part, before the dish is
+    known, only what is sensitive in every dish counts (soda, hing, yeast)."""
+    if full_id in matters:
+        return True
     label = view.trusted.get(full_id)
     if label is None:
-        return is_risky(frozenset(view.keys(full_id)))
-    names = [view.ingredient(full_id, item.ingredient_words)
-             for item in label.items if item.ingredient_words]
+        return sentence_is_risky(view.keys(full_id))
     if label.type is SegmentType.CORRECTION:
+        return True  # a correction always blocks, whatever it corrects
+    return _risky_ingredient(view, full_id, matters)
+
+
+def _risky_ingredient(view: RecipeView, full_id: str, matters: set[str]) -> bool:
+    """Only for the order of blocking questions: a salt correction before a rice one."""
+    if full_id in matters:
         return True
-    return any(is_risky(name) for name in names)
+    if full_id not in view.trusted:
+        return sentence_is_risky(view.keys(full_id))
+    return any(is_risky(name) or sensitive.why_sensitive(name)
+               for name in ingredients_corrected(view, full_id))

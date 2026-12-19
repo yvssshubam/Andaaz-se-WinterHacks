@@ -66,11 +66,15 @@ def test_the_pulao_asks_exactly_these_questions():
     assert {(issue.rule, issue.segment_id, issue.blocking) for issue in report.questions} == {
         ("misheard_amount", "P1S13", True),  # 35 katori: a suspected misheard amount always blocks
         ("low_confidence_amount", "P1S15", True),  # dedh at 0.01, and it is a correction
+        ("sensitive_amount", "P1S11", True),  # ek chutki hing: always sensitive (S08, D1)
         # S07, with no second opinion given: the move is asked about
         ("move_needs_answer", "P1S9", True),  # jeera to pehle daalna tha
         ("prep_never_added", "P1S8", False),  # tamatar cut, never added
         ("promise_kept", "P1S19", False),  # baad mein dhaniya
         ("recap_only", "P1S26", False),  # matar only in the recap
+        # S08: no fill word. Once for her spoon, once for her katori
+        ("fill_not_said", "P1S4", False),
+        ("fill_not_said", "P1S12", False),
     }
     assert found(issue for issue in report.notes if issue.rule == "low_confidence_amount") == {
         ("low_confidence_amount", "P1S12"), ("low_confidence_amount", "P1S16"),
@@ -359,10 +363,10 @@ def test_no_label_can_crash_the_checker_or_slip_through():
 
 def test_every_report_says_what_was_not_checked():
     report = check_part(LabelledPart(1, SEGMENTS, ()))
-    assert report.not_checked == ("texture", "sensitive_amounts", "pictures")
+    assert report.not_checked == ("pictures",)
 
 
 @pytest.mark.parametrize("area", NOT_BUILT)
-@pytest.mark.xfail(raises=NotImplementedError, strict=True, reason="built in S08 and S13")
+@pytest.mark.xfail(raises=NotImplementedError, strict=True, reason="built in S13")
 def test_rule_areas_still_to_build(area):
     list(NOT_BUILT[area](RecipeView([])))

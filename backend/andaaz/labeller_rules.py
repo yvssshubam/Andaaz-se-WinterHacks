@@ -24,6 +24,8 @@ from andaaz.contracts import ReadingStatus, Segment, UnitKind
 from andaaz.numbers import read_amounts
 from andaaz.rules import labeller_words as words
 from andaaz.rules import number_words as numbers
+from andaaz.rules.size_words import HOLDS, is_supposing
+from andaaz.sizes import read_statement
 from andaaz.text import match_key
 
 LABELLER_NAME = "rules"
@@ -478,7 +480,7 @@ class _PartLabeller:
                 return self.correction(sentence)
             if sentence.has("negation"):
                 raise Unplaced("correction_without_amount")
-        for rule in (self.not_about_recipe, self.cue, self.texture):
+        for rule in (self.size_statement, self.not_about_recipe, self.cue, self.texture):
             label = rule(sentence)
             if label:
                 return label
@@ -530,6 +532,8 @@ class _PartLabeller:
         if sentence.has("stray_unit"):
             raise Unplaced("unit_without_number")
         for run in runs:
+            if any(is_supposing(sentence.segment.words[p - 1].text) for p in run):
+                raise Unplaced("not_sure")  # "maan lo 200 gram", "200 gram hogi": no ingredient
             if len(run) > MOST_INGREDIENT_WORDS:
                 raise Unplaced("ingredient_name_too_long")
             if sentence.is_in(run[-1] + 1, words.PLACE_AFTER):
@@ -620,12 +624,24 @@ class _PartLabeller:
             earlier = self.sentences.get(number)
             if earlier is None or not earlier.amounts:
                 continue
-            if not named:
+            about_size = self.by_number.get(number, {}).get("type") == "size_statement"
+            if not named or (about_size and set(named) <= set(earlier.keys)):
                 return f"S{number}"
             for item in self.by_number.get(number, {}).get("items", []):
                 if [earlier.key(p) for p in item["ingredient_words"]] == named:
                     return f"S{number}"
         return None
+
+    def size_statement(self, sentence: _Sentence) -> dict | None:
+        """ "Ek katori chawal matlab 200 gram": about her utensil. It adds nothing, and
+        code reads the size (sizes.read_statement), so the label points at no words."""
+        actions = sentence.where("verb", "bare_verb", "state")
+        if any(not sentence.is_in(p, HOLDS) for p in actions) or \
+                read_statement([word.text for word in sentence.segment.words]) is None:
+            return None
+        if self.actions.get(sentence.number - 1) == "list":
+            self.actions[sentence.number] = "list"  # said inside "saamagri": the list goes on
+        return self.new_label(sentence, "size_statement", vessel=None, vessel_words=[])
 
     def not_about_recipe(self, sentence: _Sentence) -> dict | None:
         """ "4 logon ke liye", "aaj hum matar pulao banayenge", greetings."""

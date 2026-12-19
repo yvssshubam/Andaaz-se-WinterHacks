@@ -3,8 +3,9 @@
 import json
 from pathlib import Path
 
-from andaaz.checker import LabelledPart
+from andaaz.checker import LabelledPart, read_answer
 from andaaz.contracts import Label, Segment, Word, from_plain
+from andaaz.labeller_rules import label_segments
 from andaaz.lines import build_lines
 from andaaz.segmenter import segment_words
 from andaaz.transcript import words_from_transcribe
@@ -41,6 +42,15 @@ def part_of(*sentences_and_labels, part_number=1, confidence=0.95):
         if fields is not None:
             labels.append(from_plain(Label, full_label(f"S{number}", fields)))
     return LabelledPart(part_number, tuple(segments), tuple(labels))
+
+
+def labelled_recipe(*sentences):
+    """One part, labelled by the rule labeller, as the live pipeline would."""
+    segments = tuple(segment(sentence, number)
+                     for number, sentence in enumerate(sentences, start=1))
+    labels, issues = read_answer(label_segments(segments), 1)
+    assert not issues
+    return [LabelledPart(1, segments, tuple(labels))]
 
 
 def raw_labels(name):

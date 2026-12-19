@@ -11,9 +11,13 @@ from andaaz.contracts import (
     SegmentType,
     VesselEvent,
 )
+from andaaz.corrections import first_version, is_correction
 from andaaz.rules import labeller_words as words
 from andaaz.rules import number_words as table
+from andaaz.rules.size_words import is_supposing
+from andaaz.sizes import read_statement
 from andaaz.text import match_key
+from andaaz.view import pointed_words
 
 # Words that are never an ingredient. Daal, paav and bel are also foods.
 FOODS_TOO = frozenset(map(match_key, ("दाल", "daal", "पाव", "paav", "pav", "pao", "बेल", "bel")))
@@ -42,6 +46,24 @@ def label_is_complete(view: RecipeView) -> Iterable[Issue]:
         problem = _what_is_missing(label)
         if problem:
             yield view.issue("label_is_complete", Level.FAILED, full_id, problem)
+
+
+def size_statements_are_read(view: RecipeView) -> Iterable[Issue]:
+    """The label and code must agree on "ek katori matlab 200 gram". As an amount it would
+    add rice she did not add; and a real add must not hide behind a size statement."""
+    for full_id, _, label in view.labelled():
+        says_a_size = read_statement(view.words(full_id)) is not None
+        labelled_so = label.type is SegmentType.SIZE_STATEMENT
+        if says_a_size and not labelled_so:
+            problem = f"it says what her utensil holds, but type is {label.type.value}."
+        elif labelled_so and not says_a_size:
+            problem = "type is size_statement, but her words do not plainly give a size."
+        elif labelled_so and (label.vessel_event is not VesselEvent.NONE
+                              or any(positions for _, positions in pointed_words(label))):
+            problem = "a size statement adds nothing: leave items and every word list empty."
+        else:
+            continue
+        yield view.issue("size_statement_fits", Level.FAILED, full_id, problem)
 
 
 def _what_is_missing(label: Label) -> str | None:
@@ -122,7 +144,9 @@ def ingredients_are_her_words(view: RecipeView) -> Iterable[Issue]:
             named = [keys[position - 1] for position in item.ingredient_words]
             reading = view.amount(full_id, item.amount_words)
             taken = set(reading.positions if reading else item.amount_words)
-            no_food = all(key in NOT_INGREDIENTS or table.is_command(key) for key in named)
+            said = [view.words(full_id)[position - 1] for position in item.ingredient_words]
+            no_food = all(key in NOT_INGREDIENTS or table.is_command(key) for key in named) or \
+                any(is_supposing(word) for word in said)  # "maan lo 200 gram"
             if no_food or taken & set(item.ingredient_words):
                 yield view.issue(
                     "ingredient_in_her_words", Level.FAILED, full_id,
@@ -295,6 +319,9 @@ def _check_correction(view, full_id, label, with_amounts, whole_recipe) -> Issue
     target = view.link(full_id)
     if target is None or target == full_id:
         return None  # links_exist reports it
+    if target in view.trusted and view.trusted[target].type is SegmentType.SIZE_STATEMENT:
+        return view.issue("correction_target", Level.QUESTION, full_id,
+                          "Does this correct the size of your utensil, or an amount in the recipe?")
     if target not in with_amounts:
         return view.issue(
             "correction_target", Level.FAILED, full_id,
@@ -330,27 +357,13 @@ def _check_correction(view, full_id, label, with_amounts, whole_recipe) -> Issue
     return None
 
 
-def first_version(view: RecipeView, full_id: str) -> str:
-    """Follow "sorry... nahi nahi..." chains back to the line they correct."""
-    seen = set()
-    while full_id not in seen and _is_correction(view, full_id):
-        seen.add(full_id)
-        full_id = view.link(full_id) or full_id
-    return full_id
-
-
-def _is_correction(view: RecipeView, full_id: str) -> bool:
-    label = view.trusted.get(full_id)
-    return label is not None and label.type is SegmentType.CORRECTION
-
-
 def ingredients_corrected(view: RecipeView, full_id: str) -> list[frozenset[str]]:
     """Ingredients a line is about. A correction inherits them from its first version."""
     if full_id not in view.trusted:
         return []
     own = [view.ingredient(full_id, item.ingredient_words)
            for item in view.trusted[full_id].items if item.ingredient_words]
-    if own or not _is_correction(view, full_id):
+    if own or not is_correction(view, full_id):
         return own
     first = first_version(view, full_id)
     if first not in view.trusted:

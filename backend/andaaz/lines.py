@@ -9,9 +9,9 @@ never inside its name.
 
 from collections.abc import Iterable
 
-from andaaz.checker.invented import first_version
-from andaaz.checker.view import LabelledPart, RecipeView
 from andaaz.contracts import Label, LabelItem, Line, ReadingStatus, Segment, SegmentType
+from andaaz.corrections import first_version
+from andaaz.view import LabelledPart, RecipeView
 
 # LINE# sort keys are 4 digits wide. Part 1 owns 1001 to 1999, part 2 owns 2001 to 2999,
 # so parts that run in parallel can never write the same key. S10 may renumber after

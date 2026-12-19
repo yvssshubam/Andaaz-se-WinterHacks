@@ -1,0 +1,6 @@
+[
+  {"name": "texture target pointing only at the ending", "sentence": "आटा मुलायम लगना चाहिए", "set": {"cue_words": [3, 4]}, "expect": ["texture_words_are_hers"]},
+  {"name": "mulayam tagged as crisp", "sentence": "आटा मुलायम लगना चाहिए", "set": {"texture_family": "crisp"}, "expect": ["texture_family_fits"]},
+  {"name": "gaadha tagged as soft", "sentence": "गाढ़ा होना चाहिए", "set": {"texture_family": "soft"}, "expect": ["texture_family_fits"]},
+  {"name": "texture target pointing at a word that is not there", "sentence": "गाढ़ा होना चाहिए", "set": {"cue_words": [1, 2, 9]}, "expect": ["positions_exist"]}
+]

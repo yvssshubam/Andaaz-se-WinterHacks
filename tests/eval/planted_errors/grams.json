@@ -1,0 +1,12 @@
+[
+  {"name": "grams for a pinch of hing", "recipe": "labels_part01", "segment": "P1S11", "grams": ["1/4", "1/2"], "because": "pinch_or_handful"},
+  {"name": "grams for soaked rice", "recipe": "labels_part01", "segment": "P1S12", "grams": ["220", "510"], "because": "prepared_ingredient"},
+  {"name": "grams for a misheard 35 katori", "recipe": "labels_part01", "segment": "P1S13", "grams": ["580", "680"], "because": "amount_unclear"},
+  {"name": "grams for the salt she corrected", "recipe": "labels_part01", "segment": "P1S14", "grams": ["9", "30"], "because": "replaced_by_a_correction"},
+  {"name": "grams while the correction question is open", "recipe": "labels_part01", "segment": "P1S15", "grams": ["7", "25"], "because": "question_open"},
+  {"name": "grams for counted chillies", "recipe": "labels_part01", "segment": "P1S16", "grams": ["10", "20"], "because": "counted"},
+  {"name": "ghee grams narrower than they work out", "recipe": "labels_part01", "segment": "P1S4", "grams": ["9", "10"], "because": "works out to"},
+  {"name": "ghee grams from an assumed spoon", "recipe": "labels_part01", "segment": "P1S4", "grams": ["7", "25"], "unconfirmed": true, "because": "utensil_not_confirmed"},
+  {"name": "rice grams in an assumed pan", "recipe": "labels_two_parts", "segment": "P2S4", "grams": ["130", "290"], "because": "no_confirmed_pan"},
+  {"name": "grams for counted onions", "recipe": "labels_two_parts", "segment": "P1S4", "grams": ["200", "300"], "because": "counted"}
+]
