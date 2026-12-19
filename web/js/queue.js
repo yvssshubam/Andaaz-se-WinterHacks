@@ -268,6 +268,9 @@ export class UploadQueue {
     return true;
   }
 
+  // The server now counts the parts it has, so here they would be counted twice. Unsent parts stay.
+  forgetSent() { this.items = this.items.filter((item) => item.state !== "sent"); }
+
   // Everything of this recording that is still on this phone (the whole recording was discarded).
   async forgetAll() {
     for (const item of this.items) {

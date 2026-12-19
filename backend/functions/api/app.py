@@ -9,6 +9,7 @@ Routes (every one except the first and the kitchen-set count needs the edit toke
   POST   /recipes/{id}/parts/{n}/complete  finish the multipart upload, which starts the part pipeline
   DELETE /recipes/{id}/parts/last          discard the last part (a whole upload: all of its pieces)
   POST   /recipes/{id}/finish              she tapped Finish (S10 starts the finish pipeline)
+  DELETE /recipes/{id}/finish              she goes on recording, so the tap no longer counts
   GET    /cooks/{id}/kitchen-set           how many utensils she has set up (a count, nothing else)
 
 Security notes:
@@ -155,6 +156,8 @@ class Api:
         match = re.fullmatch(r"/recipes/([^/]+)/finish", path)
         if match and method == "POST":
             return self.finish(match.group(1), token)
+        if match and method == "DELETE":
+            return self.take_back_finish(match.group(1), token)
         raise ApiError(404, "not_found")
 
     def create_recipe(self, body: dict) -> dict:
@@ -232,7 +235,8 @@ class Api:
             usage_day = self._now().date().isoformat()
             self._reserve_daily_seconds(meta["cook_id"], seconds, usage_day)
         except ApiError:
-            self._release_recipe_seconds(recipe_id, seconds, whole=kind == "whole")
+            self._release_recipe_seconds(recipe_id, seconds, whole=kind == "whole",
+                                         finish_requested=bool(meta.get("finish_requested")))
             raise
         warning = self._older_than_previous(recipe_id, part_number, recorded_at)
 
@@ -392,10 +396,12 @@ class Api:
     def finish(self, recipe_id: str, token: str | None) -> dict:
         """Record that she tapped Finish. Moving the recipe to "processing" and starting the finish
         pipeline is S10's job, through the conditional update that both this route and the last
-        part use (architecture doc, step 4), so it never starts twice."""
+        part use (architecture doc, step 4), so it never starts twice.
+
+        Asking again is always a yes: the first answer may have been lost on the way to her phone."""
         meta = self._owned_recipe(recipe_id, token)
         if meta["status"] != "recording":
-            raise ApiError(409, "recipe_not_recording")
+            return _response(200, {"finish_requested": True, "status": meta["status"]})
         parts = self._parts(recipe_id)
         if not any(item.get("upload_complete") for item in parts):
             raise ApiError(409, "no_finished_part")
@@ -406,7 +412,25 @@ class Api:
             UpdateExpression="SET finish_requested = :yes, finish_requested_at = :now",
             ExpressionAttributeValues={":yes": True, ":now": self._now().isoformat()},
         )
-        return _response(200, {"finish_requested": True})
+        return _response(200, {"finish_requested": True, "status": "recording"})
+
+    def take_back_finish(self, recipe_id: str, token: str | None) -> dict:
+        """She goes on recording. Without this the recipe could be made while she is still cooking
+        the next part. Refused once it is being made: the page then shows that instead."""
+        self._owned_recipe(recipe_id, token)
+        try:
+            self.table.update_item(
+                Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
+                UpdateExpression="SET finish_requested = :no REMOVE finish_requested_at",
+                ConditionExpression="#status = :recording",
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues={":no": False, ":recording": "recording"},
+            )
+        except ClientError as err:
+            if err.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise ApiError(409, "recipe_not_recording") from err
+            raise
+        return _response(200, {"finish_requested": False})
 
     def kitchen_set(self, cook_id: str) -> dict:
         """How many utensils she has set up. A count only: the cook id is not a secret strong enough
@@ -528,12 +552,13 @@ class Api:
 
     def _reserve_recipe_seconds(self, recipe_id: str, token_hash: str, seconds: int, whole: bool = False) -> int:
         """Atomically take the next part number and the minutes. The token, status and 60 minute
-        cap are re-checked inside the same write so two parallel calls cannot both slip through."""
+        cap are re-checked inside the same write so two parallel calls cannot both slip through.
+        A new part also takes back an earlier Finish, so the recipe is never made without it."""
         try:
             result = self.table.update_item(
                 Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
-                UpdateExpression="SET part_count = part_count + :one, total_seconds = total_seconds + :s"
-                + (", whole = :yes" if whole else ""),
+                UpdateExpression="SET part_count = part_count + :one, total_seconds = total_seconds + :s, "
+                "finish_requested = :no" + (", whole = :yes" if whole else ""),
                 ConditionExpression=(
                     "token_hash = :h AND #status = :recording AND total_seconds <= :room"
                     + (" AND part_count = :none" if whole else " AND attribute_not_exists(whole)")
@@ -541,6 +566,7 @@ class Api:
                 ExpressionAttributeNames={"#status": "status"},
                 ExpressionAttributeValues={
                     ":one": 1,
+                    ":no": False,
                     ":s": seconds,
                     ":h": token_hash,
                     ":recording": "recording",
@@ -555,14 +581,17 @@ class Api:
             raise
         return int(result["Attributes"]["part_count"])
 
-    def _release_recipe_seconds(self, recipe_id: str, seconds: int, whole: bool = False) -> None:
+    def _release_recipe_seconds(self, recipe_id: str, seconds: int, whole: bool = False,
+                                finish_requested: bool = False) -> None:
         self.table.update_item(
             Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
             # A burned part number stays burned (parallel calls may already hold the next ones).
             # A whole upload has no parallel calls: its single number can be given back.
-            UpdateExpression="SET total_seconds = total_seconds - :s"
+            # The refused part took back her Finish, so it is put back as it was.
+            UpdateExpression="SET total_seconds = total_seconds - :s, finish_requested = :finish"
             + (", part_count = :none REMOVE whole" if whole else ""),
-            ExpressionAttributeValues={":s": seconds, **({":none": 0} if whole else {})},
+            ExpressionAttributeValues={":s": seconds, ":finish": finish_requested,
+                                       **({":none": 0} if whole else {})},
         )
 
     def _reserve_daily_seconds(self, cook_id: str, seconds: int, day: str) -> None:

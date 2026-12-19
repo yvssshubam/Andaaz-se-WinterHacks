@@ -791,3 +791,108 @@ def test_the_daily_count_is_corrected_once_and_for_the_day_it_was_charged(env):
     assert used_today(env, "cook-12345678", day) == 600
     item = env[0].get_item(Key={"pk": store.recipe_pk(recipe_id), "sk": store.part_sk(1)})["Item"]
     assert item["usage_day"] == day and item["cook_id"] == "cook-12345678"
+
+
+# ---- Finish after S09's split, and taking Finish back (S10 build step 1) ----
+
+def split_a_whole_upload(env, api, recipe_id, token, seconds=25 * MINUTE):
+    """Upload, Begin and the audio step with a fake ffmpeg, as the pipeline runs them."""
+    table, s3 = env
+    upload_part(env, api, recipe_id, token, kind="whole", extension="mp4", minutes=25)
+    part = Begin(table).run({"key": store.raw_part_key(recipe_id, 1, "mp4"), "execution_id": EXECUTION})
+
+    def extract(source, target):
+        Path(target).write_bytes(b"flac")
+        return seconds
+
+    def cut(source, target, plan):
+        Path(target).write_bytes(b"piece")
+
+    return Audio(table, s3, BUCKET, extract, lambda source, total: [], cut).run({"part": part})
+
+
+def test_finish_is_accepted_after_a_whole_upload_was_split(env):
+    api = make_api(env)
+    recipe_id, token = new_recipe(api)
+    assert len(split_a_whole_upload(env, api, recipe_id, token)["pieces"]) == 3
+    _, state = call(api, "GET", f"/recipes/{recipe_id}", token=token)
+    assert [part["upload_complete"] for part in state["parts"]] == [True, True, True]
+    status, answer = call(api, "POST", f"/recipes/{recipe_id}/finish", token=token)
+    assert (status, answer["finish_requested"]) == (200, True), answer
+
+
+def test_a_split_that_breaks_half_way_leaves_no_piece_waiting_for_ever(env):
+    table, _ = env
+    audio, _ = audio_for(env, 25 * MINUTE)
+    whole_cut = audio.cut
+
+    def cut(source, target, plan):
+        if plan.number == 3:
+            raise ffmpeg.AudioError("disk full")
+        whole_cut(source, target, plan)
+
+    audio.cut = cut
+    with pytest.raises(ffmpeg.AudioError):
+        audio.run(whole_event())
+    # Part 1 is marked failed by the state machine. A part 2 "audio_ready" would never end.
+    assert "Item" not in table.get_item(Key={"pk": store.recipe_pk(RECIPE), "sk": store.part_sk(2)})
+
+
+def test_going_on_with_the_recording_takes_finish_back(env):
+    api = make_api(env)
+    recipe_id, token = new_recipe(api)
+    upload_part(env, api, recipe_id, token)
+    path = f"/recipes/{recipe_id}/finish"
+    call(api, "POST", path, token=token)
+    assert call(api, "DELETE", path, token="wrong")[0] == 403
+    assert meta_of(env, recipe_id)["finish_requested"] is True
+    assert call(api, "DELETE", path, token=token) == (200, {"finish_requested": False})
+    assert meta_of(env, recipe_id)["finish_requested"] is False
+    assert call(api, "DELETE", path, token=token)[0] == 200  # nothing to take back is fine
+
+
+def test_finish_cannot_be_taken_back_once_the_recipe_is_being_made(env):
+    api = make_api(env)
+    recipe_id, token = new_recipe(api)
+    upload_part(env, api, recipe_id, token)
+    call(api, "POST", f"/recipes/{recipe_id}/finish", token=token)
+    set_recipe_status(env, recipe_id, "processing")
+    assert call(api, "DELETE", f"/recipes/{recipe_id}/finish", token=token) == (409, {"error": "recipe_not_recording"})
+    assert meta_of(env, recipe_id)["finish_requested"] is True
+
+
+def test_adding_a_part_takes_finish_back_in_the_same_write(env):
+    api = make_api(env)
+    recipe_id, token = new_recipe(api)
+    upload_part(env, api, recipe_id, token)
+    call(api, "POST", f"/recipes/{recipe_id}/finish", token=token)
+    assert add_part(api, recipe_id, token)[0] == 201
+    assert meta_of(env, recipe_id)["finish_requested"] is False
+
+
+def test_a_refused_part_does_not_take_finish_back(env):
+    api = make_api(env)
+    recipe_id, token = new_recipe(api)
+    upload_part(env, api, recipe_id, token)
+    call(api, "POST", f"/recipes/{recipe_id}/finish", token=token)
+    api.settings.daily_seconds_per_cook = 60  # refused after the recipe's own minutes were taken
+    assert add_part(api, recipe_id, token)[0] == 429
+    assert meta_of(env, recipe_id)["finish_requested"] is True
+
+
+def set_recipe_status(env, recipe_id, status):
+    env[0].update_item(
+        Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK}, UpdateExpression="SET #s = :s",
+        ExpressionAttributeNames={"#s": "status"}, ExpressionAttributeValues={":s": status})
+
+
+@pytest.mark.parametrize("status", ["recording", "processing", "review"])
+def test_a_repeated_finish_is_a_yes_with_the_status_not_an_error(env, status):
+    api = make_api(env)
+    recipe_id, token = new_recipe(api)
+    upload_part(env, api, recipe_id, token)
+    path = f"/recipes/{recipe_id}/finish"
+    assert call(api, "POST", path, token=token) == (200, {"finish_requested": True, "status": "recording"})
+    set_recipe_status(env, recipe_id, status)  # the first answer was lost on the way to her phone
+    assert call(api, "POST", path, token=token) == (200, {"finish_requested": True, "status": status})
+    assert call(api, "POST", path, token="wrong")[0] == 403

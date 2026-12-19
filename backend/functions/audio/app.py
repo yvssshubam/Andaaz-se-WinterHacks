@@ -56,16 +56,15 @@ class Audio:
 
     def _split(self, work: Path, whole_audio: Path, part: dict, total_seconds: float) -> list[dict]:
         plans = ffmpeg.plan_pieces(total_seconds, self.find_silences(str(whole_audio), total_seconds))
-        pieces = []
+        keys = {plan.number: store.audio_key(part["recipe_id"], plan.number) for plan in plans}
         for plan in plans:
             target = work / f"piece-{plan.number:02d}.flac"
             self.cut(str(whole_audio), str(target), plan)
-            key = store.audio_key(part["recipe_id"], plan.number)
-            self.s3.upload_file(str(target), self.bucket, key)
-            pieces.append(self._piece(part, key, round(plan.end - plan.start, 2),
-                                      offset=round(plan.start, 2), overlap=plan.overlap_before,
-                                      number=plan.number, whole_seconds=total_seconds))
-        return pieces
+            self.s3.upload_file(str(target), self.bucket, keys[plan.number])
+        # Only now do the pieces become parts. If a cut fails, no part is left waiting for ever.
+        return [self._piece(part, keys[plan.number], round(plan.end - plan.start, 2),
+                            offset=round(plan.start, 2), overlap=plan.overlap_before,
+                            number=plan.number, whole_seconds=total_seconds) for plan in plans]
 
     def _piece(self, part: dict, key: str, seconds: float, offset: float, overlap: float,
                number: int | None = None, whole_seconds: float | None = None) -> dict:
@@ -75,8 +74,9 @@ class Audio:
         if whole_seconds is not None:
             # Times inside a piece start at 0. offset_seconds puts them on the whole recording's
             # clock; the first overlap_before seconds are already covered by the previous piece.
+            # Her one file is on the server, so every piece of it is too: Finish looks at this.
             fields.update(offset_seconds=offset, overlap_before=overlap, piece_of_whole=True,
-                          whole_seconds=whole_seconds, raw_key=part["raw_key"])
+                          whole_seconds=whole_seconds, raw_key=part["raw_key"], upload_complete=True)
         partstate.set_part(self.table, recipe_id, number, "audio_ready", **fields)
         piece_part = {**part, "part_number": number, "sk": store.part_sk(number),
                       "offset_seconds": offset, "overlap_before": overlap}

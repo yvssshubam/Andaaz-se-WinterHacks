@@ -32,6 +32,7 @@ export class Api {
   complete(recipeId, number, etags) { return this._call("POST", `/recipes/${recipeId}/parts/${number}/complete`, { etags }); }
   discardLast(recipeId) { return this._call("DELETE", `/recipes/${recipeId}/parts/last`); }
   finish(recipeId) { return this._call("POST", `/recipes/${recipeId}/finish`); }
+  takeBackFinish(recipeId) { return this._call("DELETE", `/recipes/${recipeId}/finish`); }
 }
 
 function dropEmpty(body) {

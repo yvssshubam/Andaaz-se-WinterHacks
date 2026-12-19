@@ -2,14 +2,14 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step". File lists, contract field names, PART item fields, key numbers and older test results are in `docs/reference.md` (look up by section).
 
-**Last updated:** S09 backend and `web/` built locally, 2026-12-19 (waiting for the user's review). Not committed, not deployed, not run on a phone
-**Current phase:** Part pipeline live in Sydney with the rule labeller (S07 and S08 code, deployed 2026-12-19). **The fixes for issues 20 to 23 are local only: not deployed, not committed.** The whole-recipe check, grams engine, `card.py` and `recipe_info.py` have no Lambda calling them until S10. Bedrock is still blocked.
+**Last updated:** S10 build step 1 (S09 fixes A to E) built locally, 2026-12-19. Waiting for the user to deploy it and run the 12 minute split test
+**Current phase:** S09 is deployed, and live runs 1 and 2 passed (user, 2026-12-19). The part pipeline runs in Sydney with the rule labeller. S10 is being built in six steps; only step 1 exists, and it is not deployed. The whole-recipe check, grams engine, `card.py` and `recipe_info.py` have no Lambda calling them until S10 step 5. Bedrock is still blocked.
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00, S02, S03, S04, S07, S08 | S01 (Bedrock check only), S05 (user's Hindi review), S06 (Bedrock labeller, eval, plain page, CLAUDE.md trim left), S09 (backend and `web/` built, not run on a phone) | user approves the S09 screens, then S10 (Opus) |
+| S00, S02, S03, S04, S07, S08 | S01 (Bedrock check only), S05 (user's Hindi review), S06 (Bedrock labeller, eval, plain page, CLAUDE.md trim left), S09 (deployed, live runs 1 and 2 passed; the P5 phone checks left), S10 (step 1 of 6) | user deploys step 1 and runs the split test, then S10 steps 2 to 5 |
 
 ## Live pulao, with issues 20 to 23 fixed (2026-12-19, local rerun)
 
@@ -25,18 +25,18 @@ Features postponed during the build. Never deleted: each stays listed until it i
 
 ## Exact next step
 
-0. **Live run 1: fixes 1 to 8 are built locally (2026-12-19), not deployed.** The user reviews the new Hindi (issue 8, and `tapFinish` in `web/js/strings.js`) and answers issue 34. Not done on purpose: 9, 10 and 12 (the user said no) and 11 (not asked for). The coverage fixes are safe to do after this, because the question rules are in place.
-1. **User reviews S09** (`web/`, every Hindi string in `web/js/strings.js`), then runs the phone checks below.
-2. **User reviews the earlier wording work and S09 backend**, then commits (the user's instruction: no git in these sessions) and deploys with their OK.
+0. **User: deploy S10 step 1 and the site, then upload about 12 minutes as one file** and tap ख़त्म only after the split (about $0.07 of Transcribe). Expect: 2 `PART#` items, both `checked` and with `upload_complete`, `finish_requested` true, and `status` still `recording` (nothing moves it until step 2).
+1. **Then S10 steps 2 to 5** (finish trigger, join, phases and steps, build and save), and **stop again before step 6** (the page). The approved plan is in `tasks/S10.md`, "Approved plan".
+2. Phone checks left from S09: "Needs AWS", item 4.
 3. **S10** must call `state.work_out` with `second_opinion.from_setting()` and store the opinions and placements; add `SECOND_OPINION` (default unsure) to `template.yaml`. It also stores the grams after `checker.grams.check_grams`, and the title and servings as separate fields (`tasks/S10.md`). **S10 also owns the finish transition:** `POST /recipes/{id}/finish` only sets `finish_requested`; S10 adds the conditional `recording` to `processing` update that both the API and the last part's end use, and starts the finish run. It must read `META.edited` (no durations when true), `META.servings_answer` (her own answer, only for a base number of people), and each part's `offset_seconds` and `overlap_before` (pieces of a whole upload share one clock).
 4. **S11:** ask in `questions_by_priority` order, cap at 6 (target 3); store her answers in `CheckSettings` (`sensitive_answers`, `texture_answers`, `plain_weight_confirmed`, `title_answer`, `servings_answer`). A skip or "nahi, badlo" confirms nothing. **S16:** lines through `lines.lines_for_card`, amounts through `lines.amount_for_card`, scaling through `servings.scaled`, textures through `texture.texture_for_card`.
 5. S06 left: Bedrock labeller (blocked), eval run, plain page in `web/`, real P8 clip, CLAUDE.md trim.
 
-**Deploy failure found 2026-12-19:** Step Functions rejected the machine with DUPLICATE_STATE_NAME (names must be unique across Map insides too). The states inside the Map are now `MarkPieceFailed` and `PieceFailed`; `test_part_state_machine.py` walks nested Map and Parallel states and checks names, reachability and Next/End rules. Not redeployed yet.
+**Deploy failure found 2026-12-19:** Step Functions rejected the machine with DUPLICATE_STATE_NAME (names must be unique across Map insides too). The states inside the Map are now `MarkPieceFailed` and (since S10) `PieceMarkedFailed`; `test_part_state_machine.py` walks nested Map and Parallel states and checks names, reachability and Next/End rules. Deployed since with S09.
 
-## Needs AWS (S09 and live run 1, all skipped on the user's instruction, none run)
+## Needs AWS (Claude runs none of it, on the user's instruction)
 
-0. Live run 1 fixes: deploy the backend and the built site, then check on a phone that ख़त्म sets `finish_requested` (also with the tab hidden right after the tap, and after a reload) and that "12 चम्मच जीरा" comes back as a question. The stored live run still has the old labels and the 12.
+0. S10 step 1: "Exact next step", item 0. Items 1 and 4 below were deployed by the user with S09; item 3 is this same split test. Items 2 and the phone checks in 4 are not recorded as done.
 
 1. `sam build` and deploy: new API permissions and methods, audio function (900 s, 10 GB temp), state machine with a Map state, new `raw/` extensions.
 2. One live run of a recorded 2-part recipe: the `complete` route creates the object, the pipeline starts, `DELETE .../parts/last` and `DELETE /recipes/{id}` leave nothing in S3 or DynamoDB.
@@ -49,6 +49,8 @@ Deploy command and stack outputs: `docs/reference.md`, "Deploy".
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
+| S10 step 1 | 2026-12-19 | Opus 5.5 | review | S09 fixes A to E with tests, stopped at the user's gate. No git, no AWS |
+| Live run 2 | 2026-12-19 | user | done | The same 6 minute whole upload after the live run 1 fixes: `finish_requested` true, the cumin came back suspect with no stored amount, conditions saved as `only_if` |
 | Live run 1 fixes | 2026-12-19 | Opus | review | Fixes 1 to 8 with tests. No git, no AWS |
 | Live run 1 analysis | 2026-12-19 | Opus | review | Six minute upload, rule labeller. Breakdown, causes and fixes proposed; fixture and `test_live_run1.py` added. No code changed, no git |
 | S09 | 2026-12-19 | Sonnet | partial | API routes, whole upload split and Map state, resume route, `web/` (gate, questions, record, upload, resume, failure handling), `scripts/build_web.py`. No git (not even read-only), AWS or sam |
@@ -115,6 +117,9 @@ S01 to S04 decisions are in `docs/reference.md`, "Decisions S01 to S04"; S05 and
 | Live run 1 | An amount followed by "नहीं" is taken back: never a value, never asked as "did you say this?". The next line gives the new amount if it names the same thing or nothing; otherwise a blocking question (`numbers.is_taken_back`) | User approved 2026-12-19 |
 | Live run 1 | A condition cut off by a pause stays on the line as `Line.only_if`, in her words. **S16 must show it next to the add.** Drops (`UnitKind.DROP`) never give grams or a fraction | User asked for fixes 5 and 8 |
 | Live run 1 | The Finish tap is remembered in the browser until the server has it, is sent even from a hidden tab, and is sent again on the next visit. Continuing the recording takes it back | User asked for fix 7 |
+| S10 | Retry a failed part at most 2 times; "go on without it" and [हटाएँ] are there the whole time. A failed part is never left out silently. Rule-based join for two link types only (a cue and a correction at the start of a part); anything unsure is a question. New names: status `finish_failed`, items `PHASE#` and `STEP#`, kept private prefix `drafts/`. The Hindi of the finish screens is approved; "the draft screen is not built" is temporary until S12 | User approved 2026-12-19 |
+| S10 | The save step must survive DynamoDB throttling (5 write units): retries with backoff, and a test that throttles partway | User, 2026-12-19 |
+| S10 | The edit token stays in the browser after Finish. Finished recipes move to `andaaz.earlier` when she starts a new one. A repeated Finish is a 200 with the status; going on recording (`DELETE /recipes/{id}/finish`) or adding a part takes Finish back on the server | Without the token she could never answer a question on her draft |
 
 ## Open issues and questions for the user
 
@@ -148,11 +153,13 @@ S01 to S04 decisions are in `docs/reference.md`, "Decisions S01 to S04"; S05 and
 31. **Transcribe writes some fractions as whole numbers (live run 1). Now asked, not solved:** "सवा चम्मच" became 12 and "पाव" became "1", at confidences that do not separate right from wrong ("3.5" was right at 0.20). Still unseen by any rule: a wrong number that looks normal, such as 3 spoons of a spice, or 12 of something that is not a spice.
 32. **Fixed 2026-12-19 (live run 1):** "2.5 नहीं", "एक 1 चम्मच तेल", the cut-off "अगर", squeezing water out, and "हल्के हाथ", "फेट", "बूँद तेल" as names. Limits: the oil question is not blocking (oil is no risky ingredient); "अगर ... / add" without "तो" is not linked; "फेट लीजिए" and "हल्के हाथ से धोना है" go to "We didn't understand".
 33. **Rule labeller coverage (live run 1):** 103 of 156 segments unplaced (107 after the fixes: wrong labels became unplaced). By hand, for the 103: 15 hold an amount, 23 a step, 5 a condition, 4 say which utensil, 1 the servings, 31 tips or reasons, 24 talk.
-34. **Finish was never sent (live run 1), cause not confirmed:** either the tab was hidden when she tapped, or the tap never happened because "sent" looked like the end. Both are covered now (hint "सब भेज दिया गया है। अब "ख़त्म" दबाएँ।", request sent from a hidden tab, tap remembered). **Question for the user:** what did the screen show after ख़त्म, and was the tab ever in the background? `status` stays `recording` until S10 either way.
+34. **Finish was never sent (live run 1), fixed and confirmed in live run 2** (`finish_requested` true). `status` stays `recording` until S10 step 2.
+35. **Found in S10, fixed locally, not run live:** after a whole upload was split, Finish was refused (`part_not_uploaded`) and the page offered a delete that removed the whole recording; one failed piece stopped the other pieces for ever; the page threw away the edit token. A part run whose piece failed now ends green in Step Functions: look at the `PART#` item, not at the run's colour.
 27. **An amount she types gives no grams yet**, and "आपका यह गिलास?" has no question type until S11 or S12.
 
 ## Test results
 
+- S10 step 1 (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **2073 passed, 6 xfailed**. Node tests 52 of 52. `ruff check backend tests scripts` clean. The new tests failed on the old code first. Not run live.
 - Live run 1 fixes (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **2063 passed, 6 xfailed** (5 in `test_live_run1.py`, 1 pictures). Planted errors **172 of 172**. Eval 27 right, 0 wrong, 3 abstained, 0 invented. Node tests 41 of 41. `ruff check backend tests scripts` clean. Not run live.
 - Live run 1 fixture (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **1955 passed, 9 xfailed** (8 new strict xfails in `test_live_run1.py`, each with its reason). Planted errors and eval unchanged.
 - S09 (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **1947 passed, 1 xfailed** (87 in `test_uploads.py`, 19 in `test_web.py` which also runs the 33 node tests in `tests/web/`). Planted errors 172 of 172. Labeller eval: 0 wrong, 0 invented. `ruff check backend tests scripts` clean. Not run live.

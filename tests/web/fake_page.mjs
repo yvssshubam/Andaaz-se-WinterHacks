@@ -41,6 +41,8 @@ export class FakePhone {
     this.calls = [];
     this.recipe = { status: "recording", finish_requested: false, whole: true, total_seconds: 0, parts: [] };
     this.failFinish = false;
+    this.finishError = null; // a code the server answers Finish with
+    this.offline = false; // only for taking Finish back
     const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
     set("localStorage", {
       getItem: (key) => this.saved.get(key) ?? null,
@@ -84,8 +86,12 @@ export class FakePhone {
       this.recipe.parts.push({ part_number: 1, status: "uploading", seconds: 359, upload_complete: false });
       body = { part_number: 1, upload_urls: ["s3/1"] };
     } else if (path.endsWith("/complete")) Object.assign(this.recipe.parts[0], { upload_complete: true, status: "checked" });
-    else if (path.endsWith("/finish")) {
-      if (this.failFinish) { status = 409; body = { error: "refused" }; } else this.recipe.finish_requested = true;
+    else if (path.endsWith("/finish") && options.method === "DELETE") {
+      if (this.offline) throw new TypeError("offline");
+      if (this.recipe.status !== "recording") { status = 409; body = { error: "recipe_not_recording" }; }
+      else this.recipe.finish_requested = false;
+    } else if (path.endsWith("/finish")) {
+      if (this.finishError) { status = 409; body = { error: this.finishError }; } else if (this.failFinish) { status = 409; body = { error: "refused" }; } else this.recipe.finish_requested = true;
     } else body = structuredClone(this.recipe);
     return { ok: status < 400, status, json: async () => body };
   }

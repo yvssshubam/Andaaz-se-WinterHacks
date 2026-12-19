@@ -62,9 +62,18 @@ def test_the_pieces_run_in_a_map_after_the_audio_step_with_a_failure_path():
     pieces = OUTER["ProcessPieces"]
     assert pieces["Type"] == "Map" and pieces["ItemsPath"] == "$.audio.pieces"
     assert pieces["Catch"][0]["Next"] == "PartFailed"
-    assert INNER["MarkPieceFailed"]["Next"] == "PieceFailed" and INNER["PieceFailed"]["Type"] == "Fail"
     assert PROCESSOR["StartAt"] == "StartTranscribe"
     assert 1 <= pieces["MaxConcurrency"] <= 5  # the account allows 10 parallel Lambdas (P3)
+
+
+def test_a_failed_piece_never_stops_the_other_pieces():
+    # A Fail state inside a Map ends the whole Map, and the pieces still running stay
+    # "transcribing" for ever. The piece is marked failed in DynamoDB instead, and ends.
+    assert [name for name, state in INNER.items() if state["Type"] == "Fail"] == []
+    marks = INNER["MarkPieceFailed"]
+    assert INNER[marks["Next"]]["Type"] == "Succeed"
+    assert INNER[marks["Catch"][0]["Next"]]["Type"] == "Succeed"
+    assert marks["Retry"][0]["ErrorEquals"] == ["States.ALL"]  # the mark is the only trace of the failure
 
 
 def test_transcribe_is_polled_every_twenty_seconds():

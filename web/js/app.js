@@ -107,12 +107,50 @@ async function openHome({ carryOn }) {
       else state = { parts: [], total_seconds: 0, status: "recording", offline: true };
     }
     if (carryOn && state && state.status === "recording" && shouldFinishNow(saved, state, unsentItems().length)) return finishFlow();
-    if (state && state.status === "recording" && (state.parts.length || unsentItems().length)) return resumeCard(saved, state);
-    if (state && state.status !== "recording") session.clearRecipe();
+    if (state && (state.status !== "recording" || (state.finish_requested && !unsentItems().length))) return finishedCard(saved, state);
+    if (state && (state.parts.length || unsentItems().length)) return resumeCard(saved, state);
   }
-  show(h("h1", {}, S.appName),
-    button(S.homeRecord, () => questions("record"), ""),
-    button(S.homeUpload, () => questions("upload"), "quiet"));
+  show(h("h1", {}, S.appName), ...startButtons());
+}
+
+function startButtons() {
+  return [button(S.homeRecord, () => questions("record"), ""), button(S.homeUpload, () => questions("upload"), "quiet")];
+}
+
+// She tapped Finish and the server has it. While it has not started she may still go on or discard.
+function finishedCard(saved, state) {
+  currentRefresh = null;
+  countSent(state);
+  const notice = failureNotice(state);
+  const message = h("p", { class: "warn" });
+  const open = state.status === "recording";
+  show(h("h1", {}, S.finishedSending), h("p", { class: notice ? "warn" : "note" }, notice ?? S.stillWorking), message,
+    open && !state.whole ? button(S.resumeContinue, () => goOn(saved, state, message), "quiet") : null,
+    open ? button(S.remove, () => confirmDiscardAll(saved), "danger") : null,
+    ...startButtons());
+}
+
+function countSent(state) {
+  queue.forgetSent();
+  const sent = state.parts.filter((p) => p.upload_complete);
+  sentBefore = state.whole ? Math.min(1, sent.length) : sent.length; // the pieces of one upload are one file
+  sentMinutes = sent.reduce((t, p) => t + p.seconds / 60, 0);
+}
+
+// She is adding more, so an earlier Finish no longer counts. The server has to hear it first, or it
+// could make the recipe while she is still cooking.
+async function goOn(saved, state, message) {
+  if (state.finish_requested || saved.finish_tapped) {
+    try {
+      await api.takeBackFinish(saved.recipe_id);
+    } catch (error) {
+      if (error.code === "recipe_not_recording") return home(); // too late: it is being made
+      message.textContent = S.gateCheckFailed;
+      return undefined;
+    }
+    session.rememberFinish(false);
+  }
+  return saved.mode === "upload" ? uploadScreen(state.whole ? "whole" : "parts") : startRecording();
 }
 
 // ---- the two optional questions ----
@@ -126,7 +164,8 @@ function questions(mode) {
     const servings = people.value ? Number(people.value) : undefined;
     try {
       const made = await api.createRecipe({ cook_id: session.cookId(), edited, ...(servings && { servings_answer: servings }) });
-      session.saveRecipe({ recipe_id: made.recipe_id, token: made.edit_token, mode });
+      session.startRecipe({ recipe_id: made.recipe_id, token: made.edit_token, mode });
+      queue.forgetSent(); // what the recording before it sent
       sentBefore = 0;
       sentMinutes = 0;
       mode === "record" ? startRecording() : uploadScreen("choose");
@@ -225,10 +264,15 @@ async function finishFlow() {
   };
   currentRefresh = stuck ? draw : null;
   draw();
-  const serverPart = result.error === "part_not_uploaded"; // a part on the server with no copy here
+  // A part on the server with no copy here. Never for a whole upload: there the "last part" is everything.
+  const serverPart = result.error === "part_not_uploaded" && !(await isWhole(saved));
   show(h("h1", {}, S.errorGeneric), body,
     stuck ? null : serverPart ? button(S.remove, () => confirmDiscardServerPart(saved), "danger") : button(S.resend, finishFlow),
     button(S.back, () => openHome({ carryOn: false }), "quiet"));
+}
+
+async function isWhole(saved) {
+  try { return (await api.state(saved.recipe_id)).whole; } catch { return true; } // unsure: offer no delete
 }
 
 // After Finish: the server measures the real length of a file the browser could not read. If it is
@@ -250,9 +294,7 @@ async function watchServer(saved) {
     // Not an error and not a lockout: the recipe stays on the resume card.
     message.className = "note";
     message.textContent = result.notice;
-    return;
   }
-  session.clearRecipe();
 }
 
 // A part that is on the server but has no copy on this phone: ask once, say what goes.
@@ -439,8 +481,7 @@ function uploadScreen(mode) {
 // ---- resume ----
 
 function resumeCard(saved, state) {
-  sentBefore = state.parts.filter((p) => p.upload_complete).length;
-  sentMinutes = state.parts.filter((p) => p.upload_complete).reduce((t, p) => t + p.seconds / 60, 0);
+  countSent(state);
   const minutes = Math.round(state.total_seconds / 60 + unsentItems().filter((i) => !i.server).reduce((t, i) => t + i.minutes, 0));
   const failedHere = h("div");
   const hadUnsent = unsentItems().length > 0;
@@ -456,12 +497,8 @@ function resumeCard(saved, state) {
     if (unsent) { message.textContent = S.resendOrRemove(numberOf(unsent)); return; } // she decides first
     finishFlow();
   };
-  const cont = () => {
-    session.rememberFinish(false); // she is adding more, so the old tap no longer counts
-    return saved.mode === "upload" ? uploadScreen(state.whole ? "whole" : "parts") : startRecording();
-  };
   show(h("h1", {}, S.resumeTitle(minutes)), message, failedHere,
-    button(S.resumeContinue, cont),
+    button(S.resumeContinue, () => goOn(saved, state, message)),
     button(S.resumeFinish, finishHere, "quiet"),
     button(S.remove, () => confirmDiscardAll(saved), "danger"));
 }

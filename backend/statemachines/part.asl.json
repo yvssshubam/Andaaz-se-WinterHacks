@@ -354,21 +354,30 @@
               }
             },
             "ResultPath": null,
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "IntervalSeconds": 3,
+                "MaxAttempts": 2,
+                "BackoffRate": 2.0
+              }
+            ],
             "Catch": [
               {
                 "ErrorEquals": [
                   "States.ALL"
                 ],
                 "ResultPath": null,
-                "Next": "PieceFailed"
+                "Next": "PieceMarkedFailed"
               }
             ],
-            "Next": "PieceFailed"
+            "Next": "PieceMarkedFailed"
           },
-          "PieceFailed": {
-            "Type": "Fail",
-            "Error": "PartPipelineFailed",
-            "Cause": "See the part item's failure fields in DynamoDB"
+          "PieceMarkedFailed": {
+            "Type": "Succeed",
+            "Comment": "Not a Fail state: inside a Map that would stop the other pieces and leave them unfinished for ever. The failure is on the piece's item in DynamoDB."
           }
         }
       },

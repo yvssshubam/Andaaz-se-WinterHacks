@@ -1,8 +1,10 @@
 // What the browser remembers between visits: who she is (a random id, no login) and the recording
-// in progress with its edit token, so a closed tab can be resumed. Nothing else is kept here.
+// in progress with its edit token, so a closed tab can be resumed. The token is handed out once, so
+// it is kept after Finish too: without it she could never answer a question about her recipe.
 
 const COOK_KEY = "andaaz.cook";
 const RECIPE_KEY = "andaaz.recipe";
+const EARLIER_KEY = "andaaz.earlier"; // finished recordings, with the edit tokens nobody else has
 
 function randomHex(bytes) {
   const data = crypto.getRandomValues(new Uint8Array(bytes));
@@ -32,6 +34,13 @@ export class Session {
     return raw ? JSON.parse(raw) : null;
   }
   saveRecipe(recipe) { this.storage.setItem(RECIPE_KEY, JSON.stringify(recipe)); }
+  // A new recording takes the place of the finished one, which she can still open later.
+  startRecipe(recipe) {
+    const finished = this.recipe();
+    if (finished?.finish_tapped) this.storage.setItem(EARLIER_KEY, JSON.stringify([...this.earlier(), finished]));
+    this.saveRecipe(recipe);
+  }
+  earlier() { return JSON.parse(this.storage.getItem(EARLIER_KEY) ?? "[]"); }
   // Kept until the server has it, so a page closed too soon still finishes on the next visit.
   rememberFinish(tapped) {
     const saved = this.recipe();

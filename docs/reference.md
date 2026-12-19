@@ -121,7 +121,7 @@ S05:
 
 | Path | What it is |
 | --- | --- |
-| `backend/functions/api/app.py` | Routes: `POST /recipes` (optional `edited`, `servings_answer`), `GET /recipes/{id}`, `DELETE /recipes/{id}`, `POST /recipes/{id}/parts` (`kind` recorded, uploaded_part or whole; `extension`; `minutes`; `chunks`; optional `recorded_at`; answers may carry `warning`), `POST .../parts/{n}/complete` (`etags`), `DELETE .../parts/last`, `POST .../finish`, `GET /cooks/{id}/kitchen-set` (count only). Error codes are in the code; the page maps them to words |
+| `backend/functions/api/app.py` | Routes: `POST /recipes` (optional `edited`, `servings_answer`), `GET /recipes/{id}`, `DELETE /recipes/{id}`, `POST /recipes/{id}/parts` (`kind` recorded, uploaded_part or whole; `extension`; `minutes`; `chunks`; optional `recorded_at`; answers may carry `warning`), `POST .../parts/{n}/complete` (`etags`), `DELETE .../parts/last`, `POST .../finish`, `DELETE .../finish` (S10: takes it back), `GET /cooks/{id}/kitchen-set` (count only). Error codes are in the code; the page maps them to words |
 | `backend/andaaz/store.py` | `UPLOAD_CONTENT_TYPES`, `raw_part_key(recipe, n, ext)`, `raw_extension`, `recipe_prefixes` |
 | `backend/andaaz/ffmpeg.py` | `parse_silences`, `plan_pieces` (5 to 10 minutes, 3 s overlap, at most 9 pieces), `piece_command`, `find_silences`, `cut_piece` |
 | `backend/functions/audio/app.py` | Returns `{audio_key, audio_seconds, pieces: [{part, audio}]}`; one piece unless `part.whole` and over 10 minutes |
