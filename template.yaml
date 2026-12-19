@@ -173,6 +173,7 @@ Resources:
       FunctionName: !Sub ${AWS::StackName}-api
       CodeUri: backend/
       Handler: functions/api/app.handler
+      Timeout: 30  # discarding a long recording deletes many objects
       # No reserved concurrency: P3 (account limit) not checked yet. Add it only if the
       # limit is well above 100.
       Environment:
@@ -183,16 +184,26 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:DeleteItem]
               Resource: !GetAtt Table.Arn
             - Effect: Allow
-              Action: [s3:PutObject, s3:AbortMultipartUpload]
-              Resource: !Sub ${MediaBucket.Arn}/raw/*
+              # PutObject also completes a multipart upload. DeleteObject is for discarding a part or a recording.
+              Action: [s3:PutObject, s3:AbortMultipartUpload, s3:DeleteObject, s3:ListMultipartUploadParts]
+              Resource:
+                - !Sub ${MediaBucket.Arn}/raw/*
+                - !Sub ${MediaBucket.Arn}/audio/*
+                - !Sub ${MediaBucket.Arn}/stages/*
+                - !Sub ${MediaBucket.Arn}/frames/*
+                - !Sub ${MediaBucket.Arn}/clips/*
+                - !Sub ${MediaBucket.Arn}/out/*
+            - Effect: Allow
+              Action: [s3:ListBucket, s3:ListBucketMultipartUploads]
+              Resource: !GetAtt MediaBucket.Arn
       FunctionUrlConfig:
         AuthType: NONE  # access control is the per-recipe edit token, checked in code
         Cors:
           AllowOrigins: [!Sub "https://${Distribution.DomainName}"]
-          AllowMethods: [POST]
+          AllowMethods: [GET, POST, DELETE]
           AllowHeaders: [content-type, x-edit-token]
           MaxAge: 3600
 
@@ -265,8 +276,8 @@ Resources:
       Handler: functions/audio/app.handler
       Layers: [!Ref FfmpegLayer]
       MemorySize: 1536
-      Timeout: 300
-      EphemeralStorage: {Size: 2048}
+      Timeout: 900  # a long whole upload: download, extract, find pauses, cut pieces
+      EphemeralStorage: {Size: 10240}  # a 60 minute phone video can be several GB
       Environment:
         Variables:
           TABLE_NAME: !Ref Table

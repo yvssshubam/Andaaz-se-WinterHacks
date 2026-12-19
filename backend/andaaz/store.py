@@ -63,8 +63,33 @@ META_SK = "META"
 PROFILE_SK = "PROFILE"
 
 
-def raw_part_key(recipe_id: str, part_number: int) -> str:
-    return f"raw/{recipe_id}/part-{part_number:0{PART_WIDTH}d}.webm"
+# What she may upload (measuring doc: MP4, MOV, M4A, MP3, Ogg, WebM, WAV). ffmpeg reads
+# the audio from all of them. The extension is kept in the key so the file keeps its name.
+UPLOAD_CONTENT_TYPES = {
+    "webm": "video/webm",
+    "mp4": "video/mp4",
+    "mov": "video/quicktime",
+    "m4a": "audio/mp4",
+    "mp3": "audio/mpeg",
+    "ogg": "audio/ogg",
+    "wav": "audio/wav",
+}
+
+
+def raw_part_key(recipe_id: str, part_number: int, extension: str = "webm") -> str:
+    if extension not in UPLOAD_CONTENT_TYPES:
+        raise ValueError(f"not an upload format: {extension!r}")
+    return f"raw/{recipe_id}/part-{part_number:0{PART_WIDTH}d}.{extension}"
+
+
+def raw_extension(key: str) -> str:
+    parse_raw_key(key)
+    return key.rsplit(".", 1)[1]
+
+
+def recipe_prefixes(recipe_id: str) -> list[str]:
+    """Every S3 prefix that can hold something of this recipe. Discarding deletes them all."""
+    return [f"{folder}/{recipe_id}/" for folder in ("raw", "audio", "stages", "frames", "clips", "out")]
 
 
 def audio_key(recipe_id: str, part_number: int) -> str:
@@ -78,11 +103,11 @@ def stage_key(recipe_id: str, part_number: int, stage: str) -> str:
 
 
 def parse_raw_key(key: str) -> tuple[str, int]:
-    """(recipe_id, part_number) from raw/{recipe}/part-{nn}.webm. Raises ValueError otherwise."""
+    """(recipe_id, part_number) from raw/{recipe}/part-{nn}.{ext}. Raises ValueError otherwise."""
     match = _RAW_KEY.fullmatch(key)
     if not match:
         raise ValueError(f"not a raw part key: {key!r}")
     return match.group(1), int(match.group(2))
 
 
-_RAW_KEY = re.compile(r"raw/([0-9a-f]{32})/part-(\d{2,})\.webm")
+_RAW_KEY = re.compile(r"raw/([0-9a-f]{32})/part-(\d{2,})\.(" + "|".join(UPLOAD_CONTENT_TYPES) + ")")

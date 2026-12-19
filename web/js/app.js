@@ -1,0 +1,450 @@
+// The screens and the flow between them: gate, questions, record, upload, resume.
+import { DEV_SKIP_KITCHEN } from "../config.js";
+import { Api, putChunk, whenVisible } from "./api.js";
+import { PartRecorder } from "./recorder.js";
+import { extensionOf, lengthProblem, minutesToClaim, timerView } from "./recorder-logic.js";
+import { UploadQueue, chunkPlan } from "./queue.js";
+import { Session } from "./session.js";
+import { watchAudioCheck, failureNotice } from "./watch.js";
+import { ERROR_TEXT, S, errorText } from "./strings.js";
+import { IndexedDbStorage, spaceIsLow } from "./storage.js";
+
+const root = document.getElementById("app");
+const session = new Session();
+const storage = new IndexedDbStorage();
+const api = new Api({ token: () => session.recipe()?.token ?? null });
+const queue = new UploadQueue({
+  storage, api, put: putChunk, whenActive: whenVisible, onChange: (progress) => refreshOnChange(progress),
+});
+
+// ---- small helpers ----
+
+function h(tag, attributes = {}, ...children) {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name.startsWith("on")) element.addEventListener(name.slice(2), value);
+    else if (value === true) element.setAttribute(name, "");
+    else if (value !== false && value != null) element.setAttribute(name, value);
+  }
+  element.append(...children.flat().filter((child) => child != null && child !== false));
+  return element;
+}
+const show = (...nodes) => { root.replaceChildren(...nodes); };
+const button = (label, onclick, className = "", extra = {}) => h("button", { type: "button", class: className, onclick, ...extra }, label);
+
+let currentRefresh = null; // the screen that wants to redraw when the upload engine changes
+const sentInChunk = new Map(); // item id -> bytes of the chunk now going up
+function refreshOnChange(progress) {
+  if (progress?.item) sentInChunk.set(progress.item.id, progress.sent);
+  currentRefresh?.();
+}
+
+function progressBar(item) {
+  const chunkSize = item.plan?.chunkSize ?? 1;
+  const done = Object.keys(item.done).length * chunkSize + (sentInChunk.get(item.id) ?? 0);
+  return h("progress", { max: String(item.size || 1), value: String(Math.min(done, item.size || 1)) });
+}
+
+let sentBefore = 0; // parts on the server before this visit
+
+function sentCount() { return sentBefore + queue.items.filter((i) => i.state === "sent").length; }
+function unsentItems() { return queue.items.filter((i) => i.state !== "sent"); }
+
+// "Part 3" for a part still on this phone: the number the server has given it, or the next free one.
+function numberOf(item) {
+  if (item.server) return item.server.part_number;
+  const waiting = unsentItems().filter((i) => !i.server);
+  return sentCount() + unsentItems().filter((i) => i.server && i !== item).length + waiting.indexOf(item) + 1;
+}
+
+// ---- boot ----
+
+async function boot() {
+  try { await queue.load(); } catch { /* no IndexedDB: recording still works, but nothing survives a reload */ }
+  await gate();
+}
+
+async function gate() {
+  show(h("p", {}, S.sending));
+  let count;
+  try {
+    count = await api.kitchenSetCount(session.cookId());
+  } catch {
+    show(h("h1", {}, S.appName), h("p", { class: "warn" }, S.gateCheckFailed), button(S.tryAgain, gate));
+    return;
+  }
+  if (count > 0) return home();
+  const card = [h("h1", {}, S.gateTitle), h("p", {}, S.gateBody),
+    h("button", { type: "button", disabled: true }, S.gateButton), h("p", { class: "note" }, S.gateNote)];
+  // DEV-ONLY-BEGIN
+  if (DEV_SKIP_KITCHEN) {
+    const { addSkipLink } = await import("../dev/skip-kitchen.js");
+    const holder = h("div", { class: "row" });
+    addSkipLink(holder, S, home);
+    card.push(holder);
+  }
+  // DEV-ONLY-END
+  show(...card);
+}
+
+async function home() {
+  currentRefresh = null;
+  const saved = session.recipe();
+  if (saved) {
+    let state = null;
+    try {
+      state = await api.state(saved.recipe_id);
+    } catch (error) {
+      if (error.status === 404 || error.status === 403) { session.clearRecipe(); await queue.forgetAll(); }
+      else state = { parts: [], total_seconds: 0, status: "recording", offline: true };
+    }
+    if (state && state.status === "recording" && (state.parts.length || unsentItems().length)) return resumeCard(saved, state);
+    if (state && state.status !== "recording") session.clearRecipe();
+  }
+  show(h("h1", {}, S.appName),
+    button(S.homeRecord, () => questions("record"), ""),
+    button(S.homeUpload, () => questions("upload"), "quiet"));
+}
+
+// ---- the two optional questions ----
+
+function questions(mode) {
+  let edited = false;
+  const people = h("input", { type: "number", min: "1", max: "100", inputmode: "numeric", placeholder: S.optional });
+  const message = h("p", { class: "warn" });
+  const go = button(S.next, async () => {
+    go.disabled = true;
+    const servings = people.value ? Number(people.value) : undefined;
+    try {
+      const made = await api.createRecipe({ cook_id: session.cookId(), edited, ...(servings && { servings_answer: servings }) });
+      session.saveRecipe({ recipe_id: made.recipe_id, token: made.edit_token, mode });
+      sentBefore = 0;
+      sentMinutes = 0;
+      mode === "record" ? startRecording() : uploadScreen("choose");
+    } catch {
+      message.textContent = S.errorGeneric;
+      go.disabled = false;
+    }
+  });
+  const choice = (label, value) => button(label, (event) => {
+    edited = value;
+    event.target.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("quiet", b !== event.target));
+  }, value ? "quiet" : "");
+  show(h("h1", {}, S.questionsTitle),
+    h("div", { class: "card" }, h("p", {}, S.questionEdited), h("div", { class: "row" }, choice(S.no, false), choice(S.yes, true))),
+    h("div", { class: "card" }, h("p", {}, S.questionPeople), people),
+    message, go, button(S.back, home, "quiet"));
+}
+
+// ---- part list shared by recording and upload ----
+
+function partList() {
+  const rows = [];
+  for (let n = 1; n <= sentBefore; n += 1) rows.push(h("p", { class: "part-sent" }, S.partSent(n)));
+  for (const item of queue.items) {
+    const n = numberOf(item);
+    if (item.state === "sent") rows.push(h("p", { class: "part-sent" }, S.partSent(n)));
+    else if (item.state === "failed") rows.push(failedCard(item, n));
+    else rows.push(h("p", { class: "note" }, item.state === "uploading" ? S.partSending(n) : S.partWaiting(n)),
+      item.state === "uploading" ? progressBar(item) : null,
+      item.warning ? h("p", { class: "warn" }, S.olderThan(item.warning.part_number)) : null);
+  }
+  return h("div", { class: "card" }, ...rows);
+}
+
+function failedCard(item, n) {
+  const message = h("p", { class: "warn" });
+  const needsFile = queue.needsFile(item);
+  const picker = h("input", { type: "file", hidden: true, accept: ".mp4,.mov,.m4a,.mp3,.ogg,.wav,.webm,video/*,audio/*" });
+  picker.addEventListener("change", async () => {
+    const file = picker.files[0];
+    if (!file) return;
+    if (!(await queue.attachFile(item.id, file))) { message.textContent = S.notSameFile; return; }
+    queue.retry(item.id);
+  });
+  const resend = needsFile
+    ? button(S.pickSameFile(item.fileMeta.name), () => picker.click())
+    : button(S.resend, () => queue.retry(item.id));
+  const reason = item.error && item.error !== "network" && item.error !== "interrupted" && item.error !== "file_needed"
+    ? h("p", { class: "note" }, ERROR_TEXT[item.error] ?? S.errorGeneric) : null;
+  return h("div", { class: "card" }, h("p", { class: "part-failed" }, S.partNotSent(n)), reason, message, picker,
+    h("div", { class: "row" }, resend, button(S.remove, () => confirmDiscardPart(item, n, message), "danger")));
+}
+
+function confirmDiscardPart(item, n, message) {
+  const previous = currentRefresh;
+  currentRefresh = null;
+  show(h("h1", {}, S.partNotSent(n)), h("p", {}, S.discardPart(n)), message,
+    button(S.remove, async () => {
+      try { await queue.discard(item.id); } catch { message.textContent = S.discardFailed; return; }
+      currentRefresh = previous;
+      previous?.();
+    }, "danger"),
+    button(S.keep, () => { currentRefresh = previous; previous?.(); }, "quiet"));
+}
+
+// ---- finish: waits for every part, and never spins for ever ----
+
+let finishing = false;
+
+async function finishFlow() {
+  if (finishing) return;
+  finishing = true;
+  const saved = session.recipe();
+  currentRefresh = null;
+  show(h("h1", {}, S.sending));
+  const result = await queue.finish(saved.recipe_id);
+  finishing = false;
+  if (result.ok) {
+    await watchServer(saved);
+    return;
+  }
+  // Stuck: say so, with the buttons. When she resends and it goes through, carry on to the end.
+  const stuck = result.stuck;
+  const body = h("div");
+  const draw = () => {
+    const failed = queue.failed();
+    if (!failed && stuck) { finishFlow(); return; }
+    body.replaceChildren(failed ? failedCard(failed, numberOf(failed)) : h("p", { class: "warn" }, errorText(result.error)));
+  };
+  currentRefresh = stuck ? draw : null;
+  draw();
+  const serverPart = result.error === "part_not_uploaded"; // a part on the server with no copy here
+  show(h("h1", {}, S.errorGeneric), body,
+    stuck ? null : serverPart ? button(S.remove, () => confirmDiscardServerPart(saved), "danger") : button(S.resend, finishFlow),
+    button(S.back, home, "quiet"));
+}
+
+// After Finish: the server measures the real length of a file the browser could not read. If it is
+// over 60 minutes the part fails, and she is told here with the same words as the browser's check.
+async function watchServer(saved) {
+  const message = h("p", { class: "warn" });
+  const actions = h("div", { class: "row" }, button(S.back, home));
+  show(h("h1", {}, S.finishedSending), message, actions);
+  const result = await watchAudioCheck({
+    getState: () => api.state(saved.recipe_id),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  });
+  if (result.kind === "failed") {
+    message.textContent = result.notice;
+    actions.replaceChildren(button(S.remove, () => confirmDiscardAll(saved), "danger"), button(S.back, home, "quiet"));
+    return; // the recording stays until she decides
+  }
+  if (result.kind === "timeout") {
+    // Not an error and not a lockout: the recipe stays on the resume card.
+    message.className = "note";
+    message.textContent = result.notice;
+    return;
+  }
+  session.clearRecipe();
+}
+
+// A part that is on the server but has no copy on this phone: ask once, say what goes.
+async function confirmDiscardServerPart(saved) {
+  const message = h("p", { class: "warn" });
+  let number = 0;
+  try {
+    const state = await api.state(saved.recipe_id);
+    number = state.parts.filter((p) => !p.upload_complete).map((p) => p.part_number).pop() ?? 0;
+  } catch { /* the number is only for the sentence */ }
+  show(h("h1", {}, S.partNotSent(number)), h("p", {}, S.discardPart(number)), message,
+    button(S.remove, async () => {
+      try { await api.discardLast(saved.recipe_id); } catch { message.textContent = S.discardFailed; return; }
+      home();
+    }, "danger"),
+    button(S.keep, home, "quiet"));
+}
+
+// ---- recording ----
+
+async function startRecording() {
+  if (await spaceIsLow(storage)) {
+    show(h("p", { class: "warn" }, S.lowSpace), button(S.recordAnyway, openRecorder), button(S.back, home, "quiet"));
+    return;
+  }
+  openRecorder();
+}
+
+async function openRecorder() {
+  const saved = session.recipe();
+  try { await navigator.storage?.persist?.(); } catch { /* optional */ }
+  const timer = h("div", { class: "timer" }, "10:00");
+  const cue = h("p", { class: "cue" });
+  const notice = h("p", { class: "note" });
+  const heading = h("h1", {}, S.partNow(sentCount() + unsentItems().length + 1));
+  const preview = h("video", { class: "preview", muted: true, playsinline: true, autoplay: true });
+  const list = h("div");
+  let recorder;
+  let partOpen = false;
+  const redraw = () => { list.replaceChildren(partList()); heading.textContent = S.partNow(sentCount() + unsentItems().length + (partOpen ? 1 : 1)); };
+  currentRefresh = redraw;
+
+  const actions = h("div", { class: "row" });
+  const draw = () => {
+    actions.replaceChildren(...(partOpen
+      ? [button(S.nextPart, () => nextPart()), button(S.finish, finishAll, "quiet")]
+      : [button(S.record, begin)]));
+  };
+  async function begin() {
+    try { await recorder.startPart(); } catch { cue.textContent = S.cameraMissing; return; }
+    partOpen = true; draw(); redraw();
+  }
+  async function nextPart(automatic = false) {
+    partOpen = false;
+    await recorder.endPart();
+    await begin();
+    if (automatic === true) { // she did not tap, so tell her a new part has started
+      notice.textContent = S.partStarted(sentCount() + unsentItems().length + 1);
+      setTimeout(() => { notice.textContent = ""; }, 10000);
+    }
+  }
+  async function finishAll() {
+    partOpen = false;
+    await recorder.endPart();
+    await recorder.close();
+    finishFlow();
+  }
+  recorder = new PartRecorder({
+    storage, queue, recipeId: saved.recipe_id,
+    onTick: (seconds) => {
+      const view = timerView(seconds);
+      timer.textContent = view.text;
+      timer.classList.toggle("over", view.over);
+      cue.textContent = { oneMinute: S.cueOneMinute, softCap: S.cueSoftCap, autoNext: S.cueAutoNext }[view.cue] ?? "";
+    },
+    onProblem: (problem) => {
+      if (problem === "autoNext") nextPart(true);
+      else if (problem === "space") { cue.textContent = S.spaceRanOut; finishAll(); }
+      else if (problem === "stopped") { partOpen = false; recorder.endPart().then(() => { cue.textContent = S.recordingStopped; draw(); }); }
+    },
+  });
+  show(heading, h("p", { class: "note" }, S.timeLeft), timer, cue, notice, preview, actions, list);
+  try {
+    preview.srcObject = await recorder.open();
+  } catch (error) {
+    cue.textContent = error?.name === "NotAllowedError" ? S.cameraDenied : S.cameraMissing;
+    return;
+  }
+  draw(); redraw();
+}
+
+// ---- uploading a finished recording ----
+
+function readDuration(file, extension) {
+  return new Promise((resolve) => {
+    const element = document.createElement(["m4a", "mp3", "ogg", "wav"].includes(extension) ? "audio" : "video");
+    const url = URL.createObjectURL(file);
+    const done = (value) => { URL.revokeObjectURL(url); resolve(value); };
+    element.preload = "metadata";
+    element.onloadedmetadata = () => done(element.duration);
+    element.onerror = () => done(NaN);
+    setTimeout(() => done(NaN), 15000);
+    element.src = url;
+  });
+}
+
+function minutesOnRecipe() {
+  return queue.items.reduce((total, item) => total + (item.minutes || 0), 0) + sentMinutes;
+}
+let sentMinutes = 0;
+
+function uploadScreen(mode) {
+  const saved = session.recipe();
+  const message = h("p", { class: "warn" });
+  const list = h("div");
+  currentRefresh = () => list.replaceChildren(partList());
+  currentRefresh();
+  const picker = h("input", { type: "file", hidden: true, accept: ".mp4,.mov,.m4a,.mp3,.ogg,.wav,.webm,video/*,audio/*" });
+  const actions = h("div", { class: "row" });
+
+  const draw = () => {
+    const next = sentCount() + unsentItems().length + 1;
+    const whole = mode === "whole";
+    const hasOne = sentCount() + unsentItems().length > 0;
+    actions.replaceChildren(
+      hasOne && whole ? null : button(whole ? S.pickFile : S.addPart(next), () => picker.click()),
+      hasOne ? button(S.finish, finishFlow, "quiet") : null,
+      hasOne && !whole ? button(S.discardLast, discardLastSent, "quiet") : null,
+    );
+  };
+
+  async function discardLastSent() {
+    try { await api.discardLast(saved.recipe_id); sentBefore = Math.max(0, sentBefore - 1); message.textContent = ""; }
+    catch { message.textContent = S.discardFailed; }
+    currentRefresh(); draw();
+  }
+
+  picker.addEventListener("change", async () => {
+    const file = picker.files[0];
+    picker.value = "";
+    if (!file) return;
+    message.textContent = "";
+    const extension = extensionOf(file.name);
+    if (!extension) { message.textContent = S.wrongFormat; return; }
+    const duration = await readDuration(file, extension);
+    const problem = lengthProblem(duration, minutesOnRecipe());
+    if (problem) {
+      message.textContent = S.tooLong(problem.minutes);
+      return; // nothing has been sent
+    }
+    const kind = mode === "whole" ? "whole" : "uploaded_part";
+    const plan = chunkPlan(file.size);
+    await queue.enqueue({
+      id: queue.nextId(), recipe_id: saved.recipe_id, kind, extension, minutes: minutesToClaim(duration, minutesOnRecipe()),
+      recorded_at: new Date(file.lastModified).toISOString(), size: file.size, plan, source: "file",
+      fileMeta: { name: file.name, size: file.size, lastModified: file.lastModified },
+    }, file);
+    draw();
+  });
+
+  if (mode === "choose") {
+    show(h("h1", {}, S.homeUpload),
+      button(S.uploadAllAtOnce, () => uploadScreen("whole")),
+      button(S.uploadInParts, () => uploadScreen("parts"), "quiet"),
+      button(S.back, home, "quiet"));
+    return;
+  }
+  draw();
+  show(h("h1", {}, mode === "whole" ? S.uploadAllAtOnce : S.uploadInParts), picker, actions, message, list);
+}
+
+// ---- resume ----
+
+function resumeCard(saved, state) {
+  sentBefore = state.parts.filter((p) => p.upload_complete).length;
+  sentMinutes = state.parts.filter((p) => p.upload_complete).reduce((t, p) => t + p.seconds / 60, 0);
+  const minutes = Math.round(state.total_seconds / 60 + unsentItems().filter((i) => !i.server).reduce((t, i) => t + i.minutes, 0));
+  const failedHere = h("div");
+  currentRefresh = () => failedHere.replaceChildren(...unsentItems().length ? [partList()] : []);
+  currentRefresh();
+  const message = h("p", { class: "warn" }, failureNotice(state) ?? "");
+  const finishHere = () => {
+    const unsent = queue.failed();
+    if (unsent) { message.textContent = S.resendOrRemove(numberOf(unsent)); return; } // she decides first
+    finishFlow();
+  };
+  const cont = () => (saved.mode === "upload" ? uploadScreen(state.whole ? "whole" : "parts") : startRecording());
+  show(h("h1", {}, S.resumeTitle(minutes)), message, failedHere,
+    button(S.resumeContinue, cont),
+    button(S.resumeFinish, finishHere, "quiet"),
+    button(S.remove, () => confirmDiscardAll(saved), "danger"));
+}
+
+function confirmDiscardAll(saved) {
+  const message = h("p", { class: "warn" });
+  show(h("h1", {}, S.discardAllTitle), h("p", {}, S.discardAllBody), message,
+    button(S.remove, async () => {
+      try {
+        await api.discardRecipe(saved.recipe_id);
+      } catch (error) {
+        if (error.status !== 404) { message.textContent = S.discardFailed; return; }
+      }
+      session.clearRecipe();
+      await queue.forgetAll();
+      sentBefore = 0;
+      home();
+    }, "danger"),
+    button(S.keep, home, "quiet"));
+}
+
+boot();

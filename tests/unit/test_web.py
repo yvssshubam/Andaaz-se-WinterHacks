@@ -1,0 +1,103 @@
+"""The browser side (web/): its node tests, the build, and checks that need no browser."""
+
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import build_web
+
+WEB = ROOT / "web"
+WEB_FILES = [p for p in WEB.rglob("*") if p.suffix in {".js", ".html", ".css"}]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_browser_code_tests_pass():
+    run = subprocess.run(
+        ["node", "--test", *[str(p) for p in sorted((ROOT / "tests" / "web").glob("*.test.mjs"))]],
+        capture_output=True, text=True, cwd=ROOT, timeout=120, check=False,
+    )
+    assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-1000:]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.parametrize("path", [p for p in WEB_FILES if p.suffix == ".js"], ids=lambda p: p.name)
+def test_every_script_parses(path):
+    assert subprocess.run(["node", "--check", str(path)], capture_output=True, check=False).returncode == 0
+
+
+def test_no_em_dash_anywhere_in_the_site():
+    for path in WEB_FILES:
+        assert "\u2014" not in path.read_text(encoding="utf-8"), path.name
+
+
+def test_no_hindi_text_has_a_double_space_or_an_end_space():
+    literal = re.compile(r'"([^"\n]*)"|`([^`\n]*)`')
+    for path in WEB_FILES:
+        for match in literal.finditer(path.read_text(encoding="utf-8")):
+            text = match.group(1) if match.group(1) is not None else match.group(2)
+            if re.search(r"[\u0900-\u097f]", text):
+                assert "  " not in text, f"{path.name}: {text}"
+                assert text == text.strip(), f"{path.name}: {text!r}"
+
+
+def test_the_page_reads_nothing_from_its_own_address():
+    for path in WEB_FILES:
+        text = path.read_text(encoding="utf-8")
+        for forbidden in ("location.search", "location.hash", "URLSearchParams", "document.referrer"):
+            assert forbidden not in text, f"{path.name} uses {forbidden}"
+
+
+def test_no_aws_keys_or_cross_region_names_in_the_site():
+    for path in WEB_FILES:
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"AKIA[0-9A-Z]{12}|aws_secret", text), path.name
+        assert "us-east-1" not in text and "ap-south-1" not in text
+
+
+# ---- the build keeps the development skip out of a normal build ----
+
+def build_into(tmp_path, dev):
+    build_web.build(WEB, tmp_path, "https://api.example", dev)
+    return {p.relative_to(tmp_path).as_posix(): p.read_text(encoding="utf-8") for p in tmp_path.rglob("*") if p.is_file()}
+
+
+def test_a_production_build_has_no_trace_of_the_skip(tmp_path):
+    files = build_into(tmp_path, dev=False)
+    assert not any(name.startswith("dev/") for name in files)
+    everything = "\n".join(files.values())
+    for trace in ("skip-kitchen", "addSkipLink", "devSkip", "DEV-ONLY", "अभी छोड़ें"):
+        assert trace not in everything, trace
+    assert "DEV_SKIP_KITCHEN = false" in files["config.js"]
+    assert 'API_URL = "https://api.example"' in files["config.js"]
+    assert "gateButton" in files["js/strings.js"] and "S.gateButton" in files["js/app.js"]  # the gate itself stays
+
+
+def test_a_development_build_has_the_skip_and_says_so(tmp_path):
+    files = build_into(tmp_path, dev=True)
+    assert "dev/skip-kitchen.js" in files and "devSkip" in files["js/strings.js"]
+    assert "DEV_SKIP_KITCHEN = true" in files["config.js"]
+
+
+def test_the_stripped_production_scripts_still_parse(tmp_path):
+    if shutil.which("node") is None:
+        pytest.skip("node is not installed")
+    build_into(tmp_path, dev=False)
+    for path in tmp_path.rglob("*.js"):
+        assert subprocess.run(["node", "--check", str(path)], capture_output=True, check=False).returncode == 0, path.name
+
+
+def test_the_only_way_past_the_gate_is_the_build_flag():
+    app = (WEB / "js" / "app.js").read_text(encoding="utf-8")
+    assert app.count("home") and app.count("DEV_SKIP_KITCHEN") == 2  # the import and the one check
+    gate = app.split("async function gate()")[1].split("async function home()")[0]
+    skip_block = gate.split("// DEV-ONLY-BEGIN")[1].split("// DEV-ONLY-END")[0]
+    assert "if (DEV_SKIP_KITCHEN)" in skip_block
+    outside = gate.replace(skip_block, "")
+    assert "home" in outside.split("count > 0")[1].split("\n")[0]  # the real way in: she has utensils
+    assert outside.count("home") == 1  # nothing else leads to home from the gate

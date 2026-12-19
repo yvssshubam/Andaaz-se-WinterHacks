@@ -30,13 +30,19 @@ class Begin:
             "pk": store.recipe_pk(recipe_id),
             "sk": store.part_sk(part_number),
         }
-        part["duplicate"] = not self._claim(part, event["execution_id"], key)
+        claimed = self._claim(part, event["execution_id"], key)
+        part["duplicate"] = claimed is None
+        part["claimed_seconds"] = int(claimed.get("seconds", 0)) if claimed else 0  # what the browser said it was
+        if claimed and claimed.get("usage_day"):
+            part["cook_id"], part["usage_day"] = claimed["cook_id"], claimed["usage_day"]
+        part["whole"] = bool(claimed and claimed.get("whole"))  # one finished recording, split by the audio step
         return part
 
-    def _claim(self, part: dict, execution_id: str, key: str) -> bool:
+    def _claim(self, part: dict, execution_id: str, key: str) -> dict | None:
+        """The part item after claiming it, or None when another execution owns it."""
         item_key = {"pk": part["pk"], "sk": part["sk"]}
         try:
-            self.table.update_item(
+            claimed = self.table.update_item(
                 Key=item_key,
                 UpdateExpression="SET #status = :processing, execution_id = :me, raw_key = :key",
                 ConditionExpression=(
@@ -47,14 +53,15 @@ class Begin:
                 ExpressionAttributeValues={
                     ":processing": "processing", ":me": execution_id, ":key": key, ":failed": "failed",
                 },
+                ReturnValues="ALL_NEW",
             )
-            return True
+            return claimed["Attributes"]
         except ClientError as error:
             if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
                 raise
         if "Item" not in self.table.get_item(Key=item_key, ConsistentRead=True):
             raise UnknownPart(key)
-        return False
+        return None
 
 
 _begin = None

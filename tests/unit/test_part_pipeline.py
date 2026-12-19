@@ -142,7 +142,8 @@ def test_audio_uploads_flac_and_records_the_length(env):
     table, s3 = env
     s3.put_object(Bucket=BUCKET, Key=store.raw_part_key(RECIPE, 1), Body=b"video bytes")
     out = Audio(table, s3, BUCKET, fake_extract(41.604)).run(audio_event())
-    assert out == {"audio_key": store.audio_key(RECIPE, 1), "audio_seconds": 41.6}
+    assert (out["audio_key"], out["audio_seconds"]) == (store.audio_key(RECIPE, 1), 41.6)
+    assert len(out["pieces"]) == 1 and out["pieces"][0]["part"]["part_number"] == 1  # a recorded part is never cut
     assert s3.get_object(Bucket=BUCKET, Key=out["audio_key"])["Body"].read() == b"flac bytes"
     item = part_item(table)
     assert item["status"] == "audio_ready" and float(item["audio_seconds"]) == 41.6

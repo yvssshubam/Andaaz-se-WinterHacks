@@ -1,8 +1,15 @@
 """API Lambda behind a function URL.
 
-Routes:
-  POST /recipes               create a recipe, return its edit token once
-  POST /recipes/{id}/parts    reserve the next part number, return presigned multipart links
+Routes (every one except the first and the kitchen-set count needs the edit token):
+  POST   /recipes                          create a recipe, return its edit token once
+  GET    /recipes/{id}                     status, parts and minutes (resume, polling)
+  DELETE /recipes/{id}                     discard the recording and everything made from it
+  POST   /recipes/{id}/parts               reserve the next part number, return presigned multipart links
+  POST   /recipes/{id}/parts/{n}/resume    what S3 already holds of an unfinished upload, plus fresh links
+  POST   /recipes/{id}/parts/{n}/complete  finish the multipart upload, which starts the part pipeline
+  DELETE /recipes/{id}/parts/last          discard the last part (a whole upload: all of its pieces)
+  POST   /recipes/{id}/finish              she tapped Finish (S10 starts the finish pipeline)
+  GET    /cooks/{id}/kitchen-set           how many utensils she has set up (a count, nothing else)
 
 Security notes:
   - The function URL has no IAM auth. The edit token is the access control.
@@ -21,6 +28,7 @@ from datetime import UTC, datetime
 
 import boto3
 from andaaz import auth, store
+from boto3.dynamodb.conditions import Key
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
@@ -30,6 +38,11 @@ log.setLevel(logging.INFO)
 MAX_RECIPE_SECONDS = 60 * 60
 PRESIGN_SECONDS = 15 * 60
 MAX_CHUNKS_PER_PART = 200
+MAX_RECORDED_PART_SECONDS = 15 * 60  # the app's soft cap is about 12 minutes
+MAX_SERVINGS_ANSWER = 100
+PART_KINDS = ("recorded", "uploaded_part", "whole")
+# A part in these states is finished or never started, so discarding it cannot race the pipeline.
+DISCARDABLE_PART_STATES = ("checked", "failed")
 COOK_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 RECIPE_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 TOKEN_HEADER = "x-edit-token"
@@ -72,6 +85,23 @@ def _read_json(event: dict) -> dict:
     return data
 
 
+def _iso_time(value) -> str:
+    """A recording time from the browser (a file's last-modified time). Kept only to compare
+    parts, so anything that is not an ISO time is refused."""
+    try:
+        return datetime.fromisoformat(value).astimezone(UTC).isoformat()
+    except (ValueError, AttributeError):
+        raise ApiError(400, "invalid_recorded_at")
+
+
+def _route_name(path: str) -> str:
+    """Only the kind of route goes in the log: the path holds recipe and cook ids."""
+    for word in ("kitchen-set", "resume", "complete", "last", "finish", "parts"):
+        if path.endswith(word):
+            return word
+    return "recipe" if path.startswith("/recipes") else "other"
+
+
 def _seconds_from_minutes(value) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ApiError(400, "minutes_required")
@@ -95,73 +125,152 @@ class Api:
             response = self._route(method, path, event)
         except ApiError as err:
             response = _response(err.status, {"error": err.code})
-        log.info("%s %s -> %s", method, "parts" if path.endswith("/parts") else "other", response["statusCode"])
+        log.info("%s %s -> %s", method, _route_name(path), response["statusCode"])
         return response
 
     def _route(self, method: str, path: str, event: dict) -> dict:
+        token = (event.get("headers") or {}).get(TOKEN_HEADER)
         if method == "POST" and path == "/recipes":
             return self.create_recipe(_read_json(event))
+        match = re.fullmatch(r"/cooks/([^/]+)/kitchen-set", path)
+        if match and method == "GET":
+            return self.kitchen_set(match.group(1))
+        match = re.fullmatch(r"/recipes/([^/]+)", path)
+        if match and method == "GET":
+            return self.recipe_state(match.group(1), token)
+        if match and method == "DELETE":
+            return self.discard_recipe(match.group(1), token)
         match = re.fullmatch(r"/recipes/([^/]+)/parts", path)
         if match and method == "POST":
-            token = (event.get("headers") or {}).get(TOKEN_HEADER)
             return self.create_part(match.group(1), token, _read_json(event))
+        match = re.fullmatch(r"/recipes/([^/]+)/parts/(\d{1,2})/resume", path)
+        if match and method == "POST":
+            return self.resume_part(match.group(1), token, int(match.group(2)), _read_json(event))
+        match = re.fullmatch(r"/recipes/([^/]+)/parts/(\d{1,2})/complete", path)
+        if match and method == "POST":
+            return self.complete_part(match.group(1), token, int(match.group(2)), _read_json(event))
+        match = re.fullmatch(r"/recipes/([^/]+)/parts/last", path)
+        if match and method == "DELETE":
+            return self.discard_last_part(match.group(1), token)
+        match = re.fullmatch(r"/recipes/([^/]+)/finish", path)
+        if match and method == "POST":
+            return self.finish(match.group(1), token)
         raise ApiError(404, "not_found")
 
     def create_recipe(self, body: dict) -> dict:
         cook_id = body.get("cook_id") or secrets.token_hex(16)
         if not isinstance(cook_id, str) or not COOK_ID_PATTERN.match(cook_id):
             raise ApiError(400, "invalid_cook_id")
+        edited = body.get("edited", False)
+        if not isinstance(edited, bool):
+            raise ApiError(400, "invalid_edited")
+        servings = body.get("servings_answer")
+        if servings is not None and (
+            isinstance(servings, bool) or not isinstance(servings, int) or not 1 <= servings <= MAX_SERVINGS_ANSWER
+        ):
+            raise ApiError(400, "invalid_servings")
         recipe_id = secrets.token_hex(16)
         token = auth.new_token()
         created_at = self._now().isoformat()
-        self.table.put_item(
-            Item={
-                "pk": store.recipe_pk(recipe_id),
-                "sk": store.META_SK,
-                "status": "recording",
-                "cook_id": cook_id,
-                "token_hash": auth.hash_token(token),
-                "part_count": 0,
-                "total_seconds": 0,
-                "finish_requested": False,
-                "edited": False,
-                "created_at": created_at,
-                "gsi1pk": store.cook_pk(cook_id),
-                "gsi1sk": created_at,
-            },
-            ConditionExpression="attribute_not_exists(pk)",
-        )
+        item = {
+            "pk": store.recipe_pk(recipe_id),
+            "sk": store.META_SK,
+            "status": "recording",
+            "cook_id": cook_id,
+            "token_hash": auth.hash_token(token),
+            "part_count": 0,
+            "total_seconds": 0,
+            "finish_requested": False,
+            "edited": edited,  # an edited recording gets no durations (S10, S16)
+            "created_at": created_at,
+            "gsi1pk": store.cook_pk(cook_id),
+            "gsi1sk": created_at,
+        }
+        if servings is not None:
+            item["servings_answer"] = servings  # her own answer to "for how many people?"
+        self.table.put_item(Item=item, ConditionExpression="attribute_not_exists(pk)")
         return _response(201, {"recipe_id": recipe_id, "cook_id": cook_id, "edit_token": token})
 
-    def create_part(self, recipe_id: str, token: str | None, body: dict) -> dict:
+    def _owned_recipe(self, recipe_id: str, token: str | None) -> dict:
         if not RECIPE_ID_PATTERN.match(recipe_id):
             raise ApiError(404, "recipe_not_found")
         meta = self._load_meta(recipe_id)
         if not auth.token_matches(token, meta["token_hash"]):
             raise ApiError(403, "bad_token")
+        return meta
+
+    def create_part(self, recipe_id: str, token: str | None, body: dict) -> dict:
+        meta = self._owned_recipe(recipe_id, token)
         if meta["status"] != "recording":
             raise ApiError(409, "recipe_not_recording")
 
+        kind = body.get("kind", "recorded")
+        if kind not in PART_KINDS:
+            raise ApiError(400, "invalid_kind")
+        extension = body.get("extension", "webm")
+        if extension not in store.UPLOAD_CONTENT_TYPES or (kind == "recorded" and extension != "webm"):
+            raise ApiError(400, "unsupported_format")
+        if meta.get("whole"):
+            raise ApiError(409, "whole_upload_is_one_part")
+        if kind == "whole" and int(meta["part_count"]) > 0:
+            raise ApiError(409, "whole_upload_needs_an_empty_recipe")
+
         seconds = _seconds_from_minutes(body.get("minutes"))
+        if kind == "recorded" and seconds > MAX_RECORDED_PART_SECONDS:
+            raise ApiError(422, "part_too_long")
         chunks = body.get("chunks", 1)
         if isinstance(chunks, bool) or not isinstance(chunks, int) or not 1 <= chunks <= MAX_CHUNKS_PER_PART:
             raise ApiError(400, "invalid_chunks")
         if int(meta["total_seconds"]) + seconds > MAX_RECIPE_SECONDS:
             raise ApiError(422, "over_60_minutes")
+        recorded_at = body.get("recorded_at")
+        if recorded_at is not None:
+            recorded_at = _iso_time(recorded_at)
 
-        part_number = self._reserve_recipe_seconds(recipe_id, meta["token_hash"], seconds)
+        part_number = self._reserve_recipe_seconds(recipe_id, meta["token_hash"], seconds, whole=kind == "whole")
         try:
-            self._reserve_daily_seconds(meta["cook_id"], seconds)
+            usage_day = self._now().date().isoformat()
+            self._reserve_daily_seconds(meta["cook_id"], seconds, usage_day)
         except ApiError:
-            self._release_recipe_seconds(recipe_id, seconds)
+            self._release_recipe_seconds(recipe_id, seconds, whole=kind == "whole")
             raise
+        warning = self._older_than_previous(recipe_id, part_number, recorded_at)
 
-        key = store.raw_part_key(recipe_id, part_number)
+        key = store.raw_part_key(recipe_id, part_number, extension)
         upload = self.s3.create_multipart_upload(
-            Bucket=self.settings.media_bucket, Key=key, ContentType="video/webm"
+            Bucket=self.settings.media_bucket, Key=key, ContentType=store.UPLOAD_CONTENT_TYPES[extension]
         )
         upload_id = upload["UploadId"]
-        urls = [
+        urls = self._presigned_links(key, upload_id, chunks)
+        item = {
+            "pk": store.recipe_pk(recipe_id),
+            "sk": store.part_sk(part_number),
+            "status": "uploading",
+            "s3_key": key,
+            "seconds": seconds,
+            "upload_id": upload_id,
+            "kind": kind,
+            "whole": kind == "whole",
+            # which day's count took this part's minutes, so the audio step can correct it
+            "cook_id": meta["cook_id"],
+            "usage_day": usage_day,
+        }
+        if recorded_at:
+            item["recorded_at"] = recorded_at
+        self.table.put_item(Item=item)
+        answer = {
+            "part_number": part_number,
+            "key": key,
+            "upload_id": upload_id,
+            "upload_urls": urls,
+            "expires_in": PRESIGN_SECONDS,
+        }
+        if warning:
+            answer["warning"] = warning
+        return _response(201, answer)
+
+    def _presigned_links(self, key: str, upload_id: str, chunks: int) -> list[str]:
+        return [
             self.s3.generate_presigned_url(
                 "upload_part",
                 Params={
@@ -174,26 +283,240 @@ class Api:
             )
             for number in range(1, chunks + 1)
         ]
-        self.table.put_item(
-            Item={
-                "pk": store.recipe_pk(recipe_id),
-                "sk": store.part_sk(part_number),
-                "status": "uploading",
-                "s3_key": key,
-                "seconds": seconds,
-                "upload_id": upload_id,
-            }
-        )
+
+    def resume_part(self, recipe_id: str, token: str | None, part_number: int, body: dict) -> dict:
+        """After a failure, a reload or an expired link: which chunks S3 already has, and new links
+        for all of them. The browser sends only the missing chunks. If S3 no longer knows the
+        upload (aborted, or older than the lifecycle rule), the answer is 410 and the browser
+        starts that part again from its saved copy."""
+        self._owned_recipe(recipe_id, token)
+        part = self._load_part(recipe_id, part_number)
+        if part.get("upload_complete"):
+            raise ApiError(409, "part_already_complete")
+        chunks = body.get("chunks")
+        if isinstance(chunks, bool) or not isinstance(chunks, int) or not 1 <= chunks <= MAX_CHUNKS_PER_PART:
+            raise ApiError(400, "invalid_chunks")
+        done, marker = [], 0
+        while True:
+            try:
+                page = self.s3.list_parts(
+                    Bucket=self.settings.media_bucket, Key=part["s3_key"], UploadId=part["upload_id"],
+                    PartNumberMarker=marker,
+                )
+            except ClientError as err:
+                if err.response["Error"]["Code"] == "NoSuchUpload":
+                    raise ApiError(410, "upload_gone") from err
+                raise
+            done += [{"chunk": p["PartNumber"], "etag": p["ETag"], "size": p["Size"]} for p in page.get("Parts", [])]
+            if not page.get("IsTruncated"):
+                break
+            marker = page["NextPartNumberMarker"]
         return _response(
-            201,
+            200,
             {
                 "part_number": part_number,
-                "key": key,
-                "upload_id": upload_id,
-                "upload_urls": urls,
+                "uploaded": done,
+                "upload_urls": self._presigned_links(part["s3_key"], part["upload_id"], chunks),
                 "expires_in": PRESIGN_SECONDS,
             },
         )
+
+    def _older_than_previous(self, recipe_id: str, part_number: int, recorded_at: str | None) -> dict | None:
+        """The app never refuses a part for this: it only tells her ("This looks older than part 2")."""
+        if not recorded_at or part_number < 2:
+            return None
+        previous = self.table.get_item(
+            Key={"pk": store.recipe_pk(recipe_id), "sk": store.part_sk(part_number - 1)}
+        ).get("Item")
+        if previous and previous.get("recorded_at") and recorded_at < previous["recorded_at"]:
+            return {"code": "older_than_part", "part_number": part_number - 1}
+        return None
+
+    def complete_part(self, recipe_id: str, token: str | None, part_number: int, body: dict) -> dict:
+        """Join the uploaded pieces into one object. Creating the object is what starts the part
+        pipeline (S3 -> EventBridge -> Step Functions), so the part is only started once, here."""
+        self._owned_recipe(recipe_id, token)
+        part = self._load_part(recipe_id, part_number)
+        if part.get("upload_complete"):
+            return _response(200, {"part_number": part_number, "already_complete": True})
+        etags = body.get("etags")
+        if (
+            not isinstance(etags, list) or not etags or len(etags) > MAX_CHUNKS_PER_PART
+            or not all(isinstance(tag, str) and 0 < len(tag) < 200 for tag in etags)
+        ):
+            raise ApiError(400, "invalid_etags")
+        try:
+            self.s3.complete_multipart_upload(
+                Bucket=self.settings.media_bucket,
+                Key=part["s3_key"],
+                UploadId=part["upload_id"],
+                MultipartUpload={"Parts": [{"ETag": tag, "PartNumber": n} for n, tag in enumerate(etags, start=1)]},
+            )
+        except ClientError as err:
+            raise ApiError(422, "upload_incomplete") from err
+        # Not the part's status: the pipeline may already have claimed it by now.
+        self.table.update_item(
+            Key={"pk": store.recipe_pk(recipe_id), "sk": store.part_sk(part_number)},
+            UpdateExpression="SET upload_complete = :yes, uploaded_at = :now",
+            ExpressionAttributeValues={":yes": True, ":now": self._now().isoformat()},
+        )
+        return _response(200, {"part_number": part_number, "already_complete": False})
+
+    def recipe_state(self, recipe_id: str, token: str | None) -> dict:
+        meta = self._owned_recipe(recipe_id, token)
+        parts = [
+            {
+                "part_number": int(item["sk"].split("#")[1]),
+                "status": item["status"],
+                "seconds": float(item.get("audio_seconds") or item.get("seconds") or 0),
+                "upload_complete": bool(item.get("upload_complete")),
+                "failure": item.get("failure"),
+                "failure_code": item.get("failure_code"),
+                "failure_minutes": int(item["failure_minutes"]) if item.get("failure_minutes") else None,
+            }
+            for item in self._parts(recipe_id)
+        ]
+        return _response(
+            200,
+            {
+                "status": meta["status"],
+                "finish_requested": bool(meta["finish_requested"]),
+                "edited": bool(meta.get("edited")),
+                "whole": bool(meta.get("whole")),
+                "total_seconds": int(meta["total_seconds"]),
+                "created_at": meta["created_at"],
+                "parts": parts,
+            },
+        )
+
+    def finish(self, recipe_id: str, token: str | None) -> dict:
+        """Record that she tapped Finish. Moving the recipe to "processing" and starting the finish
+        pipeline is S10's job, through the conditional update that both this route and the last
+        part use (architecture doc, step 4), so it never starts twice."""
+        meta = self._owned_recipe(recipe_id, token)
+        if meta["status"] != "recording":
+            raise ApiError(409, "recipe_not_recording")
+        parts = self._parts(recipe_id)
+        if not any(item.get("upload_complete") for item in parts):
+            raise ApiError(409, "no_finished_part")
+        if not all(item.get("upload_complete") for item in parts):
+            raise ApiError(409, "part_not_uploaded")  # she retries or discards it first
+        self.table.update_item(
+            Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
+            UpdateExpression="SET finish_requested = :yes, finish_requested_at = :now",
+            ExpressionAttributeValues={":yes": True, ":now": self._now().isoformat()},
+        )
+        return _response(200, {"finish_requested": True})
+
+    def kitchen_set(self, cook_id: str) -> dict:
+        """How many utensils she has set up. A count only: the cook id is not a secret strong enough
+        to hand out sizes or names for."""
+        if not COOK_ID_PATTERN.match(cook_id):
+            raise ApiError(400, "invalid_cook_id")
+        found = self.table.query(
+            KeyConditionExpression=Key("pk").eq(store.cook_pk(cook_id)) & Key("sk").begins_with("UTENSIL#"),
+            Select="COUNT",
+        )
+        return _response(200, {"utensil_count": int(found["Count"])})
+
+    def discard_last_part(self, recipe_id: str, token: str | None) -> dict:
+        meta = self._owned_recipe(recipe_id, token)
+        if meta["status"] != "recording":
+            raise ApiError(409, "recipe_not_recording")
+        parts = self._parts(recipe_id)
+        if not parts:
+            raise ApiError(404, "no_part")
+        last = parts[-1]
+        removed = parts if meta.get("whole") else [last]  # a whole upload's pieces are one upload
+        for part in removed:
+            if not self._can_discard(part):
+                raise ApiError(409, "part_still_processing")
+        for part in removed:
+            self._delete_part(recipe_id, part)
+        remaining = len(parts) - len(removed)
+        released = int(last["seconds"]) if not meta.get("whole") else int(meta["total_seconds"])
+        self.table.update_item(
+            Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
+            UpdateExpression="SET part_count = :count, total_seconds = total_seconds - :s"
+            + (" REMOVE whole" if meta.get("whole") else ""),
+            ConditionExpression="token_hash = :h",
+            ExpressionAttributeValues={":count": remaining, ":s": released, ":h": meta["token_hash"]},
+        )
+        return _response(200, {"part_count": remaining})
+
+    def discard_recipe(self, recipe_id: str, token: str | None) -> dict:
+        """Every part, transcript, label, clip and draft with this recording's id. Transcribe
+        already done is still billed (cents)."""
+        meta = self._owned_recipe(recipe_id, token)
+        if meta["status"] in ("processing", "published"):
+            raise ApiError(409, "recipe_cannot_be_discarded_now")
+        bucket = self.settings.media_bucket
+        for upload in self.s3.list_multipart_uploads(Bucket=bucket, Prefix=f"raw/{recipe_id}/").get("Uploads", []):
+            self.s3.abort_multipart_upload(Bucket=bucket, Key=upload["Key"], UploadId=upload["UploadId"])
+        for prefix in store.recipe_prefixes(recipe_id):
+            self._delete_prefix(prefix)
+        for item in self._all_items(recipe_id):
+            self.table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
+        return _response(200, {"discarded": True})
+
+    # ---- helpers for the routes above ----
+
+    def _can_discard(self, part: dict) -> bool:
+        if part["status"] in DISCARDABLE_PART_STATES:
+            return True
+        return part["status"] == "uploading" and not part.get("upload_complete")
+
+    def _delete_part(self, recipe_id: str, part: dict) -> None:
+        bucket = self.settings.media_bucket
+        number = int(part["sk"].split("#")[1])
+        if part["status"] == "uploading" and not part.get("upload_complete") and part.get("upload_id"):
+            try:
+                self.s3.abort_multipart_upload(Bucket=bucket, Key=part["s3_key"], UploadId=part["upload_id"])
+            except ClientError:
+                pass  # already completed or expired: the delete below handles the object
+        padded = f"part-{number:0{store.PART_WIDTH}d}"
+        for folder in ("raw", "audio", "stages", "frames", "clips"):
+            self._delete_prefix(f"{folder}/{recipe_id}/{padded}")
+        lines = self.table.query(
+            KeyConditionExpression=Key("pk").eq(store.recipe_pk(recipe_id))
+            & Key("sk").between(store.line_sk(number * 1000), store.line_sk(number * 1000 + 999))
+        )["Items"]
+        for item in [part, *lines]:
+            self.table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
+
+    def _delete_prefix(self, prefix: str) -> None:
+        bucket = self.settings.media_bucket
+        paginator = self.s3.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+            keys = [{"Key": obj["Key"]} for obj in page.get("Contents", [])]
+            if keys:
+                self.s3.delete_objects(Bucket=bucket, Delete={"Objects": keys, "Quiet": True})
+
+    def _parts(self, recipe_id: str) -> list[dict]:
+        return self.table.query(
+            KeyConditionExpression=Key("pk").eq(store.recipe_pk(recipe_id)) & Key("sk").begins_with("PART#"),
+            ConsistentRead=True,
+        )["Items"]
+
+    def _all_items(self, recipe_id: str) -> list[dict]:
+        items, start = [], None
+        while True:
+            extra = {"ExclusiveStartKey": start} if start else {}
+            page = self.table.query(
+                KeyConditionExpression=Key("pk").eq(store.recipe_pk(recipe_id)), ConsistentRead=True, **extra
+            )
+            items += page["Items"]
+            start = page.get("LastEvaluatedKey")
+            if not start:
+                return items
+
+    def _load_part(self, recipe_id: str, part_number: int) -> dict:
+        item = self.table.get_item(
+            Key={"pk": store.recipe_pk(recipe_id), "sk": store.part_sk(part_number)}, ConsistentRead=True
+        ).get("Item")
+        if not item:
+            raise ApiError(404, "part_not_found")
+        return item
 
     def _load_meta(self, recipe_id: str) -> dict:
         item = self.table.get_item(
@@ -203,15 +526,17 @@ class Api:
             raise ApiError(404, "recipe_not_found")
         return item
 
-    def _reserve_recipe_seconds(self, recipe_id: str, token_hash: str, seconds: int) -> int:
+    def _reserve_recipe_seconds(self, recipe_id: str, token_hash: str, seconds: int, whole: bool = False) -> int:
         """Atomically take the next part number and the minutes. The token, status and 60 minute
         cap are re-checked inside the same write so two parallel calls cannot both slip through."""
         try:
             result = self.table.update_item(
                 Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
-                UpdateExpression="SET part_count = part_count + :one, total_seconds = total_seconds + :s",
+                UpdateExpression="SET part_count = part_count + :one, total_seconds = total_seconds + :s"
+                + (", whole = :yes" if whole else ""),
                 ConditionExpression=(
                     "token_hash = :h AND #status = :recording AND total_seconds <= :room"
+                    + (" AND part_count = :none" if whole else " AND attribute_not_exists(whole)")
                 ),
                 ExpressionAttributeNames={"#status": "status"},
                 ExpressionAttributeValues={
@@ -220,6 +545,7 @@ class Api:
                     ":h": token_hash,
                     ":recording": "recording",
                     ":room": MAX_RECIPE_SECONDS - seconds,
+                    **({":yes": True, ":none": 0} if whole else {}),
                 },
                 ReturnValues="UPDATED_NEW",
             )
@@ -229,15 +555,19 @@ class Api:
             raise
         return int(result["Attributes"]["part_count"])
 
-    def _release_recipe_seconds(self, recipe_id: str, seconds: int) -> None:
+    def _release_recipe_seconds(self, recipe_id: str, seconds: int, whole: bool = False) -> None:
         self.table.update_item(
             Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
-            UpdateExpression="SET total_seconds = total_seconds - :s",
-            ExpressionAttributeValues={":s": seconds},
+            # A burned part number stays burned (parallel calls may already hold the next ones).
+            # A whole upload has no parallel calls: its single number can be given back.
+            UpdateExpression="SET total_seconds = total_seconds - :s"
+            + (", part_count = :none REMOVE whole" if whole else ""),
+            ExpressionAttributeValues={":s": seconds, **({":none": 0} if whole else {})},
         )
 
-    def _reserve_daily_seconds(self, cook_id: str, seconds: int) -> None:
-        day = self._now().date().isoformat()
+    def _reserve_daily_seconds(self, cook_id: str, seconds: int, day: str) -> None:
+        if seconds > self.settings.daily_seconds_per_cook:
+            raise ApiError(429, "daily_minutes_limit")  # the condition below passes on a first call
         try:
             self.table.update_item(
                 Key={"pk": store.cook_pk(cook_id), "sk": store.usage_sk(day)},

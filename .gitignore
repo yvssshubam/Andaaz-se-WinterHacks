@@ -40,3 +40,5 @@ local/
 
 # ffmpeg binary for the audio Lambda layer (fetched by scripts/fetch_ffmpeg.py)
 layers/ffmpeg/bin/
+
+dist/

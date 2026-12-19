@@ -2,14 +2,14 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step". File lists, contract field names, PART item fields, key numbers and older test results are in `docs/reference.md` (look up by section).
 
-**Last updated:** the user's nine decisions on the question wording built locally, 2026-12-19 (waiting for their review)
+**Last updated:** S09 backend and `web/` built locally, 2026-12-19 (waiting for the user's review). Not committed, not deployed, not run on a phone
 **Current phase:** Part pipeline live in Sydney with the rule labeller (S07 and S08 code, deployed 2026-12-19). **The fixes for issues 20 to 23 are local only: not deployed, not committed.** The whole-recipe check, grams engine, `card.py` and `recipe_info.py` have no Lambda calling them until S10. Bedrock is still blocked.
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00, S02, S03, S04, S07, S08 | S01 (Bedrock check only), S05 (user's Hindi review), S06 (Bedrock labeller, eval, plain page, CLAUDE.md trim left) | user reviews the wording decisions, then S09 (Sonnet, medium) |
+| S00, S02, S03, S04, S07, S08 | S01 (Bedrock check only), S05 (user's Hindi review), S06 (Bedrock labeller, eval, plain page, CLAUDE.md trim left), S09 (backend and `web/` built, not run on a phone) | user approves the S09 screens, then S10 (Opus) |
 
 ## Live pulao, with issues 20 to 23 fixed (2026-12-19, local rerun)
 
@@ -25,11 +25,18 @@ Features postponed during the build. Never deleted: each stays listed until it i
 
 ## Exact next step
 
-1. **User reviews the updated wording and approves the final report.** Then commit, and deploy with the user's OK.
-2. **S09** (Sonnet, medium): recording in parts and uploads.
-3. **S10** must call `state.work_out` with `second_opinion.from_setting()` and store the opinions and placements; add `SECOND_OPINION` (default unsure) to `template.yaml`. It also stores the grams after `checker.grams.check_grams`, and the title and servings as separate fields (`tasks/S10.md`).
+1. **User reviews S09** (`web/`, every Hindi string in `web/js/strings.js`), then runs the phone checks below.
+2. **User reviews the earlier wording work and S09 backend**, then commits (the user's instruction: no git in these sessions) and deploys with their OK.
+3. **S10** must call `state.work_out` with `second_opinion.from_setting()` and store the opinions and placements; add `SECOND_OPINION` (default unsure) to `template.yaml`. It also stores the grams after `checker.grams.check_grams`, and the title and servings as separate fields (`tasks/S10.md`). **S10 also owns the finish transition:** `POST /recipes/{id}/finish` only sets `finish_requested`; S10 adds the conditional `recording` to `processing` update that both the API and the last part's end use, and starts the finish run. It must read `META.edited` (no durations when true), `META.servings_answer` (her own answer, only for a base number of people), and each part's `offset_seconds` and `overlap_before` (pieces of a whole upload share one clock).
 4. **S11:** ask in `questions_by_priority` order, cap at 6 (target 3); store her answers in `CheckSettings` (`sensitive_answers`, `texture_answers`, `plain_weight_confirmed`, `title_answer`, `servings_answer`). A skip or "nahi, badlo" confirms nothing. **S16:** lines through `lines.lines_for_card`, amounts through `lines.amount_for_card`, scaling through `servings.scaled`, textures through `texture.texture_for_card`.
 5. S06 left: Bedrock labeller (blocked), eval run, plain page in `web/`, real P8 clip, CLAUDE.md trim.
+
+## Needs AWS (S09, all skipped on the user's instruction, none run)
+
+1. `sam build` and deploy: new API permissions and methods, audio function (900 s, 10 GB temp), state machine with a Map state, new `raw/` extensions.
+2. One live run of a recorded 2-part recipe: the `complete` route creates the object, the pipeline starts, `DELETE .../parts/last` and `DELETE /recipes/{id}` leave nothing in S3 or DynamoDB.
+3. One live run of a whole upload of about 12 minutes (about 12 min of Transcribe, $0.07): the Map state runs 2 pieces, the overlap words are dropped, `offset_seconds` is right. The Map state definition has only been checked by `tests/unit/test_part_state_machine.py`, never run.
+4. Build the site with `python scripts/build_web.py --api-url <ApiUrl>` (asks the user first, it is a `scripts/` file), upload `dist/web` to the site bucket, set `SiteOrigin` to the CloudFront URL. Phone checks: wake lock, screen lock and background mid-upload, a 10 minute part, a slow uplink, airplane mode in the middle of a chunk and a reload, picking the same file again. P5 (10 minute recording, screen on), the browser PUT from CloudFront to S3 reads the `ETag` header (S3 CORS exposes it; set `SiteOrigin` to the CloudFront URL).
 
 Deploy command and stack outputs: `docs/reference.md`, "Deploy".
 
@@ -37,6 +44,7 @@ Deploy command and stack outputs: `docs/reference.md`, "Deploy".
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
+| S09 | 2026-12-19 | Sonnet | partial | API routes, whole upload split and Map state, resume route, `web/` (gate, questions, record, upload, resume, failure handling), `scripts/build_web.py`. No git (not even read-only), AWS or sam |
 | Wording decisions | 2026-12-19 | Opus | review | "Nahi" leads to the real amount, pans by her sentence, utensil grammar, third title shape. No git, AWS or sam |
 | Issues 20 to 23 | 2026-12-19 | Opus | review | Title, servings, replaced lines, question wording. No git, AWS or sam (user's instruction) |
 | S08 deploy | 2026-12-19 | Opus | done | S07 and S08 code on all 7 Lambdas, settings unchanged, one live run passed |
@@ -81,6 +89,13 @@ S01 to S04 decisions are in `docs/reference.md`, "Decisions S01 to S04"; S05 and
 | S00 | CLAUDE.md trimmed in S06, S12, S18; this file condensed at 15 KB | CLAUDE.md is sent with every message |
 | S06 | Line numbers are `part * 1000 + n` (`LINE#1001`), so parts running in parallel never collide; raises above part 9 or 999 lines per part. S10 may renumber after the join | User approved 2026-12-18 |
 | S07 | All S07 decisions still apply | `docs/reference.md`, "Decisions S07" |
+| S09 | A whole upload is one part at first. The audio step cuts it into 5 to 10 minute pieces (a pause between 8 and 10 minutes, else 10) and each piece becomes its own part (`PART#01` to `PART#0k`, at most 9) for the Map state. Pieces start 3 s early; words that end inside that overlap are dropped from the later piece. A recorded part or an upload in parts is never cut. No piece is ever shorter than 5 minutes unless the whole is under 10 | Keeps the one-part-one-pipeline shape and the `part * 1000` line numbers |
+| S09 | The server numbers parts, and "older than part N" is a warning in the response (from the file's last-modified time), never a refusal. Discard last part refuses while the part is being processed (`part_still_processing`). Discarding everything is refused while `processing` or `published` | Never race the pipeline |
+| S09 | Failed uploads never trap her (user's rules a to h): parts go up one at a time in order; the local copy (IndexedDB slices, or the file she picks again, checked by name, size and lastModified) is deleted only after `/complete`; a retry resumes from S3's own part list (`/parts/{n}/resume`); 3 retries with 1, 3, 8 s waits, then [फिर से भेजें] and [हटाएँ]; 4xx answers are not retried; discard deletes only the unsent part (server route only if it reached the server); the tab hidden pauses tries instead of spending them; low space is warned before recording | User's decision |
+| S09 | The kitchen-set gate is a hard block. The only way past it is a development build (`VITE_DEV_SKIP_KITCHEN=1 python scripts/build_web.py`); a normal build removes `web/dev/`, the marked blocks and the string. The page reads nothing from its address (a test checks) | User's decision |
+| S09 | Whole uploads stay capped at **60 minutes** (user confirmed 2026-12-19). The browser refuses only a length it can read and that is over 60. An unreadable length is allowed: the browser tells the server all the room left, and the audio step fails the part with `failure_code` over_60_minutes and `failure_minutes`, which the page shows with the same Hindi message | User's decision |
+| S09 | A recorded part is cut over to the next one by itself at 14.5 minutes (the server refuses over 15), with the line "हिस्सा N शुरू हुआ". Before that she is only asked to stop (9 min cue, 12 min softer cue). Approved by the user | Never a failed upload for a long tadka |
+| S09 | `GET /cooks/{id}/kitchen-set` returns only a count of utensils; the cook id is not a secret strong enough for sizes or names. Resume uses the recipe id and edit token kept in the browser | No cook-level login exists |
 | S08 | All S08 decisions still apply. Most used: every size and gram value is a range (her stated size 30 percent each way, weighed 5 percent); grams only when high over low is at most 1.1/0.9; change no width without the user. Corrections always block. Nothing is dropped before S11. A saved answer never allows grams | `docs/reference.md`, "Decisions S08" |
 | Issues 20 to 23 | Label type `recipe_info`. Title and servings are her words only, separate, optional, never blocking. No title: empty, she may type one, never a general name like "My Recipe" | User approved 2026-12-19 |
 | Issues 20 to 23 | 20 or more people is asked, never refused; a possible misheard range shows both readings ("3-4", "34"). Ranges and hedges stay and pre-fill. Negation gives no count. Several dishes: none is picked | User's conditions |
@@ -99,7 +114,10 @@ S01 to S04 decisions are in `docs/reference.md`, "Decisions S01 to S04"; S05 and
 8. **Hindi needs a native check:** `rules/number_words.py`, `rules/labeller_words.py` (new entries marked "(V)"), `tests/eval/vocabulary_cases.yaml` (84 cases), `tests/eval/labeller_sentences.yaml` (all 30 `hindi_checked: false`), the sentences in `tests/unit/test_labeller_rules.py` and `backend/prompts/labeller.md`. The user said they will check `labeller_words.py`. S08 added `rules/sensitive_words.py`, the mix-up lists in `number_words.py` and the food names in `rules/weight_per_ml.py`. Issues 20 to 23 added `rules/question_words.py`, `rules/title_words.py` and the people words in `number_words.py`. "मात्रा" is to be tried with real users.
 9. **What the checker cannot catch:** a plausible but wrong label (wrong time tag, a real food word in another meaning). S07 adds time tag and pan rules; the rest rests on the eval.
 10. **State machine failure path not verified live.** Cheap check: upload a non-audio file and look at the PART item.
-11. **Slow uplink:** 3.7 MB took 79 s. S09 needs retries, progress and patient timeouts.
+11. **Slow uplink:** 3.7 MB took 79 s. S09 built retries, progress and a 5 minute chunk timeout; not tried on a real slow link.
+30. **S09 limits:** a file whose length the browser cannot read is claimed as all the remaining minutes until the audio step measures it, then `total_seconds` takes the real length. "इसी के साथ ख़त्म करें" with an unsent part tells her to resend or delete it first. Resume of a recording needs the same phone and browser (the edit token and the saved copy live there). No picture step exists in S09 (utensil photos are S12 and S17), so nothing optional needed a skip.
+28. **Minutes are the browser's claim until measured.** The audio step now replaces a part's claimed seconds with the real ones in `META.total_seconds` (once per part). Her daily count is corrected the same way (limit is 120 minutes a day, `DailyMinutesPerCook`). Also fixed in S09: a single request larger than the daily limit used to pass when the cook had no usage yet.
+29. **`raw/` is deleted after 7 days** by the lifecycle rule, but "Watch how she did it" (S13) plays her original clip. S13 must cut the clips into `clips/` (kept) before then.
 12. **Orphan S04 test data:** test recipes `3d6c4b78...`, `5b81c103...`, `cbbe3602...`, `13929862...` in DynamoDB (`a6bfde90...` is the good run).
 13. **First real cost:** 41.6 s of audio about $0.004; upload complete to `checked` 33 s (audio 6, Transcribe 16, rest 11).
 14. **S08 limits:** size lines with an action, a hedge ("samajh lo"), or no number and no meri/hoti/aata still go to her. A "saamagri" list gives the heading itself a pan and an ingredient (S05 and S07 behaviour, seen in S08). "पाने दो कटोरी", "सादे तीन कटोरी" are unclear or unplaced, with no suggestion.
@@ -118,6 +136,7 @@ S01 to S04 decisions are in `docs/reference.md`, "Decisions S01 to S04"; S05 and
 
 ## Test results
 
+- S09 (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **1940 passed, 1 xfailed** (87 in `test_uploads.py`, 19 in `test_web.py` which also runs the 33 node tests in `tests/web/`). Planted errors 172 of 172. Labeller eval: 0 wrong, 0 invented. `ruff check backend tests scripts` clean. Not run live.
 - Wording decisions (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **1833 passed, 1 xfailed** (pictures, S13). Planted errors **171 of 171**. Labeller eval (rules, all 30): 27 right, 0 wrong, 3 abstained, 0 invented (unchanged). `ruff check backend tests scripts` clean. Not run live. Before it, issues 20 to 23: 1724 passed, planted 158 of 158.
 - Earlier results: `docs/reference.md`, "Earlier test results".
 

@@ -117,6 +117,24 @@ S05:
 | `scripts/run_labeller_eval.py` | `--labeller rules` (free) or `--labeller bedrock --yes` (Nova Micro in Sydney, tool-calling, prints a cost estimate first). Bedrock not run yet |
 | `template.yaml` | Parameter `Labeller` (rules, stub, bedrock; default rules) passed as `LABELLER` to the label and check functions |
 
+## S09 backend (2026-12-19, Sonnet)
+
+| Path | What it is |
+| --- | --- |
+| `backend/functions/api/app.py` | Routes: `POST /recipes` (optional `edited`, `servings_answer`), `GET /recipes/{id}`, `DELETE /recipes/{id}`, `POST /recipes/{id}/parts` (`kind` recorded, uploaded_part or whole; `extension`; `minutes`; `chunks`; optional `recorded_at`; answers may carry `warning`), `POST .../parts/{n}/complete` (`etags`), `DELETE .../parts/last`, `POST .../finish`, `GET /cooks/{id}/kitchen-set` (count only). Error codes are in the code; the page maps them to words |
+| `backend/andaaz/store.py` | `UPLOAD_CONTENT_TYPES`, `raw_part_key(recipe, n, ext)`, `raw_extension`, `recipe_prefixes` |
+| `backend/andaaz/ffmpeg.py` | `parse_silences`, `plan_pieces` (5 to 10 minutes, 3 s overlap, at most 9 pieces), `piece_command`, `find_silences`, `cut_piece` |
+| `backend/functions/audio/app.py` | Returns `{audio_key, audio_seconds, pieces: [{part, audio}]}`; one piece unless `part.whole` and over 10 minutes |
+| `backend/functions/segment/app.py` | `drop_words_in_overlap` |
+| `backend/statemachines/part.asl.json` | Begin, IsDuplicate, PrepareAudio, then Map `ProcessPieces` (3 at a time) holding Transcribe to Check |
+| PART item (new fields) | `kind`, `whole`, `recorded_at`, `upload_complete`, `uploaded_at`; pieces: `offset_seconds`, `overlap_before`, `piece_of_whole`, `whole_seconds`, `raw_key` |
+| META (new fields) | `whole`, `servings_answer`, `finish_requested_at` |
+| `web/` | `index.html`, `style.css`, `config.js` (API_URL, DEV_SKIP_KITCHEN, written by the build), `js/app.js` (screens and flow), `js/queue.js` (upload engine), `js/storage.js` (IndexedDB and a memory twin), `js/recorder.js`, `js/recorder-logic.js`, `js/api.js`, `js/session.js`, `js/strings.js` (all Hindi), `dev/skip-kitchen.js` (development builds only) |
+| `scripts/build_web.py` | Copies `web/` to `dist/web`, writes `config.js`, strips the dev-only blocks unless `VITE_DEV_SKIP_KITCHEN=1` |
+| `tests/web/*.test.mjs` | 20 node tests of the engine and the recording logic; run by `tests/unit/test_web.py` |
+| `backend/functions/api/app.py` (added) | `POST /recipes/{id}/parts/{n}/resume`; `finish` refuses `part_not_uploaded` while a part is unsent |
+| `tests/unit/test_uploads.py` | 75 tests: formats, kinds, whole upload rules, order warning, complete, state, finish, discard, resume data, splitting, overlap, template permissions |
+
 ## Deploy
 
 Deploy: `sam deploy --no-execute-changeset --parameter-overrides AlertEmail=<email> SiteOrigin=<site url without trailing slash>`, show the change set, then `aws cloudformation execute-change-set`. Stack outputs (not secret): ApiUrl `https://wg72uyy74qtwpb3wghtrs4iave0figzy.lambda-url.ap-southeast-2.on.aws/`, SiteUrl `https://d2n1h4siwsr3ab.cloudfront.net`, media bucket `andaaz-se-mediabucket-g9uteonxfbaw`, table `andaaz-se-Table-LMCMG65O2J1S`, state machine `andaaz-se-part`. The site bucket holds only `config.json`; `/` returns 403 until S12 publishes the site.

@@ -32,7 +32,7 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | S06 | Labeller and checker live in the pipeline, first end-to-end run | Sonnet | medium | partial | Rules labeller, `LINE#` writer, deploy and live run done (34 s, 27 lines). Bedrock labeller, eval, web page, CLAUDE.md trim left |
 | S07 | Pans, done moments and out-of-order logic | Opus | high | done | Timeline, pans, done moments, second opinion interface, checker rules; 911 tests, planted 109/109. Not committed (no git) |
 | S08 | Rule-table features and the grams engine | Sonnet | medium | done | Sensitive amounts, dish context, misheard rules, weight and fill tables, grams, sizes, servings, texture; size statements, vessel links; card display rule, fill habit; 1498 tests, planted 132/132. Built on Opus. Deployed and live 2026-12-19 (pulao: 54 s, 27 lines, 2 questions, same as local). Grams and card not called live until S10. Open issues 20 to 23 fixed locally 2026-12-19, not deployed |
-| S09 | Recording in parts and uploads | Sonnet | medium | todo | |
+| S09 | Recording in parts and uploads | Sonnet | medium | partial | Backend done (API routes, split, Map state, discard, resume data), 1903 tests. `web/` screens wait for the user's approval. Not deployed |
 | S10 | Finish pipeline, join pass, phases and steps | Sonnet | medium | todo | |
 | S11 | The agent: prompt, tools, guardrails, question flow | Opus | medium | todo | |
 | S12 | Review screen, utensil setup, kitchen set, dictionary | Sonnet | medium | todo | |

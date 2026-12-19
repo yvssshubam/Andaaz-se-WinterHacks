@@ -7,7 +7,11 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent.parent
 MACHINE = json.loads((ROOT / "backend/statemachines/part.asl.json").read_text(encoding="utf-8"))
 TEMPLATE = (ROOT / "template.yaml").read_text(encoding="utf-8")
-STATES = MACHINE["States"]
+OUTER = MACHINE["States"]
+PROCESSOR = OUTER["ProcessPieces"]["ItemProcessor"]
+INNER = PROCESSOR["States"]
+# Names are unique across the outer machine and the Map's processor, so one dict is enough.
+STATES = {**OUTER, **{name: state for name, state in INNER.items() if name not in OUTER}}
 
 
 def targets(state):
@@ -18,34 +22,46 @@ def targets(state):
     return found
 
 
-def test_every_jump_lands_on_a_real_state():
-    assert MACHINE["StartAt"] in STATES
-    for name, state in STATES.items():
-        for target in targets(state):
-            assert target in STATES, f"{name} jumps to missing {target}"
+def test_every_jump_lands_on_a_real_state_of_its_own_machine():
+    assert MACHINE["StartAt"] in OUTER and PROCESSOR["StartAt"] in INNER
+    for states in (OUTER, INNER):
+        for name, state in states.items():
+            for target in targets(state):
+                assert target in states, f"{name} jumps to missing {target}"
 
 
 def test_every_state_can_reach_an_end():
-    ends = {name for name, state in STATES.items() if state["Type"] in {"Succeed", "Fail"}}
-    reaches = set(ends)
-    changed = True
-    while changed:
-        changed = False
-        for name, state in STATES.items():
-            if name not in reaches and any(t in reaches for t in targets(state)):
-                reaches.add(name)
-                changed = True
-    assert reaches == set(STATES)
+    for states in (OUTER, INNER):
+        ends = {name for name, state in states.items() if state["Type"] in {"Succeed", "Fail"} or state.get("End")}
+        reaches = set(ends)
+        changed = True
+        while changed:
+            changed = False
+            for name, state in states.items():
+                if name not in reaches and any(t in reaches for t in targets(state)):
+                    reaches.add(name)
+                    changed = True
+        assert reaches == set(states)
 
 
 def test_retries_stop_after_two_and_every_work_state_has_a_failure_path():
-    for name, state in STATES.items():
-        for retry in state.get("Retry", []):
-            assert retry["MaxAttempts"] <= 2, name
-        if state["Type"] == "Task" and name not in {"Begin", "MarkPartFailed"}:
-            assert state["Retry"] and state["Catch"], name
-            assert state["Catch"][0]["Next"] == "MarkPartFailed", name
-            assert "TimeoutSeconds" in state, name
+    for states in (OUTER, INNER):
+        for name, state in states.items():
+            for retry in state.get("Retry", []):
+                assert retry["MaxAttempts"] <= 2, name
+            if state["Type"] == "Task" and name not in {"Begin", "MarkPartFailed"}:
+                assert state["Retry"] and state["Catch"], name
+                assert state["Catch"][0]["Next"] == "MarkPartFailed", name
+                assert "TimeoutSeconds" in state, name
+
+
+def test_the_pieces_run_in_a_map_after_the_audio_step_with_a_failure_path():
+    assert OUTER["PrepareAudio"]["Next"] == "ProcessPieces"
+    pieces = OUTER["ProcessPieces"]
+    assert pieces["Type"] == "Map" and pieces["ItemsPath"] == "$.audio.pieces"
+    assert pieces["Catch"][0]["Next"] == "PartFailed"
+    assert PROCESSOR["StartAt"] == "StartTranscribe"
+    assert 1 <= pieces["MaxConcurrency"] <= 5  # the account allows 10 parallel Lambdas (P3)
 
 
 def test_transcribe_is_polled_every_twenty_seconds():
