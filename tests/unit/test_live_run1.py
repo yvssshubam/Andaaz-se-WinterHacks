@@ -23,9 +23,17 @@ from andaaz.lines import amount_to_scale, build_lines, lines_for_card
 from andaaz.segmenter import segment_words
 from andaaz.text import match_key
 from andaaz.transcript import words_from_transcribe
-from checker_helpers import read_json
+from checker_helpers import TESTS, read_json
 
 FOLDER = "fixtures/live_run1"
+# The recording's files are kept out of git, so a fresh clone does not have them
+MISSING = [name for name in ("part-01.transcribe.json", "part-01.segments.json",
+                             "part-01.labels.json", "part-01.checked.json")
+           if not (TESTS / FOLDER / name).is_file()]
+if MISSING:
+    pytest.skip(f"tests/{FOLDER}/ is not in git and this copy has no {', '.join(MISSING)}",
+                allow_module_level=True)
+
 QUARTER = Fraction(1, 4)
 
 
