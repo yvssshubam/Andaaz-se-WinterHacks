@@ -2,20 +2,21 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step". File lists, contract field names, PART item fields, key numbers and older test results are in `docs/reference.md` (look up by section).
 
-**Last updated:** S08 (done, waiting for review), 2026-12-19
-**Current phase:** Part pipeline live in Sydney with the rule labeller. S07 state logic and S08 rules (sensitive amounts, misheard amounts, texture, grams) run in the checker locally. **S08 changes the part pipeline** (parser, texture and misheard rules run on every part) and is not deployed. Bedrock is still blocked.
+**Last updated:** S08 (done, deployed and live), 2026-12-19
+**Current phase:** Part pipeline live in Sydney with the rule labeller. **S07 and S08 are deployed and live** (2026-12-19): their parser, labeller and per-part checker rules run on every part. The whole-recipe check (`check_recipe`: pans, moves, sensitive amounts), the grams engine and `card.py` are uploaded, but no Lambda calls them until S10. Bedrock is still blocked.
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00, S02, S03, S04, S07, S08 | S01 (Bedrock check only), S05 (user's Hindi review), S06 (Bedrock labeller, eval, plain page, CLAUDE.md trim left) | user reviews S08 and commits; then S09 (Sonnet, medium) |
+| S00, S02, S03, S04, S07, S08 | S01 (Bedrock check only), S05 (user's Hindi review), S06 (Bedrock labeller, eval, plain page, CLAUDE.md trim left) | fix open issues 20 to 23 (from the live pulao), then S09 (Sonnet, medium) |
 
 ## S08 result (2026-12-19, Opus)
 
 Details: `docs/reference.md`, "S08" (also "S06 live run", "S07 result").
-- Pulao: 9 questions now (hing, and level or heaped for her spoon and katori), 4 blocking. Over 6: only S11 applies the limit. With test sizes only the ghee gets grams.
+- Pulao: 9 questions now (hing, and level or heaped for her spoon and katori), 4 blocking. Over 6: only S11 applies the limit. With test sizes the engine gives only the ghee a range (about 5 to 25 g), and the card shows no grams for it: too wide for the display rule (within 10 percent of the middle).
 - No live recipe shows grams yet: utensil sizes come from S12, S15 and S17.
+- **Live run** (2026-12-19, `scripts/run_part.py local/preflight.wav --yes`, recipe `1091283db90cf6c6f98e66970d8a2d31`, kept in DynamoDB as test data): `checked` in 54 s (S06: 34 s, Transcribe was slower), 26 segments, 26 labels, 0 retries, 0 not understood, 27 lines, 2 questions (S13 misheard "35 कटोरी", S15 low confidence), 2 notes (S12, S16). About $0.004 (estimate). Labels, questions and notes are the same as local. `check_recipe` and `card.py`, run locally on the live output, give the same 9 questions and no grams on any line.
 
 ## Deferred features
 
@@ -27,7 +28,7 @@ Features postponed during the build. Never deleted: each stays listed until it i
 
 ## Exact next step
 
-1. **The user:** review S08, check the new Hindi words (open issue 8), commit. Deploying S08 changes the live part checker: needs the user's go-ahead.
+1. **Fix open issues 20 to 23 before S09** (servings, title, replaced lines, question wording). The user still checks the new Hindi words (open issue 8).
 2. **S09** (Sonnet, medium): recording in parts and uploads.
 3. **S10** must call `state.work_out` with `second_opinion.from_setting()` and store the opinions and placements; add `SECOND_OPINION` (default unsure) to `template.yaml`. It should also store the grams after `checker.grams.check_grams`.
 4. **S11:** ask in `questions_by_priority` order, cap at 6 (target 3); store her answers in `CheckSettings` (`sensitive_answers`, `texture_answers`, `plain_weight_confirmed`). A skip or "nahi, badlo" confirms nothing. **S16:** amounts through `lines.amount_for_card`, scaling through `servings.scaled`, textures through `texture.texture_for_card`.
@@ -39,6 +40,7 @@ Deploy command and stack outputs: `docs/reference.md`, "Deploy".
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
+| S08 deploy | 2026-12-19 | Opus | done | S07 and S08 code on all 7 Lambdas, settings unchanged, one live run passed |
 | S08 | 2026-12-19 | Opus | done | Rule tables, grams engine, vessel links, size statements. No git, AWS or sam (user's instruction) |
 | S07 | 2026-12-18 | Opus | done | Time tags, pans, done moments |
 | S06 | 2026-12-18 | Sonnet | partial | Line builder, `LINE#` writer, deploy with Labeller=rules, live run 34 s, 27 lines. Not committed |
@@ -113,10 +115,14 @@ S01 to S04 decisions are in `docs/reference.md`, "Decisions S01 to S04"; S05 and
 18. **Done-moment visits are read from unplaced lines too** ("अभी नहीं हुआ" is unplaced by the rule labeller because of the negation). Code reads her words with `kitchen_words`; the line still goes to "We didn't understand".
 19. **Rule labeller and pans:** it gives no letter for "इसमें", so pan letters come only from named cookware; the thread is code's last pan used. Bedrock may add letters.
 16. **Labeller prompt examples are generated** (by a script, from the rule labeller's own reading plus hand fixes) and checked by tests, but the Hindi and the choice of examples need the user's eye before Bedrock uses them.
+20. **Servings (live pulao, fix before S09):** "4 लोगों के लिए" is labelled `not_about_recipe`, so the saved recipe has no base servings. `servings.py` can read the 4 from her words, but nothing calls it.
+21. **Title (live pulao, fix before S09):** "आज हम मटर पुलाव बनाएंगे" is labelled `not_about_recipe` and is not used as the recipe's title.
+22. **Replaced lines (live pulao, fix before S09):** the corrected salt "दो चम्मच" (S14) still gets card text next to "डेढ़ चम्मच" (S15). A learner could add the salt twice.
+23. **Question wording (live pulao, fix before S09):** questions show internal names to the cook, such as "Check this word (likely_misheard_half)". They need short Hindi or Hinglish wording.
 
 ## Test results
 
-- S08 (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **1498 passed, 1 xfailed** (pictures, S13). Planted errors **132 of 132**. Labeller eval: 27 right, 0 wrong, 3 abstained, 0 invented (unchanged). `ruff check backend tests scripts` clean. No sam, no deploy.
+- S08 (2026-12-19): `.venv/Scripts/python.exe -m pytest tests/unit -o addopts=""`: **1498 passed, 1 xfailed** (pictures, S13). Planted errors **132 of 132**. Labeller eval: 27 right, 0 wrong, 3 abstained, 0 invented (unchanged). `ruff check backend tests scripts` clean. Live run: "S08 result" above.
 - Earlier results: `docs/reference.md`, "Earlier test results".
 
 ## Pending work
