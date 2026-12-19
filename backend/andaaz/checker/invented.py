@@ -313,11 +313,11 @@ def corrections_replace_the_same_ingredient(
             issue = _check_correction(view, full_id, label, with_amounts, whole_recipe)
             if issue:
                 yield issue
-        if _has_an_amount(view, full_id):
+        if has_an_amount(view, full_id):
             with_amounts.append(full_id)
 
 
-def _has_an_amount(view: RecipeView, full_id: str) -> bool:
+def has_an_amount(view: RecipeView, full_id: str) -> bool:
     """Judged by her words first, so a broken label does not hide the amount."""
     label = view.trusted.get(full_id)
     return any(item.amount_words for item in (label.items if label else ())) or any(

@@ -101,3 +101,27 @@ def test_the_only_way_past_the_gate_is_the_build_flag():
     outside = gate.replace(skip_block, "")
     assert "home" in outside.split("count > 0")[1].split("\n")[0]  # the real way in: she has utensils
     assert outside.count("home") == 1  # nothing else leads to home from the gate
+
+
+# ---- the model notice (CLAUDE.md section 8: never removed) ----
+
+def test_the_notice_comes_from_the_api_and_not_from_the_build(tmp_path):
+    files = build_into(tmp_path, dev=False)
+    everything = "\n".join(files.values())
+    assert "MODEL_ON" not in everything and "--model" not in (ROOT / "scripts" / "build_web.py").read_text(encoding="utf-8")
+    assert "model_setting" in files["js/app.js"] and "off" in files["js/notice.js"]
+
+
+def test_the_notice_is_in_every_way_into_recording_and_it_is_never_built_out(tmp_path):
+    files = build_into(tmp_path, dev=False)
+    app = files["js/app.js"]
+    for screen in ("function questions(", "function resumeCard(", "function finishedCard("):
+        body = app.split(screen)[1].split("\nfunction ")[0].split("\nasync function ")[0]
+        assert "modelCard()" in body, screen
+    assert "Groq" in files["js/strings.js"] and "सिडनी" in files["js/strings.js"]
+    assert "modelNoticeFor" in files["js/notice.js"]
+
+
+def test_the_preview_is_not_part_of_the_site(tmp_path):
+    files = build_into(tmp_path, dev=False)
+    assert not any("preview" in name or "serve.py" in name for name in files)

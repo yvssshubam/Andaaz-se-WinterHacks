@@ -60,7 +60,7 @@ test("after a failed Finish, back leads to the card with the other choices, not 
   await phone.tap(S.finish);
   const before = phone.count(FINISH);
   await phone.tap(S.back);
-  assert.ok(phone.button(S.resumeFinish) && phone.button(S.remove), phone.text);
+  assert.ok(phone.button(S.resumeFinish) && phone.button(S.removeAll), phone.text);
   assert.equal(phone.count(FINISH), before);
 });
 
@@ -116,6 +116,7 @@ test("a recipe being made offers no way to go on recording or to delete it", asy
   await phone.visit();
   assert.equal(phone.button(S.resumeContinue), null);
   assert.equal(phone.button(S.remove), null);
+  assert.equal(phone.button(S.removeAll), null);
 });
 
 test("going on after the server has the Finish takes it back there first", async () => {
@@ -165,14 +166,13 @@ test("a finished whole upload has nothing to go on with, and can still be discar
   await phone.tap(S.finish);
   await phone.visit();
   assert.equal(phone.button(S.resumeContinue), null);
-  assert.ok(phone.button(S.remove), phone.text);
+  assert.ok(phone.button(S.removeAll), phone.text);
 });
 
 test("a part is counted once when she comes back to it without a reload", async () => {
   const phone = await uploaded();
   phone.recipe.whole = false;
-  await phone.tap(S.finish);
-  await phone.tap(S.back);
+  await phone.tap(S.finish); // the card that follows Finish already offers to go on
   await phone.tap(S.resumeContinue);
   assert.ok(phone.text.includes(S.partSent(1)) && !phone.text.includes(S.partSent(2)), phone.text);
   assert.ok(phone.button(S.addPart(2)), phone.text);

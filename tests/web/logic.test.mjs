@@ -65,7 +65,7 @@ test("the texts the user approved word for word are unchanged", () => {
   assert.equal(S.gateNote, "बर्तन सेट करना अभी बना नहीं है");
   assert.equal(S.sending, "भेज रहे हैं…");
   assert.equal(S.partNotSent(3), "हिस्सा 3 भेजा नहीं गया");
-  assert.equal(S.discardPart(3), "हिस्सा 3 अभी भेजा नहीं गया है। इसे हटाने पर यह रिकॉर्डिंग मिट जाएगी। पहले भेजे गए हिस्से सुरक्षित रहेंगे।");
+  assert.equal(S.discardPart(3), "हिस्सा 3 अभी भेजा नहीं गया है। इसे हटाने पर यह रिकॉर्डिंग मिट जाएगी। पहले भेजे गए हिस्से सुरक्षित रहेंगे। हटाया हुआ वापस नहीं आ सकता।");
   assert.equal(S.resend, "फिर से भेजें");
   assert.equal(S.partStarted(3), "हिस्सा 3 शुरू हुआ");
   assert.equal(S.resumeTitle(12), "आपकी एक अधूरी रिकॉर्डिंग है (12 मिनट)");

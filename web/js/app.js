@@ -5,7 +5,9 @@ import { PartRecorder } from "./recorder.js";
 import { extensionOf, lengthProblem, minutesToClaim, timerView } from "./recorder-logic.js";
 import { UploadQueue, chunkPlan } from "./queue.js";
 import { Session, shouldFinishNow } from "./session.js";
-import { watchAudioCheck, failureNotice } from "./watch.js";
+import { failureNotice } from "./watch.js";
+import { modelNoticeFor } from "./notice.js";
+import { canLeaveOut, progressKey, screenFor } from "./progress.js";
 import { ERROR_TEXT, S, errorText } from "./strings.js";
 import { IndexedDbStorage, spaceIsLow } from "./storage.js";
 
@@ -31,7 +33,18 @@ function h(tag, attributes = {}, ...children) {
 }
 // The browser writes a null child as the word "null", so what is not there is left out first
 const present = (nodes) => nodes.filter((node) => node != null && node !== false);
-const show = (...nodes) => { root.replaceChildren(...present(nodes)); };
+const show = (...nodes) => {
+  stopPolling();
+  root.replaceChildren(...present(nodes));
+  startPolling(); // only a screen that is now on the page may look again
+  wantsToLook = null; // a block that was built for another screen never starts
+};
+// Said before she records or uploads, whenever a model is on. Every way in uses this one card.
+let modelSetting = null; // what the API said at the gate. Until it says "off", the notice is shown
+const modelCard = () => {
+  const text = modelNoticeFor(modelSetting);
+  return text ? h("div", { class: "card notice" }, h("p", {}, text)) : null;
+};
 const button = (label, onclick, className = "", extra = {}) => h("button", { type: "button", class: className, onclick, ...extra }, label);
 
 let currentRefresh = null; // the screen that wants to redraw when the upload engine changes
@@ -70,7 +83,9 @@ async function gate() {
   show(h("p", {}, S.sending));
   let count;
   try {
-    count = await api.kitchenSetCount(session.cookId());
+    const info = await api.gateInfo(session.cookId());
+    count = info.utensil_count;
+    modelSetting = info.model_setting ?? null;
   } catch {
     show(h("h1", {}, S.appName), h("p", { class: "warn" }, S.gateCheckFailed), button(S.tryAgain, gate));
     return;
@@ -124,10 +139,81 @@ function finishedCard(saved, state) {
   const notice = failureNotice(state);
   const message = h("p", { class: "warn" });
   const open = state.status === "recording";
-  show(h("h1", {}, S.finishedSending), h("p", { class: notice ? "warn" : "note" }, notice ?? S.stillWorking), message,
+  show(h("h1", {}, S.finishedSending), notice ? h("p", { class: "warn" }, notice) : progressBlock(saved, state), message,
+    open && !state.whole ? modelCard() : null,
     open && !state.whole ? button(S.resumeContinue, () => goOn(saved, state, message), "quiet") : null,
-    open ? button(S.remove, () => confirmDiscardAll(saved), "danger") : null,
+    open ? button(S.removeAll, () => confirmDiscardAll(saved), "danger") : null,
     ...startButtons());
+}
+
+// ---- what is happening after Finish ----
+
+let polling = null;
+let wantsToLook = null; // set while a block is being built, started once its screen is shown
+function stopPolling() { if (polling) { clearInterval(polling); polling = null; } }
+function startPolling() {
+  if (!wantsToLook) return;
+  polling = setInterval(wantsToLook, POLL_MS);
+  polling.unref?.(); // in tests only: a timer must not keep node alive
+}
+const POLL_MS = 5000;
+
+// One block that says where the recipe is. It looks again every few seconds, and is redrawn only when
+// something changed, so a tap is never lost to a redraw.
+function progressBlock(saved, firstState) {
+  const block = h("div", { class: "card" });
+  let shown = null;
+  const draw = (state) => {
+    const view = screenFor(state);
+    const key = progressKey(view);
+    if (key === shown) return;
+    shown = key;
+    block.replaceChildren(...present(progressNodes(saved, state, view, () => look())));
+    if (view.kind === "ready") stopPolling();
+  };
+  const look = async () => {
+    try { draw(await api.state(saved.recipe_id)); } catch { /* a missed look is not an error: the next one tries again */ }
+  };
+  draw(firstState);
+  wantsToLook = screenFor(firstState).kind === "ready" ? null : look;
+  return block;
+}
+
+function progressNodes(saved, state, view, lookAgain) {
+  const message = h("p", { class: "warn" });
+  const nodes = [];
+  if (view.kind === "ready") nodes.push(h("p", {}, S.recipeReady), h("p", { class: "note" }, S.recipePageNotBuilt));
+  else if (view.kind === "making") nodes.push(h("p", {}, S.makingRecipe));
+  else if (view.kind === "parts_running") nodes.push(h("p", {}, S.workingOnParts));
+  else if (view.kind === "waiting") nodes.push(h("p", {}, S.waitingForServer));
+  else if (view.kind === "run_failed") {
+    nodes.push(h("p", { class: "warn" }, S.runFailed), message,
+      button(S.tryAgain, () => act(() => api.finish(saved.recipe_id), message, lookAgain)));
+  }
+  for (const part of view.failed) nodes.push(failedPartCard(saved, state, part, message, lookAgain));
+  if (view.failed.length) nodes.push(message);
+  for (const number of view.noSpeech) nodes.push(h("p", { class: "note" }, S.noSpeech(number)));
+  // Not an error: with the model off or out of requests the rules alone make the recipe
+  if (view.rulesOnly) nodes.push(h("p", { class: "note" }, S.rulesOnlyNote));
+  return nodes;
+}
+
+function failedPartCard(saved, state, part, message, lookAgain) {
+  const buttons = [];
+  if (part.retries_left > 0) buttons.push(button(S.retryPart, () => act(() => api.retryPart(saved.recipe_id, part.part_number), message, lookAgain)));
+  if (canLeaveOut(state, part)) buttons.push(button(S.leaveOut, () => act(() => api.leaveOutPart(saved.recipe_id, part.part_number), message, lookAgain), "quiet"));
+  // No Remove here: the server cannot remove one part that has been sent and failed, and a plain
+  // "Remove" next to it would delete the whole recording. That one is labelled "Remove the whole recording".
+  return h("div", { class: "card" }, h("p", { class: "part-failed" }, S.partFailed(part.part_number)),
+    part.retries_left > 0 ? h("p", { class: "note" }, S.retriesLeft(part.retries_left)) : null,
+    canLeaveOut(state, part) ? h("p", { class: "note" }, S.leaveOutNote) : null,
+    h("div", { class: "row" }, ...buttons));
+}
+
+async function act(call, message, lookAgain) {
+  message.textContent = "";
+  try { await call(); } catch { message.textContent = S.errorGeneric; return; }
+  lookAgain();
 }
 
 function countSent(state) {
@@ -181,7 +267,7 @@ function questions(mode) {
   show(h("h1", {}, S.questionsTitle),
     h("div", { class: "card" }, h("p", {}, S.questionEdited), h("div", { class: "row" }, choice(S.no, false), choice(S.yes, true))),
     h("div", { class: "card" }, h("p", {}, S.questionPeople), people),
-    message, go, button(S.back, home, "quiet"));
+    modelCard(), message, go, button(S.back, home, "quiet"));
 }
 
 // ---- part list shared by recording and upload ----
@@ -275,26 +361,10 @@ async function isWhole(saved) {
   try { return (await api.state(saved.recipe_id)).whole; } catch { return true; } // unsure: offer no delete
 }
 
-// After Finish: the server measures the real length of a file the browser could not read. If it is
-// over 60 minutes the part fails, and she is told here with the same words as the browser's check.
+// After Finish the card shows where the recipe is, and the server's check of a file's real length
+// (over 60 minutes) with the same words as the browser's own check.
 async function watchServer(saved) {
-  const message = h("p", { class: "warn" });
-  const actions = h("div", { class: "row" }, button(S.back, home));
-  show(h("h1", {}, S.finishedSending), message, actions);
-  const result = await watchAudioCheck({
-    getState: () => api.state(saved.recipe_id),
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  });
-  if (result.kind === "failed") {
-    message.textContent = result.notice;
-    actions.replaceChildren(button(S.remove, () => confirmDiscardAll(saved), "danger"), button(S.back, home, "quiet"));
-    return; // the recording stays until she decides
-  }
-  if (result.kind === "timeout") {
-    // Not an error and not a lockout: the recipe stays on the resume card.
-    message.className = "note";
-    message.textContent = result.notice;
-  }
+  return openHome({ carryOn: false });
 }
 
 // A part that is on the server but has no copy on this phone: ask once, say what goes.
@@ -497,16 +567,16 @@ function resumeCard(saved, state) {
     if (unsent) { message.textContent = S.resendOrRemove(numberOf(unsent)); return; } // she decides first
     finishFlow();
   };
-  show(h("h1", {}, S.resumeTitle(minutes)), message, failedHere,
+  show(h("h1", {}, S.resumeTitle(minutes)), message, failedHere, modelCard(),
     button(S.resumeContinue, () => goOn(saved, state, message)),
     button(S.resumeFinish, finishHere, "quiet"),
-    button(S.remove, () => confirmDiscardAll(saved), "danger"));
+    button(S.removeAll, () => confirmDiscardAll(saved), "danger"));
 }
 
 function confirmDiscardAll(saved) {
   const message = h("p", { class: "warn" });
   show(h("h1", {}, S.discardAllTitle), h("p", {}, S.discardAllBody), message,
-    button(S.remove, async () => {
+    button(S.removeAll, async () => {
       try {
         await api.discardRecipe(saved.recipe_id);
       } catch (error) {

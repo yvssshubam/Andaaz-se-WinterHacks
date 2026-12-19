@@ -3,7 +3,8 @@
 to stages/{recipe}/part-{nn}.transcribe.json.
 
 Cost: about $0.006 per audio minute (verify Sydney price). A part is never transcribed
-twice by this code: a retry of the same execution finds the same job name.
+twice by this code: a retry of the same execution finds the same job name, and a part tried
+again after its transcript was saved uses that transcript.
 """
 
 import hashlib
@@ -43,6 +44,8 @@ class Transcriber:
     def start(self, event: dict) -> dict:
         part, audio = event["part"], event["audio"]
         recipe_id, part_number = part["recipe_id"], part["part_number"]
+        if part.get("transcribe_key"):
+            return {"job_name": None, "output_key": part["transcribe_key"], "status": "COMPLETED", "polls": 0}
         name = job_name(recipe_id, part_number, event["execution_id"])
         output_key = store.stage_key(recipe_id, part_number, "transcribe")
         arguments = {
@@ -67,6 +70,8 @@ class Transcriber:
 
     def poll(self, event: dict) -> dict:
         part, state = event["part"], event["transcribe"]
+        if state["status"] == "COMPLETED":
+            return state
         polls = state["polls"] + 1
         job = self.client.get_transcription_job(TranscriptionJobName=state["job_name"])["TranscriptionJob"]
         status = job["TranscriptionJobStatus"]

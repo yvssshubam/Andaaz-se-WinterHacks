@@ -13,8 +13,27 @@ Parameters:
   Labeller:
     Type: String
     Default: rules
-    AllowedValues: [rules, stub, bedrock]
-    Description: Which labeller answers. bedrock is not built yet (S06) and fails the part.
+    AllowedValues: [rules, rules_plus_model, stub, bedrock]
+    Description: Which labeller answers. rules_plus_model asks the model about the lines the rules left unplaced. bedrock is not built and fails the part.
+  Joiner:
+    Type: String
+    Default: rules
+    AllowedValues: [rules, model]
+    Description: Who links lines across parts. model adds suggestions to the rules, and code checks every link.
+  SecondOpinion:
+    Type: String
+    Default: unsure
+    AllowedValues: [unsure, rules, model]
+    Description: Who answers before an ingredient is moved to an earlier step. unsure always asks the cook.
+  ModelProvider:
+    Type: String
+    Default: groq
+    AllowedValues: [groq]
+  ModelName:
+    Type: String
+    Default: openai/gpt-oss-120b
+    AllowedValues: [openai/gpt-oss-120b, qwen/qwen3.8-27b]
+    Description: The model behind Labeller, Joiner and SecondOpinion when they are set to use one. Its API key is the SSM SecureString /andaaz-se/groq-api-key, made by hand and never in this template.
   DailyMinutesPerCook:
     Type: Number
     Default: 120
@@ -181,6 +200,12 @@ Resources:
           TABLE_NAME: !Ref Table
           MEDIA_BUCKET: !Ref MediaBucket
           DAILY_MINUTES_PER_COOK: !Ref DailyMinutesPerCook
+          PART_MACHINE_ARN: !Ref PartStateMachine
+          FINISH_MACHINE_ARN: !Ref FinishStateMachine
+          # Only to tell the page whether to show the privacy notice. No permission comes with them.
+          LABELLER: !Ref Labeller
+          JOINER: !Ref Joiner
+          SECOND_OPINION: !Ref SecondOpinion
       Policies:
         - Statement:
             - Effect: Allow
@@ -196,9 +221,13 @@ Resources:
                 - !Sub ${MediaBucket.Arn}/frames/*
                 - !Sub ${MediaBucket.Arn}/clips/*
                 - !Sub ${MediaBucket.Arn}/out/*
+                - !Sub ${MediaBucket.Arn}/drafts/*
             - Effect: Allow
               Action: [s3:ListBucket, s3:ListBucketMultipartUploads]
               Resource: !GetAtt MediaBucket.Arn
+            - Effect: Allow
+              Action: states:StartExecution  # Finish, and trying a failed part again
+              Resource: [!Ref PartStateMachine, !Ref FinishStateMachine]
       FunctionUrlConfig:
         AuthType: NONE  # access control is the per-recipe edit token, checked in code
         Cors:
@@ -369,17 +398,24 @@ Resources:
     DependsOn: LabelLogGroup
     Properties:
       FunctionName: !Sub ${AWS::StackName}-label
-      Description: "Part pipeline: labeller (rules, stub or bedrock, by LABELLER)"
+      Description: "Part pipeline: labeller (rules, or rules plus a model, by LABELLER)"
       CodeUri: backend/
       Handler: functions/label/app.handler
-      Timeout: 30
+      MemorySize: 512
+      Timeout: 600
       Environment:
         Variables:
           TABLE_NAME: !Ref Table
           MEDIA_BUCKET: !Ref MediaBucket
           LABELLER: !Ref Labeller
+          MODEL_PROVIDER: !Ref ModelProvider
+          MODEL_NAME: !Ref ModelName
+          MODEL_KEY_PARAMETER: /andaaz-se/groq-api-key
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/andaaz-se/groq-api-key
             - Effect: Allow
               Action: [dynamodb:UpdateItem]
               Resource: !GetAtt Table.Arn
@@ -416,6 +452,105 @@ Resources:
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject]
               Resource: !Sub ${MediaBucket.Arn}/stages/*
+
+  StartFinishLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-start-finish
+      RetentionInDays: 7
+
+  StartFinishFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: StartFinishLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-start-finish
+      Description: "Last step of every part run: starts the finish run when this was the last part"
+      CodeUri: backend/
+      Handler: functions/start_finish/app.handler
+      MemorySize: 256
+      Timeout: 20
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          FINISH_MACHINE_ARN: !Ref FinishStateMachine
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: states:StartExecution
+              Resource: !Ref FinishStateMachine
+
+  JoinLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-join
+      RetentionInDays: 7
+
+  JoinFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: JoinLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-join
+      Description: "Finish pipeline: links across parts and second opinions"
+      CodeUri: backend/
+      Handler: functions/join/app.handler
+      MemorySize: 1024
+      Timeout: 300
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+          JOINER: !Ref Joiner
+          SECOND_OPINION: !Ref SecondOpinion
+          MODEL_PROVIDER: !Ref ModelProvider
+          MODEL_NAME: !Ref ModelName
+          MODEL_KEY_PARAMETER: /andaaz-se/groq-api-key
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub ${MediaBucket.Arn}/stages/*
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/andaaz-se/groq-api-key
+
+  BuildLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-build
+      RetentionInDays: 7
+
+  BuildFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: BuildLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-build
+      Description: "Finish pipeline: whole-recipe check, lines, phases, steps and questions"
+      CodeUri: backend/
+      Handler: functions/build/app.handler
+      MemorySize: 1024
+      Timeout: 300
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:UpdateItem, dynamodb:BatchWriteItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub ${MediaBucket.Arn}/stages/*
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub ${MediaBucket.Arn}/drafts/*
+
   PartStateMachine:
     Type: AWS::Serverless::StateMachine
     Properties:
@@ -429,6 +564,7 @@ Resources:
         SegmentFunctionArn: !GetAtt SegmentFunction.Arn
         LabelFunctionArn: !GetAtt LabelFunction.Arn
         CheckFunctionArn: !GetAtt CheckFunction.Arn
+        StartFinishFunctionArn: !GetAtt StartFinishFunction.Arn
         TableName: !Ref Table
       Policies:
         - LambdaInvokePolicy: {FunctionName: !Ref BeginFunction}
@@ -437,6 +573,7 @@ Resources:
         - LambdaInvokePolicy: {FunctionName: !Ref SegmentFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref LabelFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref CheckFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref StartFinishFunction}
         - Statement:
             - Effect: Allow
               Action: dynamodb:UpdateItem
@@ -453,6 +590,24 @@ Resources:
                 object: {key: [{prefix: raw/}]}
             InputPath: $.detail
             RetryPolicy: {MaximumRetryAttempts: 2}
+
+  FinishStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub ${AWS::StackName}-finish
+      Type: STANDARD
+      DefinitionUri: backend/statemachines/finish.asl.json
+      DefinitionSubstitutions:
+        JoinFunctionArn: !GetAtt JoinFunction.Arn
+        BuildFunctionArn: !GetAtt BuildFunction.Arn
+        TableName: !Ref Table
+      Policies:
+        - LambdaInvokePolicy: {FunctionName: !Ref JoinFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref BuildFunction}
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt Table.Arn
 
   MonthlyBudget:
     Type: AWS::Budgets::Budget
@@ -487,3 +642,5 @@ Outputs:
     Value: !Ref Table
   PartStateMachineArn:
     Value: !Ref PartStateMachine
+  FinishStateMachineArn:
+    Value: !Ref FinishStateMachine

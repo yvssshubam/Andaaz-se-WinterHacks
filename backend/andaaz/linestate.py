@@ -23,7 +23,7 @@ def save_lines(table, recipe_id: str, part_number: int, lines: list[Line]) -> in
             if old not in keep:
                 batch.delete_item(Key={"pk": pk, "sk": old})
         for line in lines:
-            item = _for_dynamodb(to_plain(line))
+            item = for_dynamodb(to_plain(line))
             batch.put_item(Item={"pk": pk, "sk": store.line_sk(line.line_number),
                                  "part_number": part_number, **item})
     return len(lines)
@@ -44,12 +44,12 @@ def _saved_sort_keys(table, pk: str, first: int) -> list[str]:
             return found
 
 
-def _for_dynamodb(value):
+def for_dynamodb(value):
     """DynamoDB refuses Python floats. Seconds are stored as exact decimals."""
     if isinstance(value, float):
         return Decimal(str(value))
     if isinstance(value, dict):
-        return {name: _for_dynamodb(item) for name, item in value.items()}
+        return {name: for_dynamodb(item) for name, item in value.items()}
     if isinstance(value, list):
-        return [_for_dynamodb(item) for item in value]
+        return [for_dynamodb(item) for item in value]
     return value

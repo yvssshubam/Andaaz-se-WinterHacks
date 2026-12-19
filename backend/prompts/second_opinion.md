@@ -1,12 +1,12 @@
-# Second opinion prompt (Nova Micro, one call before any move)
+# Second opinion prompt (one call before any move)
 
 Before an ingredient is moved to an earlier step, a second, separate call checks the
 labeller's reading. You see only one sentence the cook said, the words the labeller quoted
 as evidence, and one question. You do not see the recipe, the other labels or the reason the
 labeller gave.
 
-Answer by calling the tool `record_answer` once with `yes`, `no` or `unsure`. Its input schema
-is `second_opinion.schema.json`.
+Answer with one JSON object that fits `second_opinion.schema.json` (`yes`, `no` or `unsure`), and nothing
+else.
 
 ## How to answer
 

@@ -45,6 +45,7 @@ RULES = (
     heard.low_confidence_amounts,
     heard.low_confidence_mix_ups,
     heard.labeller_was_unsure,
+    heard.lines_nobody_placed,
     time_tags.labels_place_nothing_twice,
     vessels.pan_letters_agree,
     vessels.transfers_name_what_moves,

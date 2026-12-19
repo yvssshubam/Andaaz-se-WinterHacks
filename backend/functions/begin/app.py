@@ -47,11 +47,12 @@ class Begin:
                 UpdateExpression="SET #status = :processing, execution_id = :me, raw_key = :key",
                 ConditionExpression=(
                     "attribute_exists(pk) AND (attribute_not_exists(execution_id) "
-                    "OR execution_id = :me OR #status = :failed)"
+                    "OR execution_id = :me OR #status IN (:failed, :retrying))"
                 ),
                 ExpressionAttributeNames={"#status": "status"},
                 ExpressionAttributeValues={
                     ":processing": "processing", ":me": execution_id, ":key": key, ":failed": "failed",
+                    ":retrying": "retrying",
                 },
                 ReturnValues="ALL_NEW",
             )

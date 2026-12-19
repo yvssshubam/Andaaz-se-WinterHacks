@@ -5,10 +5,12 @@ from andaaz.second_opinion import (
     Answer,
     BedrockOpinion,
     FixedAnswers,
+    ModelOpinion,
     RuleOpinion,
     from_setting,
     safely_ask,
 )
+from model_fakes import client_with, refusal, reply
 
 
 class Broken:
@@ -72,4 +74,34 @@ def test_the_setting_defaults_to_unsure(monkeypatch):
 
 
 def test_the_question_names_the_ingredient():
-    assert second_opinion.question("जीरा") == "Does this mean she forgot to add जीरा earlier?"
+    assert second_opinion.asked_as("जीरा") == "Does this mean she forgot to add जीरा earlier?"
+
+
+# The model behind SECOND_OPINION=model. Its answers here are hand-written
+
+@pytest.mark.parametrize("fake, expected", [
+    (reply({"answer": "yes"}), Answer.YES),
+    (reply({"answer": "no"}), Answer.NO),
+    (reply({"answer": "unsure"}), Answer.UNSURE),
+    (reply({"answer": "certainly"}), Answer.UNSURE),
+    (reply("yes"), Answer.UNSURE),
+    (refusal(429, retry_after="9999"), Answer.UNSURE),
+    (OSError("no network"), Answer.UNSURE),
+])
+def test_only_a_clear_yes_from_the_model_is_a_yes(fake, expected):
+    opinion = ModelOpinion(lambda: client_with(fake))
+    assert safely_ask(opinion, "अरे जीरा तो पहले डालना था", "पहले डालना था", "जीरा") is expected
+
+
+def test_the_model_sees_one_sentence_and_nothing_else_of_the_recipe():
+    client = client_with(reply({"answer": "yes"}))
+    opinion = ModelOpinion(lambda: client)
+    opinion.ask("अरे जीरा तो पहले डालना था", "पहले डालना था", "जीरा")
+    assert client.fake_send.requests[0]["messages"][1]["content"] == (
+        "Sentence: अरे जीरा तो पहले डालना था\nQuoted words: पहले डालना था\n"
+        "Question: Does this mean she forgot to add जीरा earlier?")
+
+
+def test_the_setting_picks_the_model(monkeypatch):
+    monkeypatch.setenv("SECOND_OPINION", "model")
+    assert isinstance(from_setting(), ModelOpinion)

@@ -38,9 +38,11 @@ node_modules/
 #audio_tests
 local/
 
+
 # ffmpeg binary for the audio Lambda layer (fetched by scripts/fetch_ffmpeg.py)
 layers/ffmpeg/bin/
 
 dist/
 
 tests/fixtures/live_run1/
+tests/eval/live_run1_key.json

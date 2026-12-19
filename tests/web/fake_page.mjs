@@ -43,6 +43,9 @@ export class FakePhone {
     this.failFinish = false;
     this.finishError = null; // a code the server answers Finish with
     this.offline = false; // only for taking Finish back
+    this.gate = null; // a test: what the kitchen-set route answers
+    this.refuse = null; // a test: (path) => true makes that call answer 409
+    this.timers = [];
     const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
     set("localStorage", {
       getItem: (key) => this.saved.get(key) ?? null,
@@ -52,6 +55,8 @@ export class FakePhone {
     set("indexedDB", fakeIndexedDb());
     set("IDBKeyRange", { bound: (from, to) => [from, to] });
     set("fetch", (address, options) => this._answer(address, options));
+    set("setInterval", (run) => { const handle = { run, unref() {} }; this.timers.push(handle); return handle; });
+    set("clearInterval", (handle) => { this.timers = this.timers.filter((t) => t !== handle); });
     set("XMLHttpRequest", class {
       upload = {};
       open() {}
@@ -64,6 +69,7 @@ export class FakePhone {
 
   // Opens the page, as after a reload: the storage and the server stay, the rest starts new.
   async visit() {
+    this.timers = []; // a reload ends every timer of the page before it
     this.root = new FakeElement("main");
     this.page = {
       visibilityState: "visible", createElement: (tag) => new FakeElement(tag), getElementById: () => this.root,
@@ -80,7 +86,7 @@ export class FakePhone {
     this.calls.push(`${options.method} ${path}`);
     let body = {};
     let status = 200;
-    if (path.endsWith("kitchen-set")) body = { utensil_count: 1 };
+    if (this.refuse?.(path)) { status = 409; body = { error: "refused" }; } else if (path.endsWith("kitchen-set")) body = this.gate ?? { utensil_count: 1 };
     else if (path === "/recipes") body = { recipe_id: "a".repeat(32), cook_id: "testcook", edit_token: "token" };
     else if (path.endsWith("/parts")) {
       this.recipe.parts.push({ part_number: 1, status: "uploading", seconds: 359, upload_complete: false });
@@ -92,10 +98,12 @@ export class FakePhone {
       else this.recipe.finish_requested = false;
     } else if (path.endsWith("/finish")) {
       if (this.finishError) { status = 409; body = { error: this.finishError }; } else if (this.failFinish) { status = 409; body = { error: "refused" }; } else this.recipe.finish_requested = true;
-    } else body = structuredClone(this.recipe);
+    } else if (/\/parts\/\d+\/(retry|leave-out)$/.test(path)) body = { status: "recording" };
+    else body = structuredClone(this.recipe);
     return { ok: status < 400, status, json: async () => body };
   }
 
+  async tick() { for (const timer of [...this.timers]) await timer.run(); await pause(10); }
   get text() { return this.root.textContent; }
   button(label) { return this.root.find((e) => e.tag === "button" && e.textContent === label); }
   async tap(label) {

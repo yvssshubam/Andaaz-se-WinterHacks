@@ -1,7 +1,19 @@
 {
-  "Comment": "One uploaded part: audio (a long whole upload is cut into pieces), then per piece Transcribe (hi-IN), segments, labeller, checker. Clips and mark-part-done come in later sessions. Every retry stops after 2.",
-  "StartAt": "Begin",
+  "Comment": "One uploaded part: audio (a long whole upload is cut into pieces), then per piece Transcribe (hi-IN), segments, labeller, checker. A part tried again starts from its saved audio. Then, if she tapped Finish and this was the last part, the finish run starts. Clips come in S13. Every retry stops after 2.",
+  "StartAt": "IsTriedAgain",
   "States": {
+    "IsTriedAgain": {
+      "Type": "Choice",
+      "Comment": "The API sends the saved audio itself when she tries a failed part again. S3 events have no retry field.",
+      "Choices": [
+        {
+          "Variable": "$.retry",
+          "IsPresent": true,
+          "Next": "ProcessPieces"
+        }
+      ],
+      "Default": "Begin"
+    },
     "Begin": {
       "Type": "Task",
       "Resource": "${BeginFunctionArn}",
@@ -254,14 +266,14 @@
           },
           "Label": {
             "Type": "Task",
-            "Comment": "The labeller chosen by the LABELLER setting of the label function (rules, stub or bedrock).",
+            "Comment": "The labeller chosen by the LABELLER setting of the label function (rules, rules_plus_model or stub). With a model it may wait for the model's rate limit, so it has 11 minutes; it gives up on the model well before that.",
             "Resource": "${LabelFunctionArn}",
             "Parameters": {
               "part.$": "$.part",
               "segment.$": "$.segment"
             },
             "ResultPath": "$.label",
-            "TimeoutSeconds": 60,
+            "TimeoutSeconds": 660,
             "Retry": [
               {
                 "ErrorEquals": [
@@ -391,7 +403,44 @@
           "Next": "PartFailed"
         }
       ],
-      "End": true
+      "Next": "StartFinish"
+    },
+    "StartFinish": {
+      "Type": "Task",
+      "Comment": "Every part run asks. Only the last one, after her Finish, starts anything.",
+      "Resource": "${StartFinishFunctionArn}",
+      "Parameters": {
+        "recipe_id.$": "$.audio.pieces[0].part.recipe_id"
+      },
+      "ResultPath": "$.finish",
+      "TimeoutSeconds": 30,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": null,
+          "Next": "FinishNotStarted"
+        }
+      ],
+      "Next": "PartRunDone"
+    },
+    "FinishNotStarted": {
+      "Type": "Succeed",
+      "Comment": "The part itself is read and her tap is saved. The page asks again, and that starts it."
+    },
+    "PartRunDone": {
+      "Type": "Succeed"
     }
   }
 }

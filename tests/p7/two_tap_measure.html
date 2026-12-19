@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P7 two-tap measure (not part of the site)</title>
+<style>
+  body { font: 18px/1.5 system-ui, sans-serif; margin: 1rem; }
+  button { font: inherit; min-height: 3rem; margin: .25rem .25rem .25rem 0; padding: 0 1rem; }
+  input { font: inherit; width: 7rem; min-height: 2.5rem; }
+  pre { white-space: pre-wrap; margin: 0; }
+  .ok { color: #166534; } .bad { color: #b91c1c; }
+  /* Inside the AR view: the cross is the middle of the screen, where the hit-test ray goes */
+  #overlay { position: fixed; inset: 0; display: none; pointer-events: none; }
+  #overlay.on { display: block; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px;
+           border: 3px solid #f59e0b; border-radius: 50%; }
+  #cross.found { border-color: #22c55e; }
+  #cross.out { border-color: #ef4444; }
+  #panel { position: absolute; left: 0; right: 0; bottom: 0; padding: .75rem; background: rgba(255,255,255,.92);
+           pointer-events: auto; }
+</style>
+</head>
+<body>
+<!-- Ruler test for P7 (docs/p7-checklist.md, test 3). It uses the same WebXR hit-test path as the AR
+     utensil capture will, under the same conditions as the measuring design (docs/design/measuring-design.md,
+     "Guiding the angle" and the test plan): a distance of 20 to 30 cm and a camera angle of 30 to 45 degrees
+     above the counter. It only checks how accurate the phone is. It is NOT our measuring method, which is S17.
+     It sends nothing anywhere: no network calls, the numbers stay on this screen. -->
+<h1>P7 two-tap measure</h1>
+<pre id="support">checking...</pre>
+<p><button id="enter" type="button" disabled>Start AR</button></p>
+<p>Ruler value (mm), optional: <input id="ruler" type="number" inputmode="decimal" min="0" step="0.5"></p>
+<pre id="results"></pre>
+
+<div id="overlay">
+  <div id="cross"></div>
+  <div id="panel">
+    <pre id="status">looking for the surface...</pre>
+    <button id="mark" type="button">Mark point</button>
+    <button id="undo" type="button">Undo</button>
+    <button id="exit" type="button">Finish</button>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+// The two bands, from the measuring design: 20 to 30 cm from the phone to the surface, and a camera
+// angle of 30 to 45 degrees above the counter (0 is level, 90 is straight down).
+const DISTANCE_CM = [20, 30];
+const TILT_DEG = [30, 45];
+
+const readings = []; // { mm, first: {tilt, cm}, second: {tilt, cm} }
+let pending = null; // the first point of a pair: { point, tilt, cm }
+let now = null; // what the last frame saw: { point, tilt, cm, inBands }
+let sensorTilt = null; // the phone's motion sensor, shown beside the AR figure to compare
+const recent = []; // [time, x, y, z] over the last 2 seconds, for the steadiness figure
+let session = null;
+
+const within = (value, [low, high]) => value >= low && value <= high;
+const fmt = (point) => `tilt ${point.tilt.toFixed(0)} deg, ${point.cm.toFixed(0)} cm`;
+
+function range(values) {
+  return `${Math.min(...values).toFixed(0)} to ${Math.max(...values).toFixed(0)}`;
+}
+
+function show() {
+  const ruler = parseFloat($("ruler").value);
+  let text = "";
+  readings.forEach((reading, index) => {
+    const off = Number.isFinite(ruler) ? `  (${(reading.mm - ruler >= 0 ? "+" : "") + (reading.mm - ruler).toFixed(1)} from the ruler)` : "";
+    text += `Reading ${index + 1}: ${reading.mm.toFixed(1)} mm${off}\n    first tap: ${fmt(reading.first)}; second tap: ${fmt(reading.second)}\n`;
+  });
+  if (readings.length > 1) {
+    const mms = readings.map((r) => r.mm);
+    const spread = Math.max(...mms) - Math.min(...mms);
+    const mean = mms.reduce((a, b) => a + b, 0) / mms.length;
+    const taps = readings.flatMap((r) => [r.first, r.second]);
+    text += `Mean ${mean.toFixed(1)} mm, spread (largest minus smallest) ${spread.toFixed(1)} mm\n`;
+    text += `Over all taps: tilt ${range(taps.map((t) => t.tilt))} deg, distance ${range(taps.map((t) => t.cm))} cm\n`;
+    if (Number.isFinite(ruler)) {
+      const worst = Math.max(...mms.map((mm) => Math.abs(mm - ruler)));
+      text += `Worst reading is ${worst.toFixed(1)} mm from the ruler: ${worst <= 5 ? "inside 5 mm" : worst < 10 ? "5 to 10 mm, write it down" : "about 1 cm or more"}\n`;
+    }
+  }
+  $("results").textContent = text || "No readings yet.";
+}
+
+// Which way the camera looks, from the AR pose (the phone's own sensors and camera together).
+function cameraTiltDegrees(q) {
+  // rotate (0, 0, -1) by the quaternion, then take how far below level it points
+  const { x, y, z, w } = q;
+  const forwardY = -2 * (y * z - w * x);
+  return Math.asin(Math.max(-1, Math.min(1, -forwardY))) * 180 / Math.PI;
+}
+
+(async () => {
+  let report = `Secure page: ${window.isSecureContext}\nChrome: ${(navigator.userAgent.match(/Chrome\/[\d.]+/) || ["unknown"])[0]}\n`;
+  let supported = false;
+  if (navigator.xr) {
+    try { supported = await navigator.xr.isSessionSupported("immersive-ar"); } catch (error) { report += `error: ${error.message}\n`; }
+  } else report += "navigator.xr is missing\n";
+  $("support").innerHTML = `${report}<span class="${supported ? "ok" : "bad"}">immersive-ar supported: ${supported}</span>`;
+  $("enter").disabled = !supported;
+  show();
+})();
+
+window.addEventListener("deviceorientation", (event) => {
+  if (event.beta != null) sensorTilt = Math.max(0, Math.min(90, 90 - event.beta));
+});
+
+$("enter").addEventListener("click", async () => {
+  if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) {
+    try { await DeviceOrientationEvent.requestPermission(); } catch { /* the AR figure is still shown */ }
+  }
+  const canvas = document.createElement("canvas");
+  const gl = canvas.getContext("webgl", { xrCompatible: true });
+  try {
+    session = await navigator.xr.requestSession("immersive-ar", {
+      requiredFeatures: ["hit-test"],
+      optionalFeatures: ["dom-overlay", "raw-camera-access"],
+      domOverlay: { root: $("overlay") },
+    });
+  } catch (error) {
+    $("support").insertAdjacentHTML("beforeend", `\n<span class="bad">could not start AR: ${error.message}</span>`);
+    return;
+  }
+  const features = session.enabledFeatures ? [...session.enabledFeatures] : [];
+  const rawCamera = features.includes("raw-camera-access");
+  $("support").insertAdjacentHTML("beforeend", `\n<span class="${rawCamera ? "ok" : "bad"}">raw-camera-access granted: ${rawCamera}</span> (S17 needs it; hit-test alone is enough for P7 test 3)`);
+  session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+  const space = await session.requestReferenceSpace("local");
+  const viewer = await session.requestReferenceSpace("viewer");
+  const source = await session.requestHitTestSource({ space: viewer });
+  $("overlay").classList.add("on");
+  pending = null;
+
+  session.requestAnimationFrame(function frame(time, xrFrame) {
+    session.requestAnimationFrame(frame);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, session.renderState.baseLayer.framebuffer);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const hit = xrFrame.getHitTestResults(source)[0];
+    const pose = hit && hit.getPose(space);
+    const eye = xrFrame.getViewerPose(space);
+    now = null;
+    if (pose && eye) {
+      const p = pose.transform.position;
+      const e = eye.transform.position;
+      const tilt = cameraTiltDegrees(eye.transform.orientation);
+      const cm = Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) * 100;
+      now = { point: [p.x, p.y, p.z], tilt, cm, inBands: within(tilt, TILT_DEG) && within(cm, DISTANCE_CM) };
+      recent.push([time, p.x, p.y, p.z]);
+    }
+    while (recent.length && time - recent[0][0] > 2000) recent.shift();
+    let steady = "";
+    if (recent.length > 5) {
+      const mean = [1, 2, 3].map((i) => recent.reduce((a, r) => a + r[i], 0) / recent.length);
+      const wander = Math.max(...recent.map((r) => Math.hypot(r[1] - mean[0], r[2] - mean[1], r[3] - mean[2]))) * 1000;
+      steady = `\nSteadiness over the last 2 s: ${wander.toFixed(1)} mm (hold still)`;
+    }
+    $("cross").className = !now ? "" : now.inBands ? "found" : "out";
+    $("mark").disabled = !(now && now.inBands);
+    const mark = (ok) => (ok ? "OK" : "outside");
+    $("status").textContent = !now ? "Looking for the surface. Move slowly."
+      : `Tilt ${now.tilt.toFixed(0)} deg (need ${TILT_DEG.join(" to ")}): ${mark(within(now.tilt, TILT_DEG))}\n` +
+        `Distance ${now.cm.toFixed(0)} cm (need ${DISTANCE_CM.join(" to ")}): ${mark(within(now.cm, DISTANCE_CM))}\n` +
+        `${pending ? "Now mark the second point." : "Mark the first point."}` +
+        (sensorTilt == null ? "" : `\nMotion sensor tilt: ${sensorTilt.toFixed(0)} deg`) + steady;
+  });
+  session.addEventListener("end", () => { $("overlay").classList.remove("on"); session = null; show(); });
+});
+
+$("mark").addEventListener("click", () => {
+  if (!now || !now.inBands) return; // never outside the two bands
+  const here = { point: now.point, tilt: now.tilt, cm: now.cm };
+  if (!pending) { pending = here; return; }
+  const mm = Math.hypot(...here.point.map((v, i) => v - pending.point[i])) * 1000;
+  readings.push({ mm, first: { tilt: pending.tilt, cm: pending.cm }, second: { tilt: here.tilt, cm: here.cm } });
+  pending = null;
+  show();
+});
+$("undo").addEventListener("click", () => { if (pending) pending = null; else readings.pop(); show(); });
+$("exit").addEventListener("click", () => session && session.end());
+$("ruler").addEventListener("input", () => show());
+</script>
+</body>
+</html>

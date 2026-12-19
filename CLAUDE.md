@@ -17,7 +17,7 @@ Permanent instructions for every Claude Code session on this repo. Keep this fil
 2. In `tasks/S<nn>.md`, mark every task: `[x]` only when implemented **and** verified by a test or a real run; `[~]` with a `Left:` line when partly done; `[-]` with a `Deferred:` line when postponed (and add it to "Deferred features" in `PROJECT_CONTEXT.md`). Fill in the file's "Progress notes" block. Then update the session's Status and Notes in the `TASK.md` table, and "Status at a glance" in `PROJECT_CONTEXT.md`.
 3. Record any decision that changes this file's rules in the "Decision log" in `PROJECT_CONTEXT.md`. Only edit this file if the user agrees.
 4. Keep `PROJECT_CONTEXT.md` lean. If it is over 15 KB, fold session log rows and resolved issues older than the last three sessions into a short "Earlier sessions" summary. Never drop a decision, open issue or test result that still applies.
-5. Commit locally: `git add -A && git commit -m "S<nn>: <what was done>"`. Never push (see section 10).
+5. Tell the user the work is ready to commit, and list the files changed. Never run git commands that change the repo (see section 10).
 6. Tell the user, in two or three lines, what was done and which session (with model and effort) comes next.
 
 **If usage is running low mid-session:** stop at the next point where tests pass, do the end-of-session steps, and mark the session `partial` in the `TASK.md` table, with its Notes and Progress notes saying exactly what is left. A clean handover is worth more than one more feature.
@@ -39,7 +39,7 @@ Serverless and event-driven in AWS Sydney (`ap-southeast-2`), one AWS SAM templa
 | The docs say | Now | Affects |
 | --- | --- | --- |
 | Mumbai (`ap-south-1`); recordings stay in India | **Sydney (`ap-southeast-2`)**, fixed for the project and cannot be changed. Recordings are stored in Australia | Every resource, SDK client and CLI command. Never hard-code another region |
-| Nova through the Asia Pacific cross-Region inference profile | **No cross-Region features for any service.** Call Nova Micro and Nova Lite in-Region with `amazon.nova-micro-v1:0` and `amazon.nova-lite-v1:0` | Labeller, join pass, second opinion, agent (set the model ID and region explicitly in Strands) |
+| Nova through Bedrock | **No Bedrock. The model provider is Groq** (OpenAI-compatible API), behind one client module (`andaaz/model_client.py`). Provider and model come from settings (`MODEL_PROVIDER`, `MODEL_NAME`). The key is the SSM SecureString `/andaaz-se/groq-api-key` (`ap-southeast-2`), read at run time by Lambdas that may read that one parameter only; it never appears in code, tests, logs or git. **Off by default** (`Labeller=rules`, `Joiner=rules`, `SecondOpinion=unsure`). On any failure or rate limit the rules alone stand and uncertain lines become questions: a recipe never fails because of the model. Free limits are per organisation and per model: 10 requests a minute, 100 a day (also 8,000 tokens a minute). With a model on, her transcribed words (never her audio) leave AWS Sydney for Groq | Labeller (`rules_plus_model`), join pass, second opinion. The agent's model is decided in S11 |
 | $5 total budget | **$200 in credits on a Paid plan, with a $20 monthly spend limit that pauses the project when reached** | Section 4 |
 | Checks "before 17 December" | Not done yet. They run first, in Sydney (prerequisites P2 to P4, and the S01 pre-flight) | `TASK.md`, `tasks/S01.md` |
 
@@ -49,8 +49,8 @@ What "no cross-Region features" rules out: inference profile IDs that start with
 - **API:** Lambda function URLs (not API Gateway). Every write carries a per-recipe **edit token**. It is returned once when the recipe is created, DynamoDB stores only its hash, and each function checks it. CORS is set to the site's domain, but it is not access control.
 - **Uploads:** presigned S3 multipart uploads straight from the browser to `raw/{recipe}/part-{nn}.webm`. Links expire in 15 minutes.
 - **Trigger:** S3 sends events to EventBridge, and an EventBridge rule (Object Created under `raw/` only) starts Step Functions. S3 cannot start Step Functions directly.
-- **Part pipeline (Step Functions Standard, one run per part):** audio Lambda (ffmpeg) → Transcribe batch, `hi-IN`, custom vocabulary, polled every 20 s → segmenter (numbered segments S1, S2… at pauses) → labeller (one Bedrock Converse call per part, Nova Micro, structured output) → checker (plain Python) → clips Lambda (candidate frames and short clips at labelled moments) → mark part done.
-- **Finish pipeline:** starts at the later of "Finish tapped" and "last part done". Both the API and the part pipeline's last step try to start it, each only through a DynamoDB conditional update moving `META.status` from `recording` to `processing`, so it never starts twice. Steps: join pass (Nova Micro; may only **add links** between existing labels) → checker on the joined recipe (including a before/after label diff) → agent (Strands Agents on Nova Lite, in Lambda) → loops Lambda (one 4 to 8 s muted loop per phase, reference pictures) → status `review`.
+- **Part pipeline (Step Functions Standard, one run per part):** audio Lambda (ffmpeg) → Transcribe batch, `hi-IN`, custom vocabulary, polled every 20 s → segmenter (numbered segments S1, S2… at pauses) → labeller (rules; with `Labeller=rules_plus_model`, a few small Groq calls for the lines the rules left, structured output) → checker (plain Python) → clips Lambda (candidate frames and short clips at labelled moments) → mark part done.
+- **Finish pipeline:** starts at the later of "Finish tapped" and "last part done". Both the API and the part pipeline's last step try to start it, each only through a DynamoDB conditional update moving `META.status` from `recording` to `processing`, so it never starts twice. Steps: join pass (rules; optionally Groq; may only **add links** between existing labels) → checker on the joined recipe (including a before/after label diff) → agent (Strands Agents in Lambda; model decided in S11) → loops Lambda (one 4 to 8 s muted loop per phase, reference pictures) → status `review`.
 - **Review:** the page polls status. Each answer is saved by the API, which starts a short agent run (apply answers, run the checker, update status). Answers change data only: nothing is re-cut or re-encoded.
 - **Uploaded videos:** same route, capped at 60 minutes. Either all at once (the audio Lambda splits into 5 to 10 minute pieces at pauses with a few seconds of overlap, processed by a Map state) or in parts in a fixed order.
 - **Palm ratio:** MediaPipe Hand Landmarker in a Lambda container image, called by the agent as a tool.
@@ -69,11 +69,11 @@ Reaching $20 in a month **pauses the whole project**, which would take the demo 
 - AWS Budgets alerts at $5, $10 and $15 of actual monthly spend, plus one when forecast monthly spend passes $15.
 - Nothing billed by the hour: no EC2, RDS, NAT gateway, SageMaker endpoint, OpenSearch, or Lambda inside a VPC.
 - The API refuses recordings and uploads over 60 minutes and limits minutes per cook per day.
-- Every Bedrock call sets a maximum number of output tokens. Step Functions retries stop after 2.
+- Every model call sets a maximum number of output tokens, logs its tokens, and waits for `retry-after` only up to a fixed deadline. Step Functions retries stop after 2.
 - Reserved concurrency (2 to 5) on costly functions **only** if `aws lambda get-account-settings` shows a limit well above 100. Otherwise deploy without it and record that in `PROJECT_CONTEXT.md`.
 - CloudWatch log groups keep 7 days. The S3 lifecycle rule handles the 7-day prefixes.
-- **Never re-run Transcribe to debug.** Use saved `stages/` outputs and the fixtures in `tests/fixtures/`. Before any command that starts Transcribe or Bedrock on real audio, state the audio minutes and the estimated cost ($0.006 a minute for Transcribe). Commands that deploy, delete, upload to S3, or start Transcribe, Bedrock, Step Functions or a `scripts/` file always ask the user first; this is enforced by `ask` rules in `.claude/settings.json`, so expect the prompt and explain the cost when it appears.
-- Frame comparison uses Nova Lite, not Claude models. Labeller and join pass use Nova Micro unless the labeller eval (S06) records a different choice.
+- **Never re-run Transcribe to debug.** Use saved `stages/` outputs and the fixtures in `tests/fixtures/`. Before any command that starts Transcribe on real audio, or sends her words to Groq, state the audio minutes and the estimated cost ($0.006 a minute for Transcribe). Commands that deploy, delete, upload to S3, or start Transcribe, a model call, Step Functions or a `scripts/` file always ask the user first; this is enforced by `ask` rules in `.claude/settings.json`, so expect the prompt and explain the cost when it appears.
+- Frame comparison and the agent: the model is decided later, with the user. The labeller and join model is chosen by `tests/eval/model_compare.py` on recorded answers; the default is a placeholder until then.
 
 ## 5. Value-integrity rules (never weaken)
 
@@ -145,6 +145,7 @@ docs/design/             the two design docs (read by section only)
 - Unit tests never call AWS. They use fixtures. Live AWS checks go in `scripts/` and are run on purpose.
 - No AWS keys in the browser. One IAM role per Lambda with least privilege.
 - UI copy for the cook is short, in Hindi or Hinglish where the design shows it, and never shows a number she did not give unless it is marked approximate.
+- Whenever a model is on, the site tells her before she records or uploads that her transcribed words (never her audio) are sent to Groq outside AWS Sydney. This notice is never removed.
 
 ## 9. Using Claude Code efficiently (Claude Pro plan)
 
@@ -158,5 +159,5 @@ docs/design/             the two design docs (read by section only)
 ## 10. Git and GitHub
 
 - **Only the user pushes to GitHub.** Claude never runs `git push`, never creates or merges pull requests, never creates repositories or releases, and never changes remotes to push somewhere else. This is enforced by deny rules in `.claude/settings.json`; do not try another form of the command to get around them.
-- Claude commits locally at the end of each session (and at safe checkpoints). When work is ready to share, tell the user it is committed and that they can push it themselves.
+- Claude never commits. The user commits and pushes. When work is ready to share, tell the user it is ready to commit.
 - Never rewrite history the user may already have pushed (no `git push --force`, no rebasing or amending pushed commits).

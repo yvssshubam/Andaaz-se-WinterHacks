@@ -9,7 +9,10 @@ import re
 PART_WIDTH = 2
 LINE_WIDTH = 4
 CLIP_WIDTH = 3
-QUESTION_WIDTH = 2
+# Every question is kept until S11 picks which to ask, and an hour of cooking can have over 99
+QUESTION_WIDTH = 3
+PHASE_WIDTH = 2
+STEP_WIDTH = 3
 
 
 def _padded(prefix: str, number: int, width: int) -> str:
@@ -40,6 +43,14 @@ def clip_sk(clip_number: int) -> str:
 
 def question_sk(question_number: int) -> str:
     return _padded("QUESTION", question_number, QUESTION_WIDTH)
+
+
+def phase_sk(phase_number: int) -> str:
+    return _padded("PHASE", phase_number, PHASE_WIDTH)
+
+
+def step_sk(step_number: int) -> str:
+    return _padded("STEP", step_number, STEP_WIDTH)
 
 
 def vessel_sk(letter: str) -> str:
@@ -89,7 +100,8 @@ def raw_extension(key: str) -> str:
 
 def recipe_prefixes(recipe_id: str) -> list[str]:
     """Every S3 prefix that can hold something of this recipe. Discarding deletes them all."""
-    return [f"{folder}/{recipe_id}/" for folder in ("raw", "audio", "stages", "frames", "clips", "out")]
+    return [f"{folder}/{recipe_id}/" for folder in
+            ("raw", "audio", "stages", "frames", "clips", "out", "drafts")]
 
 
 def audio_key(recipe_id: str, part_number: int) -> str:
@@ -100,6 +112,16 @@ def stage_key(recipe_id: str, part_number: int, stage: str) -> str:
     """Saved output of one pipeline stage, e.g. stage="segments" gives
     stages/{recipe}/part-01.segments.json. Any step can be re-run from these."""
     return f"stages/{recipe_id}/part-{part_number:0{PART_WIDTH}d}.{stage}.json"
+
+
+def recipe_stage_key(recipe_id: str, stage: str) -> str:
+    """The same for a stage of the whole recipe: stages/{recipe}/recipe.joined.json."""
+    return f"stages/{recipe_id}/recipe.{stage}.json"
+
+
+def draft_key(recipe_id: str) -> str:
+    """The unpublished recipe. A private prefix: CloudFront has no route to drafts/."""
+    return f"drafts/{recipe_id}/draft.json"
 
 
 def parse_raw_key(key: str) -> tuple[str, int]:

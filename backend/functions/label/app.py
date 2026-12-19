@@ -4,10 +4,13 @@ The answer is not trusted here. The check step reads it, and nothing is used bef
 it passes the checker.
 """
 
+import logging
 import os
 
 import boto3
 from andaaz import labeller, partstate, stages, store
+
+logging.getLogger().setLevel(logging.INFO)  # the tokens of every model call are logged
 
 
 class Labelling:

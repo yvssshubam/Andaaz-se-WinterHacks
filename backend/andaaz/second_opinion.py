@@ -7,10 +7,11 @@ clear yes means she is asked instead: a wrong answer, an error or a broken reply
 all count as unsure.
 
 SECOND_OPINION (environment variable) picks the answerer:
-- unsure: always unsure, so every move becomes a question (default while Bedrock
-  is blocked; the user's decision D1 in S07).
+- unsure: always unsure, so every move becomes a question (default; the user's decision
+  D1 in S07).
 - rules: a word-rule reading. It shares word tables with the rule labeller, so it
   is not an independent opinion. For tests and demos only.
+- model: the model set in model_client.py. No answer from it counts as unsure.
 - bedrock: Nova Micro. NOT BUILT YET: it raises.
 """
 
@@ -18,13 +19,14 @@ import os
 from enum import StrEnum
 from typing import Protocol
 
+from andaaz import model_client
 from andaaz.rules import labeller_words as words
 from andaaz.rules import number_words as numbers
 from andaaz.text import match_key
 
 SETTING = "SECOND_OPINION"
 DEFAULT = "unsure"
-CHOICES = ("unsure", "rules", "bedrock")
+CHOICES = ("unsure", "rules", "model", "bedrock")
 ALSO = frozenset(match_key(word) for word in ("भी", "bhi"))
 
 
@@ -38,7 +40,7 @@ class SecondOpinion(Protocol):
     def ask(self, sentence: str, quoted_words: str, ingredient: str) -> str: ...
 
 
-def question(ingredient: str) -> str:
+def asked_as(ingredient: str) -> str:
     return f"Does this mean she forgot to add {ingredient} earlier?"
 
 
@@ -96,6 +98,27 @@ class RuleOpinion:
         return Answer.UNSURE
 
 
+class ModelOpinion:
+    """One small question per move: her sentence, the quoted words and the ingredient. An error is
+    not caught here: safely_ask turns it into unsure, so she is asked instead."""
+
+    WAIT_SECONDS = 60  # for all the questions of one recipe
+    MAX_OUTPUT_TOKENS = 300
+
+    def __init__(self, make_client=model_client.from_settings):
+        self._make_client, self._client, self._deadline = make_client, None, 0.0
+
+    def ask(self, sentence: str, quoted_words: str, ingredient: str) -> str:
+        if self._client is None:
+            self._client = self._make_client()
+            self._deadline = self._client.deadline(self.WAIT_SECONDS)
+        text = f"Sentence: {sentence}\nQuoted words: {quoted_words}\nQuestion: {asked_as(ingredient)}"
+        return self._client.ask(
+            "second_opinion", model_client.read_prompt("second_opinion"), text,
+            model_client.read_schema("second_opinion"), self.MAX_OUTPUT_TOKENS, self._deadline,
+        )["answer"]
+
+
 class BedrockOpinion:
     def ask(self, sentence: str, quoted_words: str, ingredient: str) -> str:
         raise NotImplementedError("the Bedrock second opinion is not built yet; Bedrock is blocked")
@@ -118,4 +141,5 @@ def chosen() -> str:
 
 
 def from_setting() -> SecondOpinion:
-    return {"unsure": AlwaysUnsure, "rules": RuleOpinion, "bedrock": BedrockOpinion}[chosen()]()
+    return {"unsure": AlwaysUnsure, "rules": RuleOpinion, "model": ModelOpinion,
+            "bedrock": BedrockOpinion}[chosen()]()

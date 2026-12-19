@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P7 phone check (not part of the site)</title>
+<style>
+  body { font: 18px/1.5 system-ui, sans-serif; margin: 1rem; }
+  #band { height: 3rem; border: 2px solid #444; position: relative; margin: 1rem 0; }
+  #green { position: absolute; top: 0; bottom: 0; background: #bbf7d0; }
+  #dot { position: absolute; top: 0; bottom: 0; width: .5rem; background: #444; }
+  button { font: inherit; min-height: 3rem; margin: .25rem 0; }
+  pre { white-space: pre-wrap; }
+  .ok { color: #166534; } .bad { color: #b91c1c; }
+</style>
+</head>
+<body>
+<!-- Checks for P7 only (docs/p7-checklist.md). It sends nothing anywhere and is not the AR capture. -->
+<h1>P7 phone check</h1>
+
+<h2>1. AR support</h2>
+<pre id="support">checking...</pre>
+
+<h2>4. Tilt band (hold the phone upright, like taking a photo)</h2>
+<button id="start" type="button">Start the tilt sensor</button>
+<p>Camera angle above the counter: <b id="angle">-</b> degrees (target 30 to 45)</p>
+<div id="band"><div id="green"></div><div id="dot"></div></div>
+<p id="held"></p>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const line = (text, ok) => `<span class="${ok ? "ok" : "bad"}">${text}</span>\n`;
+
+(async () => {
+  let report = `Secure page: ${window.isSecureContext}\n`;
+  report += `Chrome: ${(navigator.userAgent.match(/Chrome\/[\d.]+/) || ["unknown"])[0]}\n`;
+  if (!navigator.xr) {
+    report += "navigator.xr is missing: WebXR is not available here\n";
+    $("support").textContent = report;
+    return;
+  }
+  let supported = false;
+  try { supported = await navigator.xr.isSessionSupported("immersive-ar"); } catch (error) { report += `error: ${error.message}\n`; }
+  $("support").innerHTML = `${report.replace(/</g, "&lt;")}${line(`immersive-ar supported: ${supported}`, supported)}`;
+})();
+
+// The camera looks along the back of the phone. Held upright it looks level (0 degrees to the
+// counter), held flat face up it looks straight down (90 degrees). beta is 90 upright and 0 flat,
+// so the camera angle above the counter plane is 90 minus beta.
+const LOW = 30, HIGH = 45;
+$("green").style.left = `${LOW / 90 * 100}%`;
+$("green").style.width = `${(HIGH - LOW) / 90 * 100}%`;
+let inBandSince = null;
+function onTilt(event) {
+  if (event.beta == null) return;
+  const angle = Math.max(0, Math.min(90, 90 - event.beta));
+  $("angle").textContent = angle.toFixed(0);
+  $("dot").style.left = `calc(${angle / 90 * 100}% - .25rem)`;
+  const inside = angle >= LOW && angle <= HIGH;
+  if (inside && inBandSince === null) inBandSince = performance.now();
+  if (!inside) inBandSince = null;
+  $("held").textContent = inside ? `In the band for ${((performance.now() - inBandSince) / 1000).toFixed(1)} s` : "Outside the band";
+}
+$("start").addEventListener("click", async () => {
+  if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) {
+    await DeviceOrientationEvent.requestPermission();
+  }
+  window.addEventListener("deviceorientation", onTilt);
+  $("start").disabled = true;
+});
+</script>
+</body>
+</html>

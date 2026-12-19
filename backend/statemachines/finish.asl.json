@@ -1,0 +1,193 @@
+{
+  "Comment": "After Finish: join the parts, build and save the whole recipe, then review. Started once per attempt (andaaz/finishing.py). Every step can be repeated safely; every retry stops after 2; every error ends in status finish_failed.",
+  "StartAt": "Join",
+  "States": {
+    "Join": {
+      "Type": "Task",
+      "Comment": "Links across parts, then the second opinions. The only step here that may ask a model.",
+      "Resource": "${JoinFunctionArn}",
+      "Parameters": {
+        "recipe_id.$": "$.recipe_id",
+        "attempt.$": "$.attempt",
+        "parts.$": "$.parts",
+        "missing_parts.$": "$.missing_parts"
+      },
+      "ResultPath": "$.joined",
+      "TimeoutSeconds": 330,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkFinishFailed"
+        }
+      ],
+      "Next": "Build"
+    },
+    "Build": {
+      "Type": "Task",
+      "Comment": "Whole-recipe check, lines, pans, phases, steps, grams, questions. Plain code.",
+      "Resource": "${BuildFunctionArn}",
+      "Parameters": {
+        "recipe_id.$": "$.recipe_id",
+        "attempt.$": "$.attempt",
+        "joined_key.$": "$.joined.joined_key"
+      },
+      "ResultPath": "$.built",
+      "TimeoutSeconds": 330,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkFinishFailed"
+        }
+      ],
+      "Next": "AgentNotBuiltYet"
+    },
+    "AgentNotBuiltYet": {
+      "Type": "Pass",
+      "Comment": "S11 puts the agent here. Until then the questions are saved as the checker made them.",
+      "Result": "agent not built yet",
+      "ResultPath": "$.agent",
+      "Next": "ReadyForReview"
+    },
+    "ReadyForReview": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${TableName}",
+        "Key": {
+          "pk": {
+            "S.$": "$.pk"
+          },
+          "sk": {
+            "S": "META"
+          }
+        },
+        "UpdateExpression": "SET #s = :to",
+        "ConditionExpression": "#s = :processing AND finish_attempt = :attempt",
+        "ExpressionAttributeNames": {
+          "#s": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":to": {
+            "S": "review"
+          },
+          ":processing": {
+            "S": "processing"
+          },
+          ":attempt": {
+            "N.$": "States.Format('{}', $.attempt)"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkFinishFailed"
+        }
+      ],
+      "Next": "FinishDone"
+    },
+    "FinishDone": {
+      "Type": "Succeed"
+    },
+    "MarkFinishFailed": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${TableName}",
+        "Key": {
+          "pk": {
+            "S.$": "$.pk"
+          },
+          "sk": {
+            "S": "META"
+          }
+        },
+        "UpdateExpression": "SET #s = :to, finish_failure = :why",
+        "ConditionExpression": "#s = :processing AND finish_attempt = :attempt",
+        "ExpressionAttributeNames": {
+          "#s": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":to": {
+            "S": "finish_failed"
+          },
+          ":processing": {
+            "S": "processing"
+          },
+          ":attempt": {
+            "N.$": "States.Format('{}', $.attempt)"
+          },
+          ":why": {
+            "S.$": "$.error.Error"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": null,
+          "Next": "FinishFailed"
+        }
+      ],
+      "Next": "FinishFailed"
+    },
+    "FinishFailed": {
+      "Type": "Fail",
+      "Error": "FinishPipelineFailed",
+      "Cause": "See finish_failure on the recipe's META item, and the logs of the join and build functions"
+    }
+  }
+}

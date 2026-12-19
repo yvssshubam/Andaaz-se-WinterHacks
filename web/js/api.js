@@ -23,7 +23,8 @@ export class Api {
     return answer;
   }
 
-  kitchenSetCount(cookId) { return this._call("GET", `/cooks/${cookId}/kitchen-set`).then((a) => a.utensil_count); }
+  // { utensil_count, model_setting }: the second says whether the privacy notice is needed
+  gateInfo(cookId) { return this._call("GET", `/cooks/${cookId}/kitchen-set`); }
   createRecipe(body) { return this._call("POST", "/recipes", body); }
   state(recipeId) { return this._call("GET", `/recipes/${recipeId}`); }
   discardRecipe(recipeId) { return this._call("DELETE", `/recipes/${recipeId}`); }
@@ -32,6 +33,8 @@ export class Api {
   complete(recipeId, number, etags) { return this._call("POST", `/recipes/${recipeId}/parts/${number}/complete`, { etags }); }
   discardLast(recipeId) { return this._call("DELETE", `/recipes/${recipeId}/parts/last`); }
   finish(recipeId) { return this._call("POST", `/recipes/${recipeId}/finish`); }
+  retryPart(recipeId, number) { return this._call("POST", `/recipes/${recipeId}/parts/${number}/retry`); }
+  leaveOutPart(recipeId, number) { return this._call("POST", `/recipes/${recipeId}/parts/${number}/leave-out`); }
   takeBackFinish(recipeId) { return this._call("DELETE", `/recipes/${recipeId}/finish`); }
 }
 

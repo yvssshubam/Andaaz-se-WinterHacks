@@ -397,13 +397,13 @@ def test_nothing_secret_reaches_the_log(env, caplog):
 
 # ---- her kitchen set, for the "set up first" check ----
 
-def test_the_kitchen_set_route_gives_a_count_and_nothing_else(env):
+def test_the_kitchen_set_route_gives_a_count_and_the_model_setting_and_nothing_else(env):
     api = make_api(env)
-    assert call(api, "GET", "/cooks/cook-12345678/kitchen-set") == (200, {"utensil_count": 0})
+    assert call(api, "GET", "/cooks/cook-12345678/kitchen-set") == (200, {"utensil_count": 0, "model_setting": "on"})
     for utensil in ("a", "b"):
         env[0].put_item(Item={"pk": store.cook_pk("cook-12345678"), "sk": store.utensil_sk(utensil), "name": "badi katori"})
     env[0].put_item(Item={"pk": store.cook_pk("cook-12345678"), "sk": store.PROFILE_SK})
-    assert call(api, "GET", "/cooks/cook-12345678/kitchen-set") == (200, {"utensil_count": 2})
+    assert call(api, "GET", "/cooks/cook-12345678/kitchen-set") == (200, {"utensil_count": 2, "model_setting": "on"})
     assert call(api, "GET", "/cooks/x/kitchen-set")[0] == 400
 
 

@@ -118,3 +118,17 @@ def labeller_was_unsure(view: RecipeView) -> Iterable[Issue]:
             yield view.issue("labeller_unsure", Level.QUESTION, full_id,
                              "The labeller could not tell what this line means.",
                              words={"her_words": view.segments[full_id].text})
+
+
+def lines_nobody_placed(view: RecipeView) -> Iterable[Issue]:
+    """Lines neither the rules nor the model could place, and that may hold something for the
+    pan. One question each, unless an amount in the line is asked about already."""
+    for full_id in view.ids:
+        if full_id not in view.settings.ask_about or full_id in view.labels:
+            continue
+        if any(reading.status in {ReadingStatus.SUSPECT, ReadingStatus.UNPARSED}
+               and not is_settled(view, full_id, reading) for reading in view.readings(full_id)):
+            continue
+        yield view.issue("labeller_unsure", Level.QUESTION, full_id,
+                         "Nobody could place this line, and it may hold an ingredient.",
+                         words={"her_words": view.segments[full_id].text})

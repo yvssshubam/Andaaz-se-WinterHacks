@@ -1,0 +1,48 @@
+"""Finish pipeline, step 2: builds the recipe from the joined parts, checks it and saves it.
+
+Plain code, no model. Running it again gives the same recipe and writes only what is different.
+"""
+
+import logging
+import os
+
+import boto3
+from andaaz import stages, store
+from andaaz.draft import build_draft, to_saved
+from andaaz.recipe_items import RecipeSaver, read_current_meta
+from andaaz.saved_parts import from_saved
+
+log = logging.getLogger()
+log.setLevel(logging.INFO)
+
+SAVE_SECONDS = 240  # of the function's 300
+
+
+class Building:
+    def __init__(self, table, s3, bucket: str, make_saver=None):
+        self.table, self.s3, self.bucket = table, s3, bucket
+        self.make_saver = make_saver or (lambda: RecipeSaver(table, SAVE_SECONDS))
+
+    def run(self, event: dict) -> dict:
+        recipe_id, attempt = event["recipe_id"], event["attempt"]
+        meta = read_current_meta(self.table, recipe_id, attempt)
+        recipe = from_saved(stages.read_json(self.s3, self.bucket, event["joined_key"]))
+        tapped = meta.get("servings_answer")
+        draft = build_draft(recipe, edited=bool(meta.get("edited")),
+                            tapped_servings=int(tapped) if tapped is not None else None)
+        key = store.draft_key(recipe_id)
+        stages.write_json(self.s3, self.bucket, key, to_saved(draft))
+        counts = self.make_saver().save(recipe_id, attempt, draft, key, recipe.join_model_status)
+        return {"draft_key": key, "step_count": len(draft.plan.steps),
+                "phase_count": len(draft.plan.phases), "question_count": len(draft.questions), **counts}
+
+
+_building = None
+
+
+def handler(event, context):
+    global _building
+    if _building is None:
+        table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
+        _building = Building(table, boto3.client("s3"), os.environ["MEDIA_BUCKET"])
+    return _building.run(event)

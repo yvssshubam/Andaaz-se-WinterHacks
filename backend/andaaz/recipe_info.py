@@ -326,12 +326,15 @@ def _empty_title() -> Issue:
 def _servings(view: RecipeView) -> tuple[Servings | None, Issue | None]:
     if view.settings.servings_answer:
         return answered_servings(view.settings.servings_answer), None
-    base, stated = base_servings(view), stated_servings(view)
+    tapped = view.settings.tapped_servings
+    base, stated = base_servings(view, tapped), stated_servings(view)
     if base is not None or not stated:
         return base, None
     choices = tuple(dict.fromkeys(choice for said in stated for choice in said.choices))
+    if tapped is not None:
+        choices = tuple(dict.fromkeys((*choices, str(tapped))))
     first = stated[0]
-    agreed = len({(said.low, said.high, said.unit) for said in stated}) == 1
+    agreed = tapped is None and len({(said.low, said.high, said.unit) for said in stated}) == 1
     return None, view.issue(
         SERVINGS_NOT_CLEAR, Level.QUESTION, first.segment_id,
         f"servings not set: {', '.join(said.doubt or 'clear' for said in stated)}",

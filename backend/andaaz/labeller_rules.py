@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 
 from andaaz.contracts import ReadingStatus, Segment
+from andaaz.findings import sentence_is_risky
 from andaaz.numbers import is_taken_back, is_the_amount_taken_back, read_amounts
 from andaaz.recipe_info import gives_recipe_info
 from andaaz.rules import labeller_words as words
@@ -444,6 +445,58 @@ class _Sentence:
             else:
                 runs.append([position])
         return [tuple(run) for run in runs]
+
+
+@dataclass(frozen=True)
+class LineFacts:
+    """What the word tables know about one line, for judging a model's suggestion."""
+
+    off_limits: str | None  # why only she, or a fixed rule, may say what this line means
+    verbs: frozenset[int]  # positions of words that are a verb in the tables
+    puts_something_in: bool
+    has_number: bool
+    may_hold_an_ingredient: bool  # an amount, an add, or a risky ingredient
+    pan_words: list[int]  # "kukar mein", "isme"
+
+
+def line_facts(segment: Segment) -> LineFacts:
+    sentence = _Sentence(segment)
+    adds = any(group.kind in ADDING_KINDS for group in sentence.groups)
+    amount = bool(sentence.amounts or sentence.taken_back or sentence.unsure_reading)
+    return LineFacts(
+        off_limits=_off_limits(sentence),
+        verbs=frozenset(p for p in sentence.positions
+                        if sentence.classes[p] in {"verb", "bare_verb", "state", "kar", "aux", "ho"}),
+        puts_something_in=adds,
+        has_number=amount or bool(sentence.numbers),
+        may_hold_an_ingredient=amount or adds or sentence_is_risky(sentence.keys),
+        pan_words=sentence.where("isme", "cookware"),
+    )
+
+
+def names_in_cue(segment: Segment, positions: list[int]) -> set[str]:
+    """Words of a cue that name what is cooking: the jeera in "jab jeera chatakne lage"."""
+    return _named_in_cue(_Sentence(segment), positions)
+
+
+def _off_limits(sentence: _Sentence) -> str | None:
+    if sentence.taken_back or _opens_correction(sentence) or sentence.has("correction"):
+        return "she_corrects_something"
+    if sentence.unsure_reading:
+        return "amount_not_certain"
+    for word_class, reason in (("negation", "she_says_not"), ("hedge", "she_is_not_sure"),
+                               ("gesture", "amount_by_gesture"), ("aise", "shown_by_hand"),
+                               ("forgot", "she_forgot_something"), ("lentil_or_add", "dal_or_daal")):
+        if sentence.has(word_class):
+            return reason
+    if sentence.condition or sentence.unknown_condition:
+        return "only_under_a_condition"
+    if _later_words(sentence) or _earlier_words(sentence) or _overnight_words(sentence) or \
+            sentence.where_key(words.WAS):
+        return "another_time"
+    if any(sentence.tense(group) == "future" for group in sentence.groups):
+        return "another_time"
+    return None
 
 
 def label_segments(segments: Sequence[Segment], error_text: str | None = None) -> dict:

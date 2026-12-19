@@ -1,6 +1,6 @@
 # TASK.md: Andaaz Se build roadmap
 
-Sessions run strictly in order unless "Depends on" allows otherwise. Each session is sized to fit in one Claude Pro 5-hour window.
+Sessions run strictly in the order of the table below (changed on 2026-12-19, see "Build order") unless "Depends on" allows otherwise. Each session is sized to fit in one Claude Pro 5-hour window.
 
 **This file is only the index.** Each session's full plan (objective, tasks, outputs, done criteria) is in `tasks/S<nn>.md`. At the start of a session, read this table, then open only the file for the first session that is not done. Tick its tasks in that file; update its status here.
 
@@ -24,7 +24,7 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | # | Session | Model | Effort | Status | Notes |
 | --- | --- | --- | --- | --- | --- |
 | S00 | Planning files and repo | Opus | high | done | Planning files, settings and hooks |
-| S01 | Scaffold, SAM foundation, core API | Sonnet | medium | partial | Code, tests, template built and validated. Pre-flight and deploy left |
+| S01 | Scaffold, SAM foundation, core API | Sonnet | medium | partial | Code, tests, template built and validated. The Bedrock check is no longer needed (Groq replaces Bedrock). P3 and P4 done; deploy and the Sydney pre-flight left |
 | S02 | Data contracts and Hindi number parser | Opus | high | done | Also built the segmenter logic that S04 wires up |
 | S03 | Checker core and planted-error suite | Opus | high | done | Vessel, time tag, texture, sensitive and picture rules wait for S07, S08, S13 |
 | S04 | Part pipeline: audio, Transcribe, segmenter | Sonnet | medium | done | Deployed and run live (33 s). Stub labeller and checker included. Presigned-link bug from S01 fixed. Not committed (user's instruction) |
@@ -33,15 +33,22 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | S07 | Pans, done moments and out-of-order logic | Opus | high | done | Timeline, pans, done moments, second opinion interface, checker rules; 911 tests, planted 109/109. Not committed (no git) |
 | S08 | Rule-table features and the grams engine | Sonnet | medium | done | Sensitive amounts, dish context, misheard rules, weight and fill tables, grams, sizes, servings, texture; size statements, vessel links; card display rule, fill habit; 1498 tests, planted 132/132. Built on Opus. Deployed and live 2026-12-19 (pulao: 54 s, 27 lines, 2 questions, same as local). Grams and card not called live until S10. Open issues 20 to 23 fixed locally 2026-12-19, not deployed |
 | S09 | Recording in parts and uploads | Sonnet | medium | partial | Built and deployed; live runs 1 and 2 passed 2026-12-19. Left: the 12 minute split run and the phone checks (P5) |
-| S10 | Finish pipeline, join pass, phases and steps | Sonnet | medium | partial | Built on Opus 5.5. Step 1 of 6 (S09 fixes A to E) done locally, waiting for the user's deploy and split test. Steps 2 to 6 left |
+| S10 | Finish pipeline, join pass, phases and steps | Sonnet | medium | partial | Built on Opus 5.5. Steps 1 to 5 of 6 done locally (finish trigger, join, phases and steps, build and save; Groq behind settings, off by default). Not deployed. Step 6 done locally: the page calls the real API with the two new fields (`model`, `no_speech`, `model_setting`), but has never run against the deployed stack (tested against a fake server only). Left: deploy, a live run to `review`, the model comparison (you run it). Next: `docs/deploy-runbook.md`, then P7, then S17 |
+| S17 | AR utensil capture (WebXR and OpenCV.js) | Opus | high | todo | Moved up on 2026-12-19: runs right after S10, before S12a. Follows P7 (pass or fail). Sends nothing to the API until S12a |
+| S12a | Utensil setup, kitchen set, dictionary (storage and API) | Sonnet | medium | todo | Split from S12 on 2026-12-19. Takes the AR result from S17 |
 | S11 | The agent: prompt, tools, guardrails, question flow | Opus | medium | todo | |
-| S12 | Review screen, utensil setup, kitchen set, dictionary | Sonnet | medium | todo | |
+| S12b | Review screen, question card, publish, CLAUDE.md trim | Sonnet | medium | todo | Split from S12 on 2026-12-19 |
 | S13 | Frames, clips, phase loops, frame picking | Sonnet | medium | todo | |
 | S14 | MediaPipe container and raw hand and rim measurement | Sonnet | medium | todo | |
 | S15 | Palm-ratio maths and kitchen-set matching | Opus | high | todo | |
 | S16 | Recipe card, learner view, cook mode, publish | Sonnet | medium | todo | |
-| S17 | AR utensil capture (WebXR and OpenCV.js) | Opus | high | todo | |
 | S18 | Full test plan, budget audit, demo and write-up | Sonnet | medium | todo | |
+
+**Build order** (user approved 2026-12-19): S10, **S17**, S12a, S11, S12b, S13, S14, S15, S16, S18. The table is in this order.
+- AR utensil measurement moves up because it needs only the page and API skeleton from S09 and S10 and the size logic from S08. It does not need the agent (S11), frames (S13) or the hand (S14, S15).
+- S12 is split. S12a (utensil setup, kitchen set, `UTENSIL#` and `DICT#`) comes right after S17 and takes its result. S12b (review screen, question card, publish, `CLAUDE.md` trim) needs the agent, so it follows S11.
+- S17 follows P7 (your phone tests, `docs/p7-checklist.md`). AR is never dropped: if P7 fails, S17 still builds and tests the geometry core on synthetic ellipses, records the failure and the phone model, and stops to ask you about the live part. The S12a work goes ahead either way.
+- Nothing was removed or stubbed by the move. S17 tasks that need an API route stay open (`[~]`, with `Left:`) until S12a.
 
 **Why this split:**
 - **Opus** (7 sessions) goes where a mistake produces a believable wrong recipe instead of a crash: the data contracts, the number parser, the checker, the prompts, the state logic for pans and time, the agent's guardrails, palm-ratio geometry, and AR geometry. Opus also writes the tests for those parts, so the Sonnet sessions that build around them are verified by those tests.
@@ -49,9 +56,11 @@ Each session file ends with a "Progress notes" block that the session fills in b
 
 **Mapping to the agreed build order (A: "Build order and fallbacks"):**
 - Day 1 = S01 to S06
-- Day 2 = S07 to S12
-- Day 3 = S13 to S17, with AR last
+- Day 2 = S07 to S11 (original plan)
+- Day 3 = S12 to S17 (original plan)
 - Day 4 = S18
+
+That day mapping is the original plan and is out of date. See "Build order" below.
 
 On a Pro plan this may take longer than 4 calendar days. Keep the order and let the dates slip.
 
@@ -65,7 +74,7 @@ These come from A: "Build order and fallbacks" and the M: "Test plan" phone test
 - [ ] P4. **Do now.** One `hi-IN` Transcribe batch job by hand in Sydney on a 1 to 2 minute clip. *(Before S01 deploys.)*
 - [ ] P5. Phone test: a 10-minute recording in Chrome with the screen kept on. *(Before S09.)*
 - [ ] P6. Phone tests for palm-ratio photos: 3 katoris, the usual grip. *(Before S15.)*
-- [ ] P7. AR phone tests:
+- [ ] P7. AR phone tests (step by step: `docs/p7-checklist.md`; S17 runs right after S10, once P7 is done):
   - Google Play Services for AR installs.
   - The WebXR hit-test sample stays steady at 20 to 30 cm.
   - The ruler test is within about 5 mm on a tumbler.

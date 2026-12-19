@@ -8,7 +8,9 @@ Routes (every one except the first and the kitchen-set count needs the edit toke
   POST   /recipes/{id}/parts/{n}/resume    what S3 already holds of an unfinished upload, plus fresh links
   POST   /recipes/{id}/parts/{n}/complete  finish the multipart upload, which starts the part pipeline
   DELETE /recipes/{id}/parts/last          discard the last part (a whole upload: all of its pieces)
-  POST   /recipes/{id}/finish              she tapped Finish (S10 starts the finish pipeline)
+  POST   /recipes/{id}/parts/{n}/retry     try a failed part again from its saved audio (at most twice)
+  POST   /recipes/{id}/parts/{n}/leave-out go on without a failed part
+  POST   /recipes/{id}/finish              she tapped Finish: the recipe is made once every part is read
   DELETE /recipes/{id}/finish              she goes on recording, so the tap no longer counts
   GET    /cooks/{id}/kitchen-set           how many utensils she has set up (a count, nothing else)
 
@@ -28,7 +30,17 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import boto3
-from andaaz import auth, store
+from andaaz import auth, model_use, store
+from andaaz.finishing import (
+    FinishNotStarted,
+    FinishStarter,
+    Outcome,
+    part_number_of,
+    part_status,
+    pieces_cover_the_recording,
+    recipe_status,
+)
+from andaaz.partretry import CannotRetry, PartRetrier, retries_left
 from boto3.dynamodb.conditions import Key
 from botocore.config import Config
 from botocore.exceptions import ClientError
@@ -54,6 +66,7 @@ class Settings:
     table_name: str
     media_bucket: str
     daily_seconds_per_cook: int = 120 * 60
+    model_setting: str = model_use.ON  # on, off; "on" whenever it is not known
 
 
 class ApiError(Exception):
@@ -97,7 +110,7 @@ def _iso_time(value) -> str:
 
 def _route_name(path: str) -> str:
     """Only the kind of route goes in the log: the path holds recipe and cook ids."""
-    for word in ("kitchen-set", "resume", "complete", "last", "finish", "parts"):
+    for word in ("kitchen-set", "resume", "complete", "last", "retry", "leave-out", "finish", "parts"):
         if path.endswith(word):
             return word
     return "recipe" if path.startswith("/recipes") else "other"
@@ -112,10 +125,13 @@ def _seconds_from_minutes(value) -> int:
 
 
 class Api:
-    def __init__(self, table, s3, settings: Settings, now=None):
+    def __init__(self, table, s3, settings: Settings, now=None,
+                 finish: FinishStarter | None = None, retrier: PartRetrier | None = None):
         self.table = table
         self.s3 = s3
         self.settings = settings
+        self.finish_starter = finish
+        self.retrier = retrier
         self._now = now or (lambda: datetime.now(UTC))
 
     def handle(self, event: dict) -> dict:
@@ -153,6 +169,10 @@ class Api:
         match = re.fullmatch(r"/recipes/([^/]+)/parts/last", path)
         if match and method == "DELETE":
             return self.discard_last_part(match.group(1), token)
+        match = re.fullmatch(r"/recipes/([^/]+)/parts/(\d{1,2})/(retry|leave-out)", path)
+        if match and method == "POST":
+            route = self.retry_part if match.group(3) == "retry" else self.leave_out_part
+            return route(match.group(1), token, int(match.group(2)))
         match = re.fullmatch(r"/recipes/([^/]+)/finish", path)
         if match and method == "POST":
             return self.finish(match.group(1), token)
@@ -237,6 +257,8 @@ class Api:
         except ApiError:
             self._release_recipe_seconds(recipe_id, seconds, whole=kind == "whole",
                                          finish_requested=bool(meta.get("finish_requested")))
+            if meta.get("finish_requested"):
+                self._start_if_ready(recipe_id)  # the last part may have been read meanwhile
             raise
         warning = self._older_than_previous(recipe_id, part_number, recorded_at)
 
@@ -368,23 +390,31 @@ class Api:
 
     def recipe_state(self, recipe_id: str, token: str | None) -> dict:
         meta = self._owned_recipe(recipe_id, token)
+        now = self._now()
+        items = self._parts(recipe_id)
         parts = [
             {
-                "part_number": int(item["sk"].split("#")[1]),
-                "status": item["status"],
+                "part_number": part_number_of(item),
+                "status": part_status(item, now),
                 "seconds": float(item.get("audio_seconds") or item.get("seconds") or 0),
                 "upload_complete": bool(item.get("upload_complete")),
                 "failure": item.get("failure"),
                 "failure_code": item.get("failure_code"),
                 "failure_minutes": int(item["failure_minutes"]) if item.get("failure_minutes") else None,
+                "retries_left": retries_left(item),
+                "left_out": bool(item.get("left_out")),
+                "no_speech": bool(item.get("no_speech")),
             }
-            for item in self._parts(recipe_id)
+            for item in items
         ]
         return _response(
             200,
             {
-                "status": meta["status"],
+                "status": recipe_status(meta, now),
                 "finish_requested": bool(meta["finish_requested"]),
+                "missing_parts": [int(number) for number in meta.get("missing_parts", [])],
+                "model": model_use.in_use(self.settings.model_setting,
+                                          [item.get("labeller_status") for item in items], meta.get("join_model_status")),
                 "edited": bool(meta.get("edited")),
                 "whole": bool(meta.get("whole")),
                 "total_seconds": int(meta["total_seconds"]),
@@ -394,14 +424,18 @@ class Api:
         )
 
     def finish(self, recipe_id: str, token: str | None) -> dict:
-        """Record that she tapped Finish. Moving the recipe to "processing" and starting the finish
-        pipeline is S10's job, through the conditional update that both this route and the last
-        part use (architecture doc, step 4), so it never starts twice.
+        """She tapped Finish. The tap is saved first; the recipe is then made at once if every
+        part is read, and otherwise by the last part's own run (finishing.py).
 
-        Asking again is always a yes: the first answer may have been lost on the way to her phone."""
+        Asking again is always a yes: the first answer may have been lost on the way to her
+        phone. After a run that failed, asking again tries once more."""
         meta = self._owned_recipe(recipe_id, token)
-        if meta["status"] != "recording":
-            return _response(200, {"finish_requested": True, "status": meta["status"]})
+        status = recipe_status(meta, self._now())
+        if status == "finish_failed":
+            started = self._start_if_ready(recipe_id, again=True)
+            return _response(200, {"finish_requested": True, "status": "processing" if started else status})
+        if status != "recording":
+            return _response(200, {"finish_requested": True, "status": status})
         parts = self._parts(recipe_id)
         if not any(item.get("upload_complete") for item in parts):
             raise ApiError(409, "no_finished_part")
@@ -412,7 +446,67 @@ class Api:
             UpdateExpression="SET finish_requested = :yes, finish_requested_at = :now",
             ExpressionAttributeValues={":yes": True, ":now": self._now().isoformat()},
         )
-        return _response(200, {"finish_requested": True, "status": "recording"})
+        started = self._start_if_ready(recipe_id)
+        return _response(200, {"finish_requested": True, "status": "processing" if started else "recording"})
+
+    def _start_if_ready(self, recipe_id: str, again: bool = False) -> bool:
+        """True when the recipe is being made now, whoever started it. A run that could not be
+        started is not her problem: the tap is saved, and the page asks again."""
+        if self.finish_starter is None:
+            return False
+        try:
+            return self.finish_starter.try_start(recipe_id, again) in {Outcome.STARTED, Outcome.ALREADY}
+        except FinishNotStarted:
+            return False
+
+    def _failed_part(self, recipe_id: str, token: str | None, part_number: int) -> tuple[dict, list[dict]]:
+        meta = self._owned_recipe(recipe_id, token)
+        if meta["status"] != "recording":
+            raise ApiError(409, "recipe_not_recording")
+        parts = self._parts(recipe_id)
+        part = next((item for item in parts if part_number_of(item) == part_number), None)
+        if part is None:
+            raise ApiError(404, "part_not_found")
+        if part_status(part, self._now()) != "failed":
+            raise ApiError(409, "part_has_not_failed")
+        return part, parts
+
+    def retry_part(self, recipe_id: str, token: str | None, part_number: int) -> dict:
+        part, parts = self._failed_part(recipe_id, token, part_number)
+        try:
+            left = self.retrier.retry(recipe_id, part, parts)
+        except CannotRetry as reason:
+            raise ApiError(409, str(reason)) from reason
+        except ClientError as err:
+            raise ApiError(503, "try_again") from err  # the part is as it was, with its tries
+        return _response(200, {"part_number": part_number, "status": "retrying", "retries_left": left})
+
+    def leave_out_part(self, recipe_id: str, token: str | None, part_number: int) -> dict:
+        """She goes on without a part that failed. Only she decides that, it is written down
+        (missing_parts), and a later retry takes it back."""
+        part, parts = self._failed_part(recipe_id, token, part_number)
+        now = self._now()
+        others = [item for item in parts if item["sk"] != part["sk"]]
+        if not any(part_status(item, now) != "failed" for item in others):
+            raise ApiError(409, "nothing_would_be_left")
+        if not pieces_cover_the_recording(parts):
+            raise ApiError(409, "part_cannot_be_left_out")  # the pieces after it were never made
+        try:
+            self.table.update_item(
+                Key={"pk": part["pk"], "sk": part["sk"]},
+                # "failed" is written down too: a part that had only stopped would look alive again
+                UpdateExpression="SET left_out = :yes, #status = :failed",
+                ConditionExpression="#status = :was",
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues={":yes": True, ":failed": "failed", ":was": part["status"]},
+            )
+        except ClientError as err:
+            if err.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise ApiError(409, "part_has_not_failed") from err
+            raise
+        started = self._start_if_ready(recipe_id)
+        return _response(200, {"part_number": part_number, "left_out": True,
+                               "status": "processing" if started else "recording"})
 
     def take_back_finish(self, recipe_id: str, token: str | None) -> dict:
         """She goes on recording. Without this the recipe could be made while she is still cooking
@@ -441,7 +535,7 @@ class Api:
             KeyConditionExpression=Key("pk").eq(store.cook_pk(cook_id)) & Key("sk").begins_with("UTENSIL#"),
             Select="COUNT",
         )
-        return _response(200, {"utensil_count": int(found["Count"])})
+        return _response(200, {"utensil_count": int(found["Count"]), "model_setting": self.settings.model_setting})
 
     def discard_last_part(self, recipe_id: str, token: str | None) -> dict:
         meta = self._owned_recipe(recipe_id, token)
@@ -453,26 +547,38 @@ class Api:
         last = parts[-1]
         removed = parts if meta.get("whole") else [last]  # a whole upload's pieces are one upload
         for part in removed:
-            if not self._can_discard(part):
+            if not self._can_discard(part, self._now()):
                 raise ApiError(409, "part_still_processing")
+        left = parts[: len(parts) - len(removed)]
+        released = int(last["seconds"]) if not meta.get("whole") else int(meta["total_seconds"])
+        # META first: a finish run starting at this moment sees another part_count and gives up,
+        # so it never reads a part that is being deleted. The count is the last number in use,
+        # not how many there are: a number that was skipped must not be given out twice.
+        try:
+            self.table.update_item(
+                Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
+                UpdateExpression="SET part_count = :count, total_seconds = total_seconds - :s"
+                + (" REMOVE whole" if meta.get("whole") else ""),
+                ConditionExpression="token_hash = :h AND #status = :recording",
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues={":count": part_number_of(left[-1]) if left else 0, ":s": released,
+                                           ":h": meta["token_hash"], ":recording": "recording"},
+            )
+        except ClientError as err:
+            if err.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise ApiError(409, "recipe_not_recording") from err
+            raise
         for part in removed:
             self._delete_part(recipe_id, part)
-        remaining = len(parts) - len(removed)
-        released = int(last["seconds"]) if not meta.get("whole") else int(meta["total_seconds"])
-        self.table.update_item(
-            Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
-            UpdateExpression="SET part_count = :count, total_seconds = total_seconds - :s"
-            + (" REMOVE whole" if meta.get("whole") else ""),
-            ConditionExpression="token_hash = :h",
-            ExpressionAttributeValues={":count": remaining, ":s": released, ":h": meta["token_hash"]},
-        )
-        return _response(200, {"part_count": remaining})
+        if left and meta.get("finish_requested"):
+            self._start_if_ready(recipe_id)  # the discarded part may be what it was waiting for
+        return _response(200, {"part_count": len(left)})
 
     def discard_recipe(self, recipe_id: str, token: str | None) -> dict:
         """Every part, transcript, label, clip and draft with this recording's id. Transcribe
         already done is still billed (cents)."""
         meta = self._owned_recipe(recipe_id, token)
-        if meta["status"] in ("processing", "published"):
+        if recipe_status(meta, self._now()) in ("processing", "published"):
             raise ApiError(409, "recipe_cannot_be_discarded_now")
         bucket = self.settings.media_bucket
         for upload in self.s3.list_multipart_uploads(Bucket=bucket, Prefix=f"raw/{recipe_id}/").get("Uploads", []):
@@ -485,8 +591,8 @@ class Api:
 
     # ---- helpers for the routes above ----
 
-    def _can_discard(self, part: dict) -> bool:
-        if part["status"] in DISCARDABLE_PART_STATES:
+    def _can_discard(self, part: dict, now: datetime) -> bool:
+        if part_status(part, now) in DISCARDABLE_PART_STATES:
             return True
         return part["status"] == "uploading" and not part.get("upload_complete")
 
@@ -632,7 +738,13 @@ def handler(event, context):
             table_name=os.environ["TABLE_NAME"],
             media_bucket=os.environ["MEDIA_BUCKET"],
             daily_seconds_per_cook=int(os.environ.get("DAILY_MINUTES_PER_COOK", "120")) * 60,
+            model_setting=model_use.setting_from(os.environ),
         )
         table = boto3.resource("dynamodb").Table(settings.table_name)
-        _api = Api(table, build_s3_client(), settings)
+        stepfunctions = boto3.client("stepfunctions")
+        _api = Api(
+            table, build_s3_client(), settings,
+            finish=FinishStarter(table, stepfunctions, os.environ["FINISH_MACHINE_ARN"]),
+            retrier=PartRetrier(table, stepfunctions, os.environ["PART_MACHINE_ARN"]),
+        )
     return _api.handle(event)

@@ -398,6 +398,45 @@ class Question:
     buttons: tuple[Button, ...] = ()  # the choices, in words for her. With none, she types
     answer_to: str | None = None  # her answer is saved under this key (view.Issue)
     log_detail: str | None = None  # why it is asked, for logs only. Never shown
+    clip_start: float | None = None  # her own moment, in seconds of the part in segment_id
+    clip_end: float | None = None
+
+
+class PhaseKind(StrEnum):
+    INGREDIENTS = "ingredients"  # her list and what she gets ready on the side
+    COOKING = "cooking"
+
+
+@dataclass(frozen=True)
+class Phase:
+    """One group of steps, stored as PHASE#nn. It has no name of its own: the page shows the
+    pan in her words, and nothing when she never named it."""
+
+    phase_number: int
+    kind: PhaseKind
+    pan: str | None = None
+    role: VesselRole = VesselRole.UNLABELLED
+    pan_words: str | None = None  # her words for the pan
+    title: str | None = None  # empty until she or S11 fills it
+    meanwhile_with: int | None = None  # the phase that was still going on when this one began
+    boundary_unclear: bool = False  # it began after a cue, but she never said it was done
+    line_numbers: tuple[int, ...] = ()  # ingredients only: what she listed before cooking
+
+
+@dataclass(frozen=True)
+class Step:
+    """One step, stored as STEP#nnn. Amounts are never copied here: they stay on the lines."""
+
+    step_number: int
+    phase: int
+    segment_ids: tuple[str, ...]  # what she said, in order
+    sentences: tuple[str, ...]  # exactly as recorded, one for each segment
+    line_numbers: tuple[int, ...] = ()
+    cue_segments: tuple[str, ...] = ()  # cues and texture targets that belong to this step
+    moved_here: tuple[str, ...] = ()  # segments of items moved into this step from later on
+    title: str | None = None
+    meanwhile: bool = False  # she did this while something else was cooking
+    pan_unsure: bool = False  # which pan is still a question
 
 
 @dataclass(frozen=True)

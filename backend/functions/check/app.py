@@ -14,9 +14,10 @@ import boto3
 from andaaz import labeller, linestate, partstate, stages, store
 from andaaz.checker import label_and_check
 from andaaz.checker.lines import check_lines
-from andaaz.checker.view import Level, RecipeView
+from andaaz.checker.view import CheckSettings, Level, RecipeView
 from andaaz.contracts import to_plain
 from andaaz.lines import build_lines
+from andaaz.saved_parts import LABELS_VERSION
 
 
 class LinesFailedTheirCheck(RuntimeError):
@@ -44,18 +45,23 @@ class Checking:
             "not_understood_count": len(verdict["not_understood"]),
             "question_count": len(verdict["questions"]),
         }
-        partstate.set_part(self.table, recipe_id, part_number, "checked", checked_key=key, **counts)
+        partstate.set_part(self.table, recipe_id, part_number, "checked", checked_key=key,
+                           no_speech=bool(verdict["no_speech"]), **counts)
         return {"checked_key": key, **counts}
 
     def _check(self, segments, first_answer: dict) -> tuple[dict, list]:
         if not segments:  # no speech found: nothing to label, nothing dropped
-            return {"part_number": None, "retried": False, "labels": [], "not_understood": [],
+            return {"part_number": None, "labels_version": LABELS_VERSION, "retried": False, "labels": [], "not_understood": [],
                     "questions": [], "notes": [], "not_checked": [], "no_speech": True}, []
 
         def ask(error_text):
             return first_answer if error_text is None else self.ask(segments, error_text)
 
-        checked = label_and_check(segments, ask)
+        # Lines neither the rules nor the model could place, and that may matter: she is asked
+        ask_about = [f"P{segments[0].part_number}{segment_id}"
+                     for segment_id in first_answer.get("ask_about", [])]
+        settings = CheckSettings(ask_about=frozenset(ask_about))
+        checked = label_and_check(segments, ask, settings)
         lines = build_lines([checked.part])
         held_back = [row.segment_id for row in checked.not_understood]
         failures = [issue for issue in check_lines(RecipeView([checked.part]), lines, held_back)
@@ -64,6 +70,9 @@ class Checking:
             raise LinesFailedTheirCheck("; ".join(f"{i.segment_id} [{i.rule}] {i.message}" for i in failures))
         return {
             "part_number": checked.part.part_number,
+            "labels_version": LABELS_VERSION,
+            "ask_about": ask_about,
+            "placed_by_model": first_answer.get("placed_by_model", []),
             "retried": checked.retried,
             "no_speech": False,
             "labels": to_plain(checked.part.labels),

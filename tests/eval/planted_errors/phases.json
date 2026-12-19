@@ -1,0 +1,19 @@
+[
+  {"name": "phases_step_dropped", "recipe": "labels_dal_tadka", "plant": {"drop_step": 3}, "expect": ["every_action_has_a_step", "every_cue_has_a_step", "every_ingredient_in_a_step"]},
+  {"name": "phases_step_twice", "recipe": "labels_dal_tadka", "plant": {"repeat_step": 2}, "expect": ["step_counted_once"]},
+  {"name": "phases_words_changed", "recipe": "labels_dal_tadka", "plant": {"step": 3, "set": {"sentences": ["isme adrak daalo"]}}, "expect": ["step_is_hers"]},
+  {"name": "phases_made_up_title", "recipe": "labels_dal_tadka", "plant": {"step": 1, "set": {"title": "Boil the dal"}}, "expect": ["phase_name_is_hers"]},
+  {"name": "phases_made_up_phase_name", "recipe": "labels_dal_tadka", "plant": {"phase": 2, "set": {"title": "Tadka"}}, "expect": ["phase_name_is_hers"]},
+  {"name": "phases_wrong_pan_words", "recipe": "labels_dal_tadka", "plant": {"phase": 2, "set": {"pan_words": "badi kadhai"}}, "expect": ["phase_name_is_hers"]},
+  {"name": "phases_step_on_another_pan", "recipe": "labels_dal_tadka", "plant": {"phase": 3, "set": {"pan": "B", "pan_words": "chhoti kadhai"}}, "expect": ["step_on_its_pan"]},
+  {"name": "phases_tadka_poured_before_it_is_made", "recipe": "labels_dal_tadka", "plant": {"order": [1, 5, 2, 3, 4, 6]}, "expect": ["steps_in_order"]},
+  {"name": "phases_cue_lost", "recipe": "labels_dal_tadka", "plant": {"step": 3, "set": {"cue_segments": []}}, "expect": ["every_cue_has_a_step"]},
+  {"name": "phases_cue_on_another_step", "recipe": "labels_dal_tadka", "plant": {"move_cues": [3, 2]}, "expect": ["every_cue_has_a_step"]},
+  {"name": "phases_ingredient_lost", "recipe": "labels_dal_tadka", "plant": {"step": 1, "set": {"line_numbers": [1001, 1002, 1003]}}, "expect": ["every_ingredient_in_a_step"]},
+  {"name": "phases_line_that_does_not_exist", "recipe": "labels_dal_tadka", "plant": {"step": 3, "set": {"line_numbers": [1009, 1999]}}, "expect": ["step_shows_her_amount"]},
+  {"name": "phases_corrected_amount_shown", "recipe": "labels_two_parts", "plant": {"step": 3, "set": {"line_numbers": [1005]}}, "expect": ["every_ingredient_in_a_step", "step_shows_her_amount"]},
+  {"name": "phases_meanwhile_made_up", "recipe": "labels_dal_tadka", "plant": {"phase": 2, "set": {"meanwhile_with": 1}}, "expect": ["meanwhile_is_real"]},
+  {"name": "phases_wait_hidden_in_a_step", "recipe": "labels_two_parts", "plant": {"merge": [1, 2]}, "expect": ["every_cue_has_a_step", "step_is_one_action"]},
+  {"name": "phases_empty_phase", "recipe": "labels_dal_tadka", "plant": {"add_phase": true}, "expect": ["steps_in_order"]},
+  {"name": "phases_said_done_hides_an_add", "recipe": "labels_dal_tadka", "plant": {"drop_step": 6, "said_done": ["P1S8"]}, "expect": ["every_action_has_a_step"]}
+]

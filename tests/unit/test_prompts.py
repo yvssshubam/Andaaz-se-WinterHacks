@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 BACKEND = Path(__file__).parents[2] / "backend"
 PROMPTS = BACKEND / "prompts"
 SCHEMAS = BACKEND / "schemas"
-BEDROCK_UNSUPPORTED = {"minimum", "maximum", "multipleOf", "minLength", "maxLength", "maxItems"}
+UNSUPPORTED = {"minimum", "maximum", "multipleOf", "minLength", "maxLength", "maxItems"}
 
 
 def schema(name):
@@ -79,16 +79,19 @@ def test_the_second_opinion_examples_fit_its_schema():
     assert all(not list(validator.iter_errors(answer)) for answer in answers)
 
 
-@pytest.mark.parametrize("name, tool", [
-    ("labeller", "record_labels"), ("join", "record_links"), ("second_opinion", "record_answer"),
-])
-def test_each_prompt_names_its_tool_and_schema(name, tool):
+def test_the_labeller_prompt_names_its_tool_and_schema():
+    text = (PROMPTS / "labeller.md").read_text(encoding="utf-8")
+    assert "`record_labels`" in text and "labels.schema.json" in text
+
+
+@pytest.mark.parametrize("name", ["join", "second_opinion"])
+def test_the_prompts_for_structured_output_ask_for_json_and_no_tool(name):
     text = (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
-    assert f"`{tool}`" in text and f"{name if name != 'labeller' else 'labels'}.schema.json" in text
+    assert f"JSON object that fits `{name}.schema.json`" in text and "tool" not in text.split("##")[0]
 
 
-@pytest.mark.parametrize("name", ["labels", "join", "second_opinion"])
-def test_every_schema_stays_inside_what_bedrock_supports(name):
+@pytest.mark.parametrize("name", ["labels", "join", "second_opinion", "place_lines"])
+def test_every_schema_stays_inside_what_strict_output_supports(name):
     Draft202012Validator.check_schema(schema(name))
     waiting = [schema(name)]
     while waiting:
@@ -96,7 +99,7 @@ def test_every_schema_stays_inside_what_bedrock_supports(name):
         if isinstance(node, list):
             waiting.extend(node)
         elif isinstance(node, dict):
-            assert not BEDROCK_UNSUPPORTED & set(node)
+            assert not UNSUPPORTED & set(node)
             if node.get("type") == "object":
                 assert node["additionalProperties"] is False
                 assert set(node["required"]) == set(node["properties"])

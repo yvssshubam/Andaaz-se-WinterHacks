@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "description": "Lines the model is certain about. Words are pointed at by position, never retyped.",
+  "properties": {
+    "lines": { "type": "array", "items": { "$ref": "#/$defs/line" } }
+  },
+  "required": ["lines"],
+  "additionalProperties": false,
+  "$defs": {
+    "positions": {
+      "type": "array",
+      "description": "Word numbers of this line, in order. Empty when there are none.",
+      "items": { "type": "integer" }
+    },
+    "item": {
+      "type": "object",
+      "properties": {
+        "ingredient": { "$ref": "#/$defs/positions" },
+        "amount": { "$ref": "#/$defs/positions" }
+      },
+      "required": ["ingredient", "amount"],
+      "additionalProperties": false
+    },
+    "line": {
+      "type": "object",
+      "properties": {
+        "line": { "type": "string", "description": "The line's id, such as S12." },
+        "kind": { "type": "string", "enum": ["add", "cook", "prep", "cue", "chatter"] },
+        "action": { "$ref": "#/$defs/positions" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+        "cue": { "$ref": "#/$defs/positions" },
+        "sense": { "type": "string", "enum": ["look", "smell", "sound", "touch", "taste", "none"] }
+      },
+      "required": ["line", "kind", "action", "items", "cue", "sense"],
+      "additionalProperties": false
+    }
+  }
+}

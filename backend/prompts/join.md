@@ -1,10 +1,10 @@
-# Join prompt (Nova Micro, one call after Finish)
+# Join prompt (one call after Finish)
 
 A cook recorded one recipe in several parts. Each part was labelled on its own, so a line in
 part 2 may belong to a line in part 1. You see every part on one timeline. Each segment shows
 its full id (P2S3 is part 2, segment 3), its numbered words, and its label so far.
 
-Answer by calling the tool `record_links` once. Its input schema is `join.schema.json`.
+Answer with one JSON object that fits `join.schema.json`, and nothing else.
 
 ## You may only add links
 

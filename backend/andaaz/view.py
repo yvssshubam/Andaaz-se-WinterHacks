@@ -84,6 +84,8 @@ class CheckSettings:
     # Segments where a small mistake matters. Sensitive amounts ask their own question,
     # which takes in an unsure word, so they need not be listed here.
     careful_segments: frozenset[str] = frozenset()
+    # Lines nobody could place that may matter (labeller_model.py), by full id: she is asked
+    ask_about: frozenset[str] = frozenset()
     # Second opinions already given before a move, by full id: "yes", "no" or "unsure".
     # A move with no "yes" here is asked about instead.
     second_opinions: Mapping[str, str] = field(default_factory=dict)
@@ -107,6 +109,9 @@ class CheckSettings:
     # Her own title, and her number of people: "4", or "3-4", which stays a range
     title_answer: str | None = None
     servings_answer: str | None = None
+    # "For how many people?", tapped at the start. Her words may say another number: then
+    # neither is taken and she is asked
+    tapped_servings: int | None = None
 
 
 @dataclass(frozen=True)

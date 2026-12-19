@@ -4,8 +4,13 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+from andaaz import join, labeller_model
+from andaaz.second_opinion import ModelOpinion
+
 ROOT = Path(__file__).parent.parent.parent
 MACHINE = json.loads((ROOT / "backend/statemachines/part.asl.json").read_text(encoding="utf-8"))
+FINISH = json.loads((ROOT / "backend/statemachines/finish.asl.json").read_text(encoding="utf-8"))
 TEMPLATE = (ROOT / "template.yaml").read_text(encoding="utf-8")
 OUTER = MACHINE["States"]
 PROCESSOR = OUTER["ProcessPieces"]["ItemProcessor"]
@@ -50,7 +55,8 @@ def test_retries_stop_after_two_and_every_work_state_has_a_failure_path():
         for name, state in states.items():
             for retry in state.get("Retry", []):
                 assert retry["MaxAttempts"] <= 2, name
-            if state["Type"] == "Task" and name not in {"Begin", "MarkPartFailed", "MarkPieceFailed"}:
+            if state["Type"] == "Task" and name not in {"Begin", "MarkPartFailed", "MarkPieceFailed",
+                                                        "StartFinish"}:
                 assert state["Retry"] and state["Catch"], name
                 expected = "MarkPieceFailed" if states is INNER else "MarkPartFailed"
                 assert state["Catch"][0]["Next"] == expected, name
@@ -76,6 +82,23 @@ def test_a_failed_piece_never_stops_the_other_pieces():
     assert marks["Retry"][0]["ErrorEquals"] == ["States.ALL"]  # the mark is the only trace of the failure
 
 
+def test_every_part_run_ends_by_asking_whether_the_recipe_can_be_made():
+    """Also when a piece failed: she may have gone on without it already."""
+    assert OUTER["ProcessPieces"]["Next"] == "StartFinish" and "End" not in OUTER["ProcessPieces"]
+    ask = OUTER["StartFinish"]
+    assert ask["Retry"][0]["MaxAttempts"] == 2 and "TimeoutSeconds" in ask
+    # Not being able to start the recipe does not make the part itself fail
+    assert OUTER[ask["Catch"][0]["Next"]]["Type"] == "Succeed" and OUTER[ask["Next"]]["Type"] == "Succeed"
+    assert ask["Parameters"]["recipe_id.$"] == "$.audio.pieces[0].part.recipe_id"
+
+
+def test_a_part_tried_again_skips_begin_and_the_audio_step():
+    again = OUTER[MACHINE["StartAt"]]
+    assert again["Type"] == "Choice" and again["Default"] == "Begin"
+    (choice,) = again["Choices"]
+    assert choice == {"Variable": "$.retry", "IsPresent": True, "Next": "ProcessPieces"}
+
+
 def test_transcribe_is_polled_every_twenty_seconds():
     assert STATES["WaitForTranscribe"]["Seconds"] == 20
     assert STATES["IsTranscribeDone"]["Default"] == "WaitForTranscribe"
@@ -90,14 +113,18 @@ def test_the_label_and_check_functions_use_one_labeller_setting():
     for function in ("LabelFunction:", "CheckFunction:"):
         body = TEMPLATE.split(function)[1].split("Policies:")[0]
         assert "LABELLER: !Ref Labeller" in body
-    parameter = TEMPLATE.split("  Labeller:")[1].split("  DailyMinutesPerCook:")[0]
-    assert "Default: rules" in parameter and "[rules, stub, bedrock]" in parameter
+    parameter = TEMPLATE.split("  Labeller:")[1].split("  Joiner:")[0]
+    assert "Default: rules" in parameter and "[rules, rules_plus_model, stub, bedrock]" in parameter
 
 
 def test_substitutions_in_the_machine_are_all_supplied_by_the_template():
-    used = set(re.findall(r"\$\{(\w+)\}", json.dumps(MACHINE)))
-    supplied = set(re.findall(r"^        (\w+): ", TEMPLATE.split("DefinitionSubstitutions:")[1].split("Policies:")[0], re.MULTILINE))
-    assert used == supplied
+    for machine, resource in ((MACHINE, "PartStateMachine"), (FINISH, "FinishStateMachine")):
+        block = TEMPLATE.split(f"  {resource}:\n    Type:")[1]
+        used = set(re.findall(r"\$\{(\w+)\}", json.dumps(machine)))
+        supplied = set(re.findall(r"^        (\w+): ", block.split("DefinitionSubstitutions:")[1].split("Policies:")[0], re.MULTILINE))
+        assert used == supplied, resource
+        for function in supplied - {"TableName"}:
+            assert f"FunctionName: !Ref {function.removesuffix('Arn')}" in block.split("  MonthlyBudget:")[0]
 
 
 def test_the_rule_listens_to_raw_uploads_only():
@@ -116,6 +143,9 @@ def test_word_list_uses_the_precomposed_nukta_letter_transcribe_accepts():
     assert words.lower().count("u095d") == 2
 
 
+BOTH = pytest.mark.parametrize("machine", [MACHINE, FINISH], ids=["part", "finish"])
+
+
 # ---- rules Step Functions checks on deploy, over the whole definition ----
 
 def walk(states, path=""):
@@ -129,10 +159,8 @@ def walk(states, path=""):
             yield from walk(branch["States"], f"{path}/{name}")
 
 
-def scopes(states=None, start=None):
+def scopes(states, start):
     """Each list of states that must stand on its own: (StartAt, States)."""
-    states = MACHINE["States"] if states is None else states
-    start = MACHINE["StartAt"] if start is None else start
     yield start, states
     for state in states.values():
         for key in ("ItemProcessor", "Iterator"):
@@ -142,8 +170,9 @@ def scopes(states=None, start=None):
             yield from scopes(branch["States"], branch["StartAt"])
 
 
-def test_no_state_name_is_used_twice_anywhere_in_the_definition():
-    names = [name for name, _, _ in walk(MACHINE["States"])]
+@BOTH
+def test_no_state_name_is_used_twice_anywhere_in_the_definition(machine):
+    names = [name for name, _, _ in walk(machine["States"])]
     duplicates = sorted({name for name in names if names.count(name) > 1})
     assert duplicates == [], f"duplicate state names: {duplicates}"
 
@@ -157,12 +186,14 @@ def test_the_duplicate_check_really_sees_into_a_map_and_a_parallel_state():
     assert names.count("X") == 2
 
 
-def test_state_names_are_short_enough():
-    assert all(len(name) <= 80 for name, _, _ in walk(MACHINE["States"]))
+@BOTH
+def test_state_names_are_short_enough(machine):
+    assert all(len(name) <= 80 for name, _, _ in walk(machine["States"]))
 
 
-def test_every_state_is_reachable_from_its_own_start():
-    for start, states in scopes():
+@BOTH
+def test_every_state_is_reachable_from_its_own_start(machine):
+    for start, states in scopes(machine["States"], machine["StartAt"]):
         seen, todo = set(), [start]
         while todo:
             name = todo.pop()
@@ -173,9 +204,10 @@ def test_every_state_is_reachable_from_its_own_start():
         assert seen == set(states), f"unreachable: {sorted(set(states) - seen)}"
 
 
-def test_every_state_either_moves_on_or_ends_and_has_a_known_type():
+@BOTH
+def test_every_state_either_moves_on_or_ends_and_has_a_known_type(machine):
     known = {"Task", "Choice", "Wait", "Succeed", "Fail", "Pass", "Map", "Parallel"}
-    for name, state, _ in walk(MACHINE["States"]):
+    for name, state, _ in walk(machine["States"]):
         assert state["Type"] in known, name
         if state["Type"] in {"Task", "Wait", "Pass", "Map", "Parallel"}:
             assert ("Next" in state) != bool(state.get("End")), f"{name} needs exactly one of Next and End"
@@ -185,18 +217,83 @@ def test_every_state_either_moves_on_or_ends_and_has_a_known_type():
             assert state.get("Error") and state.get("Cause"), name
 
 
-def test_a_map_state_has_what_a_map_needs():
-    for name, state, _ in walk(MACHINE["States"]):
+@BOTH
+def test_a_map_state_has_what_a_map_needs(machine):
+    for name, state, _ in walk(machine["States"]):
         if state["Type"] == "Map":
             processor = state["ItemProcessor"]
             assert processor["StartAt"] in processor["States"] and "ItemsPath" in state, name
             assert processor["ProcessorConfig"]["Mode"] == "INLINE", name
 
 
-def test_no_jump_leaves_its_own_machine_or_map():
+@BOTH
+def test_no_jump_leaves_its_own_machine_or_map(machine):
     # A Next or Catch may only name a state in the same list. Names are unique, so a jump to a
     # state of another list would also be a jump to a state that does not exist in this one.
-    for _, states in scopes():
+    for _, states in scopes(machine["States"], machine["StartAt"]):
         for name, state in states.items():
             for target in targets(state):
                 assert target in states, f"{name} -> {target}"
+
+
+# ---- the finish machine (S10) ----
+
+def test_the_finish_run_joins_builds_and_hands_over_for_review():
+    states, name, path = FINISH["States"], FINISH["StartAt"], []
+    while name:
+        path.append(name)
+        name = states[name].get("Next")
+    assert path == ["Join", "Build", "AgentNotBuiltYet", "ReadyForReview", "FinishDone"]
+    assert states["AgentNotBuiltYet"]["Result"] == "agent not built yet"  # it says so, and fakes nothing
+
+
+def test_every_error_of_the_finish_run_ends_in_finish_failed():
+    states = FINISH["States"]
+    for name in ("Join", "Build", "ReadyForReview"):
+        assert states[name]["Catch"] == [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error",
+                                          "Next": "MarkFinishFailed"}]
+        assert all(retry["MaxAttempts"] <= 2 for retry in states[name]["Retry"])
+    values = states["MarkFinishFailed"]["Parameters"]["ExpressionAttributeValues"]
+    assert values[":to"] == {"S": "finish_failed"} and values[":why"] == {"S.$": "$.error.Error"}
+
+
+def test_only_the_attempt_that_is_running_may_change_the_status():
+    for name in ("ReadyForReview", "MarkFinishFailed"):
+        parameters = FINISH["States"][name]["Parameters"]
+        assert parameters["ConditionExpression"] == "#s = :processing AND finish_attempt = :attempt"
+
+
+def test_lambdas_end_before_their_state_gives_up_on_them():
+    for function, state in (("Join", FINISH["States"]["Join"]), ("Build", FINISH["States"]["Build"]),
+                            ("Label", STATES["Label"]), ("StartFinish", STATES["StartFinish"])):
+        block = TEMPLATE.split(f"  {function}Function:\n")[1].split("Policies:")[0]
+        assert int(re.search(r"Timeout: (\d+)", block).group(1)) < state["TimeoutSeconds"], function
+
+
+def test_the_model_waits_less_than_its_lambda_lives():
+    assert labeller_model.WAIT_SECONDS + 60 < 600
+    assert join.MODEL_WAIT_SECONDS + ModelOpinion.WAIT_SECONDS + 60 < 300
+
+
+# ---- the API key and the model settings ----
+
+KEY = "parameter/andaaz-se/groq-api-key"
+
+
+def test_only_the_label_and_join_functions_can_read_the_key_and_nothing_else_in_ssm():
+    blocks = re.split(r"\n  (?=\w+:\n    Type:)", TEMPLATE)
+    readers = {block.split(":")[0] for block in blocks if "ssm:" in block}
+    assert readers == {"LabelFunction", "JoinFunction"}
+    for line in TEMPLATE.splitlines():
+        if ":ssm:" in line:
+            assert line.strip().endswith(f"${{AWS::AccountId}}:{KEY}")
+    assert re.findall(r"ssm:\w+$", TEMPLATE, re.MULTILINE) == ["ssm:GetParameter"] * 2
+
+
+def test_the_model_is_off_until_it_is_switched_on():
+    for name, default in (("Labeller", "rules"), ("Joiner", "rules"), ("SecondOpinion", "unsure")):
+        assert f"Default: {default}\n" in TEMPLATE.split(f"\n  {name}:\n")[1][:120]
+
+
+def test_the_draft_has_no_public_route():
+    assert "drafts/" not in TEMPLATE.split("  Distribution:")[1].split("  Table:\n")[0]

@@ -5,7 +5,9 @@ def test_padding_widths():
     assert store.part_sk(1) == "PART#01"
     assert store.line_sk(2) == "LINE#0002"
     assert store.clip_sk(3) == "CLIP#003"
-    assert store.question_sk(4) == "QUESTION#04"
+    assert store.question_sk(4) == "QUESTION#004"
+    assert store.phase_sk(2) == "PHASE#02"
+    assert store.step_sk(12) == "STEP#012"
 
 
 def test_sort_order_is_numeric_as_text():
