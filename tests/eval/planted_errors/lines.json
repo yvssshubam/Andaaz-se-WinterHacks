@@ -14,5 +14,8 @@
   {"name": "step missing from the recipe", "recipe": "labels_part01", "segment": "P1S17", "drop": true, "expect": ["line_for_every_segment"]},
   {"name": "one of two ingredients missing", "recipe": "labels_two_parts", "segment": "P2S4", "drop": true, "expect": ["line_for_every_item"]},
   {"name": "ingredient listed twice", "recipe": "labels_part01", "segment": "P1S6", "repeat": true, "expect": ["line_counted_once"]},
-  {"name": "line from no segment", "recipe": "labels_part01", "segment": "P1S17", "repeat": true, "set": {"segment_id": "P1S90"}, "expect": ["line_is_hers"], "expect_segment": null}
+  {"name": "line from no segment", "recipe": "labels_part01", "segment": "P1S17", "repeat": true, "set": {"segment_id": "P1S90"}, "expect": ["line_is_hers"], "expect_segment": null},
+  {"name": "corrected salt not marked as replaced", "recipe": "labels_part01", "segment": "P1S14", "set": {"replaced_by": null}, "expect": ["replaced_line_is_marked"]},
+  {"name": "final salt marked as the replaced one", "recipe": "labels_part01", "segment": "P1S15", "set": {"replaced_by": 1014}, "expect": ["replaced_line_is_marked"]},
+  {"name": "rice hidden as if she had corrected it", "recipe": "labels_part01", "segment": "P1S12", "set": {"replaced_by": 1015}, "expect": ["replaced_line_is_marked"]}
 ]

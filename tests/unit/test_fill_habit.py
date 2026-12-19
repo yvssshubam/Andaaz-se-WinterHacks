@@ -115,7 +115,8 @@ def test_a_pick_is_level_or_heaped():
 def test_grams_of_one_katori_stay_wide_until_she_confirms():
     (question,) = questions(GRAMS_OF_RICE, "same_fill_as_her_size")
     assert (question.segment_id, question.blocking, question.message, question.suggested_words) == \
-        ("P1S2", False, "Same as your 200 g katori?", "haan")
+        ("P1S2", False,
+         '"दो कटोरी": आपकी इसी कटोरी में, उतना ही भरकर जितने में 200 ग्राम आता है?', "haan")
     assert questions(GRAMS_OF_RICE) == []  # one question, not two
     assert shown(GRAMS_OF_RICE) == (140, 1040)
 

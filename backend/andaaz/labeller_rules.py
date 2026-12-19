@@ -20,8 +20,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
 
-from andaaz.contracts import ReadingStatus, Segment, UnitKind
+from andaaz.contracts import ReadingStatus, Segment
 from andaaz.numbers import read_amounts
+from andaaz.recipe_info import gives_recipe_info
 from andaaz.rules import labeller_words as words
 from andaaz.rules import number_words as numbers
 from andaaz.rules.size_words import HOLDS, is_supposing
@@ -480,7 +481,8 @@ class _PartLabeller:
                 return self.correction(sentence)
             if sentence.has("negation"):
                 raise Unplaced("correction_without_amount")
-        for rule in (self.size_statement, self.not_about_recipe, self.cue, self.texture):
+        for rule in (self.size_statement, self.recipe_info, self.not_about_recipe, self.cue,
+                     self.texture):
             label = rule(sentence)
             if label:
                 return label
@@ -578,7 +580,7 @@ class _PartLabeller:
             label = self.by_number.get(number)
             if label is None:
                 return None
-            if label["type"] in {"not_about_recipe", "meanwhile_prep"}:
+            if label["type"] in {"recipe_info", "not_about_recipe", "meanwhile_prep"}:
                 number -= 1
                 continue
             is_step = label["time_tag"] == "now" and self.actions.get(number) in {
@@ -643,18 +645,17 @@ class _PartLabeller:
             self.actions[sentence.number] = "list"  # said inside "saamagri": the list goes on
         return self.new_label(sentence, "size_statement", vessel=None, vessel_words=[])
 
+    def recipe_info(self, sentence: _Sentence) -> dict | None:
+        """ "4 logon ke liye", "aaj hum matar pulao banayenge". Code reads the dish name and
+        the number (recipe_info.py), so the label points at no words."""
+        if not gives_recipe_info([word.text for word in sentence.segment.words]):
+            return None
+        return self.new_label(sentence, "recipe_info", vessel=None, vessel_words=[])
+
     def not_about_recipe(self, sentence: _Sentence) -> dict | None:
-        """ "4 logon ke liye", "aaj hum matar pulao banayenge", greetings."""
+        """ "Aaj hum lunch banayenge", which names no dish, and greetings."""
         if sentence.amounts:
             return None
-        people = [r for r in sentence.numbers if r.unit_kind is UnitKind.PEOPLE]
-        others = [p for p in sentence.positions if sentence.classes[p] != "number"]
-        servings = (
-            len(people) == len(sentence.numbers) == 1
-            and sentence.where_key(words.FOR)
-            and all(sentence.classes[p] == "function" or sentence.is_in(p, words.FOR)
-                    for p in others)
-        )
         first = next((p for p in sentence.positions
                       if not sentence.is_in(p, numbers.OPENERS)), None)
         makes = any(
@@ -665,7 +666,7 @@ class _PartLabeller:
         greeting = sentence.where_key(words.GREETINGS) and not (
             sentence.numbers or any(g.kind in {"add", "prep", "cook"} for g in sentence.groups)
         )
-        if servings or intro or greeting:
+        if intro or greeting:
             return self.new_label(sentence, "not_about_recipe")
         return None
 

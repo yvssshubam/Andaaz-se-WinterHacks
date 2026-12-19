@@ -3,13 +3,14 @@
 import dataclasses
 
 from andaaz.checker import check_recipe
+from andaaz.checker.report import recipe_state_issues
 from andaaz.checker.vessels import check_kitchen
 from andaaz.checker.view import RecipeView
 from andaaz.contracts import VesselRole
 from andaaz.lines import build_lines
 from andaaz.state import work_out
-from andaaz.vessels import as_vessels
-from checker_helpers import part_of, parts_from, raw_labels
+from andaaz.vessels import Assignment, Pan, _Tracker, as_vessels
+from checker_helpers import labelled_recipe, part_of, parts_from, raw_labels
 
 
 class Pans:
@@ -91,6 +92,12 @@ def test_dal_vessel_items_carry_line_numbers_and_signals():
     assert vessels["A"].contents == (1001, 1002, 1003, 1004, 1006, 1007, 1008, 1009)
     assert vessels["B"].contents == ()
     assert set(vessels["B"].deciding_signals) == {"words", "thread", "video", "linked_step"}
+
+
+def test_a_pan_holds_the_corrected_amount_once():
+    parts = labelled_recipe("कुकर में नमक दो चम्मच डालो", "सॉरी नहीं नहीं डेढ़ चम्मच")
+    (pan,) = as_vessels(work_out(RecipeView(parts)).kitchen, build_lines(parts))
+    assert pan.contents == (1002,)
 
 
 def test_without_video_isme_follows_the_thread_as_an_assumption():
@@ -320,3 +327,61 @@ def test_an_ingredient_added_twice_without_a_transfer_is_caught():
     kitchen.pans["B"].contents.append(first.items[0])
     (failure,) = check_kitchen(RecipeView(parts), kitchen)
     assert (failure.rule, failure.segment_id) == ("one_pan_at_a_time", "P1S3")
+
+
+# The pan count is shown only when every pan is named in her words
+
+COUNT = "इस रेसिपी में 4 बर्तन हैं। क्या हर स्टेप सही बर्तन में है?"
+NO_COUNT = "क्या हर स्टेप सही बर्तन में है?"
+
+
+def count_question(*steps):
+    view = RecipeView([part_of(*steps)])
+    (issue,) = [i for i in recipe_state_issues(view, work_out(view))
+                if i.rule == "too_many_pans"]
+    return issue
+
+
+FOUR_NAMED = (
+    step("cooker mein dal daalo", items=[[3]], vessel="A", vessel_words=[1, 2]),
+    step("kadhai mein ghee daalo", items=[[3]], vessel="B", vessel_words=[1, 2]),
+    step("tawa pe kaju daalo", items=[[3]], vessel="C", vessel_words=[1, 2]),
+    step("patila mein doodh daalo", items=[[3]], vessel="D", vessel_words=[1, 2]),
+)
+
+
+def test_every_pan_named_shows_the_count():
+    question = count_question(*FOUR_NAMED)
+    assert question.message == COUNT
+
+
+def test_one_unnamed_pan_shows_no_count():
+    question = count_question(step("kaju daalo", items=[[1]]), *FOUR_NAMED[:3])
+    assert (question.message, question.hinglish) == (
+        NO_COUNT, "Kya har step sahi bartan mein hai?")
+    assert not any(ch.isdigit() for ch in question.message + question.hinglish)
+
+
+def test_an_assumed_pan_identity_shows_no_count():
+    question = count_question(*FOUR_NAMED, step("namak daalo", items=[[1]]))
+    assert question.message == NO_COUNT
+
+
+def test_a_pan_still_waiting_for_her_answer_shows_no_count():
+    view = RecipeView([part_of(*FOUR_NAMED)])
+    tracker = _Tracker(view, None, None, None)
+    for letter, text in zip("ABCD", ("cooker", "kadhai", "tawa", "patila")):
+        tracker.pans[letter] = Pan(letter, text, None)
+    assert tracker._pans_all_certain()
+    tracker.state.assignments["P1S1"] = Assignment("P1S1", None, ())
+    assert not tracker._pans_all_certain()
+
+
+def test_several_unnamed_pans_show_no_count():
+    view = RecipeView([part_of(*FOUR_NAMED)])
+    tracker = _Tracker(view, None, None, None)
+    for letter in "ABCD":
+        tracker.pans[letter] = Pan(letter, None if letter in "AB" else "tawa", None)
+    assert not tracker._pans_all_certain()
+    tracker.pans["A"].her_words = tracker.pans["B"].her_words = "kadhai"
+    assert tracker._pans_all_certain()

@@ -33,7 +33,7 @@ def every_number_is_used(view: RecipeView) -> Iterable[Issue]:
             if not reading.is_ingredient_amount:
                 # The number stays in her sentence, and code reads it from there
                 if (
-                    label.type is not SegmentType.NOT_ABOUT_RECIPE
+                    label.type not in {SegmentType.NOT_ABOUT_RECIPE, SegmentType.RECIPE_INFO}
                     or reading.unit_kind is UnitKind.PEOPLE
                 ):
                     continue

@@ -1,3 +1,5 @@
+import dataclasses
+
 import pytest
 from andaaz.contracts import Line, SegmentType
 from andaaz.numbers import read_amounts
@@ -29,6 +31,11 @@ def test_same_katori_gives_an_exact_ratio(first, second, ratio):
 ])
 def test_no_ratio_when_it_is_not_certain(first, second, first_variable, second_variable):
     assert ratio_within_vessel(line(first, first_variable), line(second, second_variable)) is None
+
+
+def test_no_ratio_from_an_amount_she_corrected():
+    old = dataclasses.replace(line("2 katori chawal", "K1"), replaced_by=2)
+    assert ratio_within_vessel(old, line("4 katori paani", "K1")) is None
 
 
 def test_no_ratio_without_an_amount():

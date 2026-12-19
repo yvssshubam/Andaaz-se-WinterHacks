@@ -12,10 +12,13 @@ from andaaz.contracts import Label, ReadingStatus, from_plain
 from andaaz.lines import (
     AMOUNT_UNCLEAR,
     LINES_PER_PART,
+    ReplacedLine,
     TooManyLines,
     amount_for_card,
     build_lines,
+    lines_for_card,
 )
+from andaaz.text import match_key
 from boto3.dynamodb.conditions import Key
 from checker_helpers import full_label, part_of, parts_from, raw_labels, segment
 from moto import mock_aws
@@ -183,6 +186,48 @@ def test_a_correction_names_no_ingredient_when_the_first_line_named_two():
     part = dataclasses.replace(part, labels=(from_plain(Label, first), from_plain(Label, correction)))
     *_, last = build_lines([part])
     assert last.ingredient is None
+
+
+# A line she corrected never reaches the card
+
+def test_the_corrected_salt_is_on_the_card_once_where_salt_was_said():
+    part = labelled("कुकर गरम करो", "नमक दो चम्मच डालो", "सॉरी नहीं नहीं डेढ़ चम्मच", "दो टमाटर डालो")
+    lines = build_lines([part])
+    assert [line.replaced_by for line in lines] == [None, 1003, None, None]
+    shown = lines_for_card(lines)
+    assert [(line.ingredient, line.amount_text) for line in shown] == [
+        (None, None), ("नमक", "डेढ़ चम्मच"), ("टमाटर", "दो")]
+    assert lines[1].amount_text == "दो चम्मच"  # still in the "Her words" history
+    with pytest.raises(ReplacedLine):
+        amount_for_card(lines[1])
+
+
+def test_a_late_correction_stands_at_the_first_mention():
+    part = labelled("कुकर गरम करो", "दो कटोरी चावल डालो", "एक चम्मच हल्दी डालो", "सॉरी चावल तीन कटोरी")
+    shown = [line for line in lines_for_card(build_lines([part])) if line.amount]
+    assert [(line.ingredient, line.amount_text) for line in shown] == [
+        ("चावल", "तीन कटोरी"), ("हल्दी", "एक चम्मच")]
+
+
+def test_a_correction_in_the_next_part_replaces_the_line_once_the_parts_are_joined():
+    first = labelled("कुकर गरम करो", "नमक दो चम्मच डालो")
+    second = part_of(("नहीं नहीं डेढ़ चम्मच", {
+        "type": "correction", "linked_segment": "P1S2",
+        "items": [{"ingredient_words": [], "amount_words": [3, 4], "prep_words": []}],
+    }), part_number=2)
+    lines = build_lines([first, second])
+    assert [line.replaced_by for line in lines] == [None, 2001, None]
+    assert [line.amount_text for line in lines_for_card(lines) if line.amount] == ["डेढ़ चम्मच"]
+    # Lines saved part by part, before the join, fail the whole-recipe check
+    stale = [*build_lines([first]), lines[-1]]
+    issues = check_lines(RecipeView([first, second]), stale)
+    assert "replaced_line_is_marked" in {issue.rule for issue in issues}
+
+
+def test_the_pulao_card_shows_the_final_salt_only():
+    lines = build_lines(parts_from("labels_part01", raw_labels("labels_part01")))
+    salt = [line.amount_text for line in lines_for_card(lines) if line.ingredient == "नमक"]
+    assert [match_key(words) for words in salt] == [match_key("डेढ़ चम्मच")]
 
 
 # Line numbers

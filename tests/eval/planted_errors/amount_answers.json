@@ -1,0 +1,8 @@
+[
+  {"name": "the amount she said no to is still on the line", "sentences": ["कुकर गरम करो", "दो चम्मच हींग डालो"], "segment": "P1S2", "answers": {"P1S2/1": "nahi, kuchh aur kaha tha"}, "amount_answer": null},
+  {"name": "the likely amount is used after her no", "sentences": ["कुकर गरम करो", "35 कटोरी पानी डालो"], "segment": "P1S2", "answers": {"P1S2/1": "nahi, kuchh aur kaha tha"}, "amount_answer": "साढ़े तीन कटोरी"},
+  {"name": "the amount she typed was lost", "sentences": ["कुकर गरम करो", "35 कटोरी पानी डालो"], "segment": "P1S2", "answers": {"P1S2/1": "चार कटोरी"}, "amount_answer": null},
+  {"name": "the amount she typed was changed", "sentences": ["कुकर गरम करो", "35 कटोरी पानी डालो"], "segment": "P1S2", "answers": {"P1S2/1": "चार कटोरी"}, "amount_answer": "साढ़े तीन कटोरी"},
+  {"name": "the likely amount is used without her yes", "sentences": ["कुकर गरम करो", "35 कटोरी पानी डालो"], "segment": "P1S2", "answers": {"P1S2/1": ""}, "amount_answer": "साढ़े तीन कटोरी"},
+  {"name": "a skip is taken as a yes", "sentences": ["कुकर गरम करो", "35 कटोरी पानी डालो"], "segment": "P1S2", "answers": {"P1S2/1": "skip"}, "amount_answer": "साढ़े तीन कटोरी"}
+]

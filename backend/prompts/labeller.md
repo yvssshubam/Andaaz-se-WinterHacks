@@ -32,7 +32,8 @@ Use each position once per field, in increasing order, and only positions that e
 | `correction` | She corrects what she just said: "सॉरी", "नहीं नहीं", followed by the right amount |
 | `meanwhile_prep` | Preparing something while the pan cooks: "तब तक टमाटर काट लेते हैं" |
 | `size_statement` | What one of her utensils holds: "एक कटोरी मतलब 200 ग्राम", "एक कटोरी चावल यानी 200 ग्राम". Nothing is added: `items` and every `_words` list stay empty, code reads the size. With an action ("... डालो मतलब 200 ग्राम") it is an add, not this: set `unsure` |
-| `not_about_recipe` | The dish name, servings ("4 लोगों के लिए"), greetings, the heading of an ingredient list |
+| `recipe_info` | The dish name ("आज हम मटर पुलाव बनाएंगे", "आज की रेसिपी है मटर पुलाव", "आज की रेसिपी मटर पुलाव है"), the servings ("4 लोगों के लिए", "3-4 लोगों के लिए"), or both, with nothing added. `items` and every `_words` list stay empty: code reads the name and the number |
+| `not_about_recipe` | Greetings, "आज हम लंच बनाएंगे" (names no dish), the heading of an ingredient list |
 
 Each `items` entry is one ingredient: `ingredient_words` (her name for it), `amount_words`
 (its amount, or empty) and `prep_words` (how it was prepared, or empty). "2 कटोरी चावल 1
@@ -139,8 +140,8 @@ Answer:
 
 ```json
 {"labels": [
-  {"segment_id": "S1", "cue_sense": "none", "time_tag": "none", "time_tag_words": [], "vessel_event": "none", "vessel": null, "vessel_words": [], "linked_segment": null, "cue_words": [], "texture_family": "none", "action_words": [], "items": [], "unsure": false, "flags": [], "type": "not_about_recipe"},
-  {"segment_id": "S2", "cue_sense": "none", "time_tag": "none", "time_tag_words": [], "vessel_event": "none", "vessel": null, "vessel_words": [], "linked_segment": null, "cue_words": [], "texture_family": "none", "action_words": [], "items": [], "unsure": false, "flags": [], "type": "not_about_recipe"},
+  {"segment_id": "S1", "cue_sense": "none", "time_tag": "none", "time_tag_words": [], "vessel_event": "none", "vessel": null, "vessel_words": [], "linked_segment": null, "cue_words": [], "texture_family": "none", "action_words": [], "items": [], "unsure": false, "flags": [], "type": "recipe_info"},
+  {"segment_id": "S2", "cue_sense": "none", "time_tag": "none", "time_tag_words": [], "vessel_event": "none", "vessel": null, "vessel_words": [], "linked_segment": null, "cue_words": [], "texture_family": "none", "action_words": [], "items": [], "unsure": false, "flags": [], "type": "recipe_info"},
   {"segment_id": "S3", "cue_sense": "none", "time_tag": "now", "time_tag_words": [], "vessel_event": "add", "vessel": "A", "vessel_words": [1], "linked_segment": null, "cue_words": [], "texture_family": "none", "action_words": [6], "items": [{"ingredient_words": [5], "amount_words": [3, 4], "prep_words": []}], "unsure": false, "flags": [], "type": "ingredient_amount"},
   {"segment_id": "S4", "cue_sense": "none", "time_tag": "now", "time_tag_words": [], "vessel_event": "none", "vessel": "A", "vessel_words": [], "linked_segment": null, "cue_words": [], "texture_family": "none", "action_words": [2, 3, 4], "items": [], "unsure": false, "flags": [], "type": "step"},
   {"segment_id": "S5", "cue_sense": "none", "time_tag": "now", "time_tag_words": [1], "vessel_event": "add", "vessel": "A", "vessel_words": [2], "linked_segment": null, "cue_words": [], "texture_family": "none", "action_words": [4], "items": [{"ingredient_words": [3], "amount_words": [], "prep_words": []}], "unsure": false, "flags": [], "type": "step"},

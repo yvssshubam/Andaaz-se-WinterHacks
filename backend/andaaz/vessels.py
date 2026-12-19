@@ -20,11 +20,19 @@ she splits it ("aadha"): both parts are recorded and the source empties when the
 parts make a whole. Role comes from her words, else from where the contents went.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import Protocol
 
-from andaaz.contracts import Label, Line, SegmentType, Vessel, VesselEvent, VesselRole
+from andaaz.contracts import (
+    Button,
+    Label,
+    Line,
+    SegmentType,
+    Vessel,
+    VesselEvent,
+    VesselRole,
+)
 from andaaz.findings import Finding, is_risky, note, question
 from andaaz.rules import kitchen_words as kitchen
 from andaaz.rules import labeller_words as words
@@ -53,6 +61,8 @@ class Item:
     her_words: str
     segment_id: str  # where it went in
     split: bool = False  # one part of a split transfer
+    # False when only an assumed pan says it is here. Such contents are never shown to her
+    known: bool = field(default=True, compare=False)
 
 
 @dataclass
@@ -124,8 +134,10 @@ def track(
 
 
 def as_vessels(kitchen_state: Kitchen, lines: list[Line]) -> list[Vessel]:
-    """VESSEL# items: contents as line numbers, and the signals that decided."""
-    line_of = {(line.segment_id, line.ingredient): line.line_number for line in lines}
+    """VESSEL# items: contents as line numbers, and the signals that decided. An amount
+    she corrected is in the pan once, as the line that holds her final amount."""
+    line_of = {(line.segment_id, line.ingredient): line.replaced_by or line.line_number
+               for line in lines}
     vessels = []
     for letter, pan in kitchen_state.pans.items():
         signals = sorted({signal for assignment in kitchen_state.assignments.values()
@@ -283,10 +295,12 @@ class _Tracker:
         named = [placement.ingredient for placement in self.timeline.at(full_id)
                  if placement.ingredient]
         what = ", ".join(named) or self.view.segments[full_id].text
+        buttons = self._pan_buttons(tuple(dict.fromkeys(choices)))
         self.state.findings.append(question(
             "which_pan", full_id, f"{what} went into which pan?",
-            ingredient=", ".join(named) or None, choices=tuple(dict.fromkeys(choices)),
-            prefilled=guess, blocking=any(is_risky(name) for name in names),
+            ingredient=", ".join(named) or None, prefilled=guess if buttons else None,
+            blocking=any(is_risky(name) for name in names),
+            choices=tuple(button.value for button in buttons), buttons=buttons,
         ))
 
     def _words_signal(self, full_id: str, label: Label) -> str | None:
@@ -391,17 +405,26 @@ class _Tracker:
         index = match(name, [(item.name, n) for n, item in enumerate(pan.contents)])
         return pan.contents.pop(index)
 
-    def _put(self, full_id: str, kind: str, pan: str, item: Item) -> None:
+    def _put(self, full_id: str, kind: str, pan: str, item: Item,
+             assigned_at: str | None = None) -> None:
+        item = self._as_known(item, assigned_at or full_id)
         self.pans[pan].contents.append(item)
         self.state.events.append(Event(full_id, kind, pan, (item,)))
+
+    def _as_known(self, item: Item, full_id: str) -> Item:
+        """In this pan by evidence, or only by an assumed pan on this line or before it."""
+        assignment = self.state.assignments.get(full_id)
+        return replace(item, known=item.known and not (assignment and assignment.assumed))
 
     def _transfer(self, full_id: str, label: Label, placement: Placement, target: str) -> None:
         source = self._transfer_source(full_id, placement)
         if source is None or source == target or not self.pans[source].contents:
+            buttons = self._pan_buttons(tuple(self.pans))
             self.state.findings.append(question(
                 "transfer_source", full_id,
                 f"What went in here: which pan's {placement.ingredient}?",
-                ingredient=placement.ingredient, choices=tuple(self.pans), blocking=False,
+                ingredient=placement.ingredient, blocking=False,
+                choices=tuple(button.value for button in buttons), buttons=buttons,
             ))
             return
         item = self.view.trusted[full_id].items[placement.item]
@@ -414,8 +437,7 @@ class _Tracker:
             pan.contents.clear()
             self._move_items(full_id, source, target, moved)
             return
-        copies = [Item(item_.name, item_.her_words, item_.segment_id, split=True)
-                  for item_ in pan.contents]
+        copies = [self._as_known(replace(item_, split=True), full_id) for item_ in pan.contents]
         self.pans[target].contents.extend(copies)
         self.state.events.append(Event(full_id, "transfer", target, tuple(copies), source,
                                        portion))
@@ -442,6 +464,7 @@ class _Tracker:
 
     def _move_items(self, full_id: str, source: str, target: str, items: list[Item]) -> None:
         """The items are already out of the source."""
+        items = [self._as_known(item, full_id) for item in items]
         self.pans[target].contents.extend(items)
         self.pans[target].transfers_in += 1
         self.state.events.append(Event(full_id, "transfer", target, tuple(items), source))
@@ -494,7 +517,8 @@ class _Tracker:
             letter = self.state.pan_of(placement.after_segment)
             if letter:
                 self._put(placement.segment_id, "forgotten", letter,
-                          Item(placement.name, placement.ingredient, placement.segment_id))
+                          Item(placement.name, placement.ingredient, placement.segment_id),
+                          assigned_at=placement.after_segment)
 
     def _finish(self) -> None:
         holding = [letter for letter, pan in self.pans.items() if pan.contents]
@@ -514,7 +538,10 @@ class _Tracker:
                 self.state.findings.append(question(
                     "pan_left_over", self._last_line(letter),
                     f"What happened to {self._called(letter)} "
-                    f"({', '.join(self.contents_words(letter))})?", blocking=False,
+                    f"({', '.join(self.state.contents(letter))})?", blocking=False,
+                    variant="" if pan.her_words else "unnamed",
+                    words={"pan": pan.her_words, "step": self._her_sentence(letter),
+                           "contents": self._known_contents(letter)},
                 ))
         for letter, pan in self.pans.items():
             if pan.role is VesselRole.GARNISH and pan.role_from == "words" and pan.poured_into:
@@ -526,20 +553,51 @@ class _Tracker:
                         "role_mismatch", at,
                         f"{self._called(letter)} was for garnish, but it went in while "
                         "cooking. Is it a garnish?", blocking=False,
+                        words={"pan": pan.her_words or f'"{self._her_sentence(letter)}"'},
                     ))
         if len(self.pans) > MAX_OTHER_PANS + 1:
             first_extra = list(self.pans)[MAX_OTHER_PANS + 1]
             self.state.findings.append(question(
                 "too_many_pans", self._last_line(first_extra),
                 f"This recipe uses {len(self.pans)} pans. Please check which pan each "
-                "step was in.", blocking=False,
+                "step was in.", blocking=False, words={"count": str(len(self.pans))},
+                variant="" if self._pans_all_certain() else "uncertain",
             ))
 
-    def contents_words(self, letter: str) -> list[str]:
-        return [item.her_words for item in self.pans[letter].contents]
+    def _pans_all_certain(self) -> bool:
+        """A count is shown only when every pan is named in her words and no line's pan is
+        assumed or still waiting for her answer."""
+        return all(pan.her_words for pan in self.pans.values()) and not any(
+            a.assumed or a.pan is None for a in self.state.assignments.values())
 
     def _called(self, letter: str) -> str:
         return self.pans[letter].her_words or f"Pan {letter}"
+
+    def _her_sentence(self, letter: str) -> str | None:
+        """The first line that is surely about this pan, in her words. Never an assumed one."""
+        return next((self.view.segments[full_id].text
+                     for full_id, assignment in self.state.assignments.items()
+                     if assignment.pan == letter and not assignment.assumed), None)
+
+    def _known_contents(self, letter: str) -> str:
+        """ " (दाल, नमक)", or nothing while only an assumed pan says what is in it."""
+        known = [item.her_words for item in self.pans[letter].contents if item.known]
+        return f" ({', '.join(known)})" if known else ""
+
+    def _pan_buttons(self, letters: tuple[str, ...]) -> tuple[Button, ...]:
+        """Each pan by her own name for it, else by her own sentence about it, with what is
+        surely in it. No name or number is made up: when that leaves a pan with nothing to
+        show, or two that read the same, there are no buttons and she types."""
+        shown = {}
+        for letter in letters:
+            sentence = self._her_sentence(letter)
+            name = self.pans[letter].her_words or (f'"{sentence}"' if sentence else None)
+            if name is None:
+                return ()
+            shown[letter] = name + self._known_contents(letter)
+        if len(set(shown.values())) < len(shown):
+            return ()
+        return tuple(Button(letter, text, text) for letter, text in shown.items())
 
     def _last_line(self, letter: str) -> str:
         lines = [full_id for full_id, assignment in self.state.assignments.items()

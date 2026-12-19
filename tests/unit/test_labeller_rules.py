@@ -136,9 +136,9 @@ def test_agreement_with_the_hand_labels():
                                           "items": [{"ingredient_words": [3], "amount_words": [], "prep_words": []}]}),
     (["हाँ जीरा पहले डाला था"], {"time_tag": "earlier", "time_tag_words": [3, 5]}),
     (["जीरा डाल दिया"], {"time_tag": "now", "vessel_event": "add", "action_words": [2, 3]}),
-    (["4 लोगों के लिए"], {"type": "not_about_recipe"}),
-    (["आज हम मटर पुलाव बनाएंगे"], {"type": "not_about_recipe"}),
-    (["aaj hum dal makhani banayenge"], {"type": "not_about_recipe"}),
+    (["4 लोगों के लिए"], {"type": "recipe_info"}),
+    (["आज हम मटर पुलाव बनाएंगे"], {"type": "recipe_info"}),
+    (["aaj hum dal makhani banayenge"], {"type": "recipe_info"}),
     (["आटा मुलायम लगना चाहिए"], {"type": "texture_target", "cue_words": [2, 3, 4],
                                      "texture_family": "soft"}),
     # No known texture word: the subject cannot be told apart, so the whole run is kept
@@ -278,7 +278,7 @@ def test_bug_4_abhi_is_not_part_of_the_ingredient():
 
 
 def test_bug_5_latin_future_tense_is_read():
-    has(last_label("aaj hum matar pulao banayenge"), type="not_about_recipe")
+    has(last_label("aaj hum matar pulao banayenge"), type="recipe_info")
 
 
 def test_bug_6_a_cue_naming_an_ingredient_links_only_to_a_step_with_it():

@@ -92,7 +92,10 @@ _UNITS = {
     "whistle": ("event", None, "सीटी सीटियां सीटियों seeti seetiyan whistle whistles"),
     "boil": ("event", None, "उबाल ubaal"),
     "times": ("event", None, "बार baar"),
-    "people": ("people", None, "लोग लोगों जन जनों जने व्यक्ति log logon people"),
+    "people": ("people", None, ("लोग लोगों जन जनों जने व्यक्ति log logon people "
+               "आदमी आदमियों बंदा बंदे बंदों सदस्य सदस्यों मेंबर मेंबर्स मेंबरों मेहमान मेहमानों "
+               "सर्विंग सर्विंग्स aadmi aadmiyon banda bande bandon sadasya sadasyon member "
+               "members mehmaan mehmaanon serving servings")),
     "inch": ("length", None, "इंच inch"),
     "degree": ("temperature", None, "डिग्री degree"),
 }
@@ -106,6 +109,13 @@ HOUSEHOLD_UNITS = frozenset({*VARIABLE_LETTERS, "cup"})
 
 # (bigger unit, smaller unit): how many of the smaller one, for "ek kilo do sau gram"
 COMPOUND_UNITS = {("kilo", "gram"): 1000, ("litre", "ml"): 1000, ("hour", "minute"): 60}
+
+# "4 serving" counts people only where the phrase ends: "serving bowl" is a bowl, and
+# "ek serving chawal" is rice
+SERVING = _keys("सर्विंग सर्विंग्स serving servings")
+AFTER_SERVING = _keys(
+    "के का की है हैं बनेगी बनेंगी बनेगा बनेंगे ke ka ki hai hain banegi banengi banega banenge"
+)
 
 UNIT_SIZES = _index({
     "small": "छोटा छोटी छोटे chhota chhoti chhote chota choti chote",

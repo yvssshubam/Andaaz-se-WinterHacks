@@ -2,8 +2,8 @@
   "note": "Hand-written labels for transcribe_part01.json, not model output. Fields left out are empty.",
   "parts": [
     [
-      {"words": "आज हम मटर पुलाव बनाएंगे", "label": {"type": "not_about_recipe"}},
-      {"words": "4 लोगों के लिए", "label": {"type": "not_about_recipe"}},
+      {"words": "आज हम मटर पुलाव बनाएंगे", "label": {"type": "recipe_info"}},
+      {"words": "4 लोगों के लिए", "label": {"type": "recipe_info"}},
       {"words": "चावल रातभर भिगोए थे", "label": {"type": "step", "time_tag": "before_recording", "time_tag_words": [2, 4], "vessel_event": "prep", "action_words": [3], "items": [{"ingredient_words": [1], "amount_words": [], "prep_words": []}]}},
       {"words": "कुकर में 2 चम्मच घी डालो", "label": {"type": "ingredient_amount", "time_tag": "now", "vessel_event": "add", "vessel": "A", "vessel_words": [1], "action_words": [6], "items": [{"ingredient_words": [5], "amount_words": [3, 4], "prep_words": []}]}},
       {"words": "घी गरम होने दो", "label": {"type": "step", "time_tag": "now", "vessel": "A", "action_words": [2, 3, 4]}},

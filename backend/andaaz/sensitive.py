@@ -11,10 +11,20 @@ only her answer in this recipe confirms it: without one the line never gets gram
 
 from dataclasses import dataclass, field
 
+from andaaz.amount_answers import (
+    DID_YOU_SAY_THIS,
+    SAID_IT,
+    amount_in,
+    answer_key,
+    guess_for,
+    her_answer,
+    waits_for_her_amount,
+)
 from andaaz.contracts import AmountReading, ReadingStatus, SegmentType, UnitKind
-from andaaz.corrections import Versions, has_open_amount, is_correction, versions
+from andaaz.corrections import Versions, is_correction, versions
 from andaaz.findings import without_pepper
 from andaaz.rules import sensitive_words as table
+from andaaz.rules.title_words import RECIPE
 from andaaz.servings import stated_servings
 from andaaz.text import match_key
 from andaaz.timeline import Place, Timeline
@@ -105,8 +115,9 @@ def _is_savoury(name: frozenset[str]) -> bool:
 
 
 def _names_a_drink(keys: list[str]) -> bool:
-    """ "Aaj hum masala chai banayenge". Not "chai ke saath pakode"."""
-    makes = any(key.startswith(tuple(table.MAKE_STEMS)) for key in keys)
+    """ "Aaj hum masala chai banayenge", "aaj ki recipe masala chai hai". Not "chai ke saath
+    pakode"."""
+    makes = any(key.startswith(tuple(table.MAKE_STEMS)) or key in RECIPE for key in keys)
     if not makes or not set(keys) & table.TODAY:
         return False
     for phrase in table.DRINKS:
@@ -163,16 +174,18 @@ def _lines_of(view, found: Sensitive, replaced: Versions, name, lines) -> list[S
 def _needs_no_question(view, found: Sensitive, full_id, item, name) -> tuple[str | None, str | None]:
     if name in found.confirmed:
         return "confirmed", None
-    if has_open_amount(view, full_id):
+    if waits_for_her_amount(view, full_id):
         return "amount_question", None  # misheard or unclear: that question comes first
-    amount = amount_of(view, full_id, item)
-    if unsure_words(view, full_id, amount):
+    amount = her_amount(view, full_id, item)
+    if not amount.answered and unsure_words(view, full_id, amount.reading):
         if is_correction(view, full_id):
             return "amount_question", None  # an unsure correction is already a question
-        return None, None  # "check this word" joins the sensitive question
-    if is_real(amount):
+        return None, None  # "did you say this?" joins the sensitive question
+    if is_real(amount.reading):
         return "real_amount", None  # "5 gram baking soda" leaves nothing to ask
-    said = _amount_words(view, full_id, amount)
+    if amount.answered and not is_pinch(amount.reading):
+        return "her_amount", None  # a pinch still needs "chhoti or poori?"
+    said = amount.words
     for saved in view.settings.saved_sensitive:
         if said and saved.answer not in NOT_A_YES and view.ingredient_name(saved.ingredient) == name and \
                 saved.dish_kind == found.dish.kind and _same_words(saved.amount_text, said):
@@ -180,9 +193,38 @@ def _needs_no_question(view, found: Sensitive, full_id, item, name) -> tuple[str
     return None, None
 
 
-def amount_of(view: RecipeView, full_id: str, item: int) -> AmountReading | None:
+@dataclass(frozen=True)
+class HerAmount:
+    """The amount as it stands now: heard, or given in her answer."""
+
+    words: str | None
+    reading: AmountReading | None
+    key: str | None  # where her answer about it is saved
+    answered: bool  # she confirmed it or typed it
+
+
+def her_amount(view: RecipeView, full_id: str, item: int) -> HerAmount:
     label = view.trusted.get(full_id)
-    return view.amount(full_id, label.items[item].amount_words) if label else None
+    if label is None:
+        return HerAmount(None, None, None, False)
+    said = label.items[item]
+    heard = view.amount(full_id, said.amount_words)
+    positions = heard.positions if heard else said.ingredient_words
+    answer = her_answer(view, full_id, positions)
+    key = answer_key(full_id, positions) if positions else None
+    if heard and heard.status is ReadingStatus.SUSPECT and answer == SAID_IT:
+        answer = guess_for(view, full_id, heard)
+    if heard is None and answer in DID_YOU_SAY_THIS:
+        answer = None  # there was no amount to say yes or no to
+    if answer and answer not in DID_YOU_SAY_THIS:
+        reading = amount_in(answer)
+        words = " ".join(answer.split()[p - 1] for p in reading.positions) if reading else answer
+        return HerAmount(words, reading, key, True)
+    return HerAmount(_amount_words(view, full_id, heard), heard, key, answer == SAID_IT)
+
+
+def is_pinch(amount: AmountReading | None) -> bool:
+    return amount is not None and amount.unit_kind is UnitKind.PINCH
 
 
 def is_real(amount: AmountReading | None) -> bool:

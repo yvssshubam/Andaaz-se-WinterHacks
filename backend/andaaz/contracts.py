@@ -20,6 +20,7 @@ class SegmentType(StrEnum):
     TEXTURE_TARGET = "texture_target"
     CORRECTION = "correction"
     MEANWHILE_PREP = "meanwhile_prep"
+    RECIPE_INFO = "recipe_info"  # the dish name, the servings or both: code reads them
     SIZE_STATEMENT = "size_statement"  # "ek katori matlab 200 gram": her utensil, not an add
     NOT_ABOUT_RECIPE = "not_about_recipe"
 
@@ -280,6 +281,12 @@ class Line:
     vessel: str | None = None
     phase: int | None = None
     flags: tuple[str, ...] = ()
+    # The line holding her final amount, when a correction replaced this one. A replaced
+    # line stays in the "Her words" history only: nothing on the card may show it.
+    replaced_by: int | None = None
+    # What the card shows instead of amount_text, once she said it was another amount
+    # (amount_answers.py). amount_text and amount stay as they were recorded.
+    amount_answer: str | None = None
 
 
 @dataclass(frozen=True)
@@ -361,11 +368,20 @@ class UtensilSize:
 
 
 @dataclass(frozen=True)
+class Button:
+    """One answer she can tap. The value is for code only and is never shown."""
+
+    value: str
+    hindi: str
+    hinglish: str
+
+
+@dataclass(frozen=True)
 class Question:
     question_number: int
     kind: str
     segment_id: str | None
-    text: str
+    text: str  # Hindi, shown by default
     choices: tuple[str, ...] = ()
     prefilled: str | None = None  # a guess, shown as one
     blocking: bool = False
@@ -374,6 +390,10 @@ class Question:
     skipped: bool = False
     # 1 safety, 2 blocking, 3 normal, 4 optional (view.Priority). S11 asks in this order.
     priority: int | None = None
+    hinglish: str | None = None
+    buttons: tuple[Button, ...] = ()  # the choices, in words for her. With none, she types
+    answer_to: str | None = None  # her answer is saved under this key (view.Issue)
+    log_detail: str | None = None  # why it is asked, for logs only. Never shown
 
 
 @dataclass(frozen=True)

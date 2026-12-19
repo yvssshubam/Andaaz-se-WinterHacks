@@ -2,14 +2,16 @@
 
 from collections.abc import Iterable
 
+from andaaz.amount_answers import DID_YOU_SAY_THIS
 from andaaz.checker.view import Issue, Level, RecipeView
-from andaaz.contracts import ReadingStatus, UnitKind
+from andaaz.contracts import ReadingStatus
 from andaaz.sensitive import (
     CHANGE_IT,
     YES,
     Sensitive,
     SensitiveLine,
-    amount_of,
+    her_amount,
+    is_pinch,
     unsure_words,
 )
 
@@ -19,6 +21,7 @@ NOTES = {
     "confirmed": "she confirmed this amount.",
     "saved": "she confirmed the same amount in an earlier recipe: {answer}.",
     "real_amount": "she gave it in real units.",
+    "her_amount": "she confirmed or gave this amount in her answer.",
     "amount_question": "the question about this amount comes first.",
     "same_question": "the question on its first line covers this one.",
     "not_added_here": "named here, but not added in this line.",
@@ -37,19 +40,37 @@ def sensitive_amounts(view: RecipeView, sensitive: Sensitive) -> Iterable[Issue]
 
 
 def _question(view: RecipeView, line: SensitiveLine) -> Issue:
-    amount = amount_of(view, line.segment_id, line.item)
-    if amount is None or amount.status is not ReadingStatus.PARSED:
-        said, choices = f"how much {line.ingredient}?", ()
+    """How much, when she gave no amount or wants to change it. "Did you say this?" first
+    when Transcribe was unsure: a yes to a pinch then asks which pinch."""
+    amount = her_amount(view, line.segment_id, line.item)
+    reading = amount.reading
+    positions = () if amount.answered or reading is None else reading.positions
+    unsure = () if amount.answered else unsure_words(view, line.segment_id, reading)
+    answer_to = None  # "which pinch" and "just this much" are saved by ingredient instead
+    if reading is None or reading.status is not ReadingStatus.PARSED or _wants_change(view, line):
+        said, choices, variant, answer_to = f"how much {line.ingredient}?", (), "", amount.key
+    elif unsure and not line.ingredient.strip():
+        # No ingredient to name: the plain "did you say this?" question, never a guessed one
+        return view.issue("low_confidence_amount", Level.QUESTION, line.segment_id,
+                          f"Transcribe was unsure of {amount.words}; no ingredient named.", unsure,
+                          blocking=True, choices=DID_YOU_SAY_THIS, answer_to=amount.key,
+                          words={"amount": amount.words})
+    elif unsure:
+        said = f"{amount.words} {line.ingredient}: Transcribe was unsure of this amount."
+        choices, variant, positions, answer_to = DID_YOU_SAY_THIS, "unsure", unsure, amount.key
+    elif is_pinch(reading):
+        said = f"{amount.words} {line.ingredient}: which chutki?"
+        choices, variant = PINCH_CHOICES, "pinch"
     else:
-        words = view.segments[line.segment_id].words_at(amount.positions)
-        her_amount = " ".join(word.text for word in words)
-        if amount.unit_kind is UnitKind.PINCH:
-            said, choices = f"{her_amount} {line.ingredient}: which chutki?", PINCH_CHOICES
-        else:
-            said, choices = f"{her_amount} {line.ingredient}: is this right?", AMOUNT_CHOICES
-    unsure = unsure_words(view, line.segment_id, amount)
-    if unsure:
-        said += " Check this word too: Transcribe was unsure."
+        said = f"{amount.words} {line.ingredient}: is this right?"
+        choices, variant = AMOUNT_CHOICES, "amount"
     return view.issue("sensitive_amount", Level.QUESTION, line.segment_id,
-                      f"Small but important: {said}", unsure or (amount.positions if amount else ()),
-                      blocking=True, choices=choices)
+                      f"Small but important: {said}", positions, blocking=True, choices=choices,
+                      variant=variant, words={"amount": amount.words, "thing": line.ingredient},
+                      answer_to=answer_to)
+
+
+def _wants_change(view: RecipeView, line: SensitiveLine) -> bool:
+    """ "Nahi, badlo": she must be able to say how much, not read the same question again."""
+    return any(answer == CHANGE_IT and view.ingredient_name(word) == line.name
+               for word, answer in view.settings.sensitive_answers.items())

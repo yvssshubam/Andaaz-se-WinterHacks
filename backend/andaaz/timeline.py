@@ -43,7 +43,7 @@ COUNTED_PLACES = frozenset({Place.STEP, Place.MOVED, Place.BEFORE_YOU_START, Pla
 STEP_TYPES = frozenset({SegmentType.STEP, SegmentType.INGREDIENT_AMOUNT})
 NOT_PLACED_TYPES = frozenset({
     SegmentType.NOT_ABOUT_RECIPE, SegmentType.CORRECTION, SegmentType.TEXTURE_TARGET,
-    SegmentType.DONE_WHEN_CUE, SegmentType.SIZE_STATEMENT,
+    SegmentType.DONE_WHEN_CUE, SegmentType.SIZE_STATEMENT, SegmentType.RECIPE_INFO,
 })
 FORGOT_TAGS = frozenset({TimeTag.FORGOT_SAYS_WHERE, TimeTag.FORGOT_NOT_WHERE, TimeTag.EARLIER})
 
@@ -224,7 +224,8 @@ class _Placer:
         self.timeline.findings.append(question(
             "move_needs_answer", base.segment_id, message, ingredient=base.ingredient,
             choices=(*self._steps_before(base.segment_id), base.segment_id),
-            prefilled=target, blocking=True,
+            prefilled=target, blocking=True, variant="after_step" if target else "",
+            words={"step": target_words},
         ))
         return index
 

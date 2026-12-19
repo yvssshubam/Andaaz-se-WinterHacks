@@ -9,12 +9,14 @@ from andaaz.contracts import Line, ReadingStatus, UnitKind
 def ratio_within_vessel(first: Line, second: Line) -> tuple[int, int] | None:
     """The exact ratio in whole numbers, or None when it is not certain.
 
-    None for different or unlinked vessels, ranges, unread amounts, and
-    amounts she filled differently (one heaped, one level).
+    None for different or unlinked vessels, ranges, unread or replaced amounts,
+    and amounts she filled differently (one heaped, one level).
     """
     if first.variable is None or first.variable != second.variable:
         return None
     for line in (first, second):
+        if line.replaced_by is not None:
+            return None
         amount = line.amount
         if amount is None or amount.status is not ReadingStatus.PARSED or amount.is_range:
             return None

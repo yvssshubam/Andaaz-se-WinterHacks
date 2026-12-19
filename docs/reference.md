@@ -179,6 +179,56 @@ Deploy: `sam deploy --no-execute-changeset --parameter-overrides AlertEmail=<ema
 | S07 | Blocking: moves, forgot and earlier placement, corrections always; hing, salt, chilli lines when risky; everything else skippable. S08 adds sensitive amounts and two-meaning words | User's rule |
 | S07 | A cue linked to a step is part of that step ("पहले" skips it); only cook verbs or cues mark a pan as cooking (kneading does not); the 30 s explained-after rule and durations only within one part | Found while testing the pulao and dough cases |
 
+## Decisions S08 (still apply)
+
+Moved word for word from `PROJECT_CONTEXT.md` on 2026-12-19.
+
+| Session | Decision | Reason |
+| --- | --- | --- |
+| S08 | D1: sensitive and savoury lists, drink rule from the dish name, shimla and kali mirch are not chilli. D2: heap ranges (katori replaced, see below), a spoon to 2.0. D3: lines that put nothing in a pan get no grams. D4: her gram size holds for that food only | User approved 2026-12-19 |
+| S08 | D5: grams from her own statement are still a range (width replaced, see below). D6: sensitive in real units is a note. D7: a saved answer saves the question (same ingredient, dish kind and amount) but never allows grams. D8: a cup is her utensil, no standard cup | User approved 2026-12-19 |
+| S08 | Corrections always block; only the order of blocking questions follows ingredient risk. Nothing is dropped before S11 | User's condition |
+| S08 | Rice or dal soaked, ground or roasted earlier in the recording gets no plain-ingredient grams until she confirms; washing does not count | User approved 2026-12-19 |
+| S08 | Only saved sensitive and misheard answers never allow grams. A vessel link confirmed in an earlier recipe counts (`kitchen_set.py`); the size is read from the vessel. Automatic after 3 recipes that all picked the same vessel, always shown; ever a different final pick: never automatic, always the pre-filled question. Only her final pick in a recipe counts; after a vessel of that kind is added, only newer taps do. With several katoris, 1 or 2 confirmations: pre-filled question | User's decisions, 2026-12-19 |
+| S08 | New label type `size_statement`: adds nothing, code reads the size. A "sorry" after it blocks and the size is not used; a food named only there is asked about | User asked; the line was on the "We didn't understand" list |
+| S08 | `RecipeView` and settings live in `andaaz/view.py` (`checker/view.py` re-exports them) | `andaaz.state` could not be imported before `andaaz.checker` |
+| S08 | Estimation only: every size and gram value is a range, from every source. What she states: 30 percent each way (`SAID_WIDTH`, provisional). Interval arithmetic: number x size x fill x weight, worst cases multiplied, no narrower method. Shown outward to 10 g (5 g below 50 g), never a midpoint. A "standard" katori is never hers. CLAUDE.md rule 6 edited to match | User's decisions, 2026-12-19. Change no width without their approval |
+| S08 | `card.py`: grams only when high over low is at most 1.1/0.9 (before rounding), else her words, the fill and "Weigh one katori". Replaces the wide flag. `fill_habit.py`: "Level or heaped?", optional, per cook and utensil, counted like the katori rule. Her gram size stays wide until she says "same as your 200 g katori". "ek katori 200 ml ki hoti hai" for one only | User's decisions, 2026-12-19 |
+| S08 | Heaped katori 1.2 to 2.0 (no fill word 1 to 2.0), glass 1.0 to 1.2: own geometry estimate. "Weighed by her": 5 percent each way (America's Test Kitchen, under 3 percent for the same method), level katori to level line only; any other fill multiplies by the fill range | User approved 2026-12-19 |
+
+## S08 live run (moved from PROJECT_CONTEXT, 2026-12-19)
+
+Details: `docs/reference.md`, "S08" (also "S06 live run", "S07 result").
+- Pulao: 9 questions now (hing, and level or heaped for her spoon and katori), 4 blocking. Over 6: only S11 applies the limit. With test sizes the engine gives only the ghee a range (about 5 to 25 g), and the card shows no grams for it: too wide for the display rule (within 10 percent of the middle).
+- No live recipe shows grams yet: utensil sizes come from S12, S15 and S17.
+- **Live run** (2026-12-19, `scripts/run_part.py local/preflight.wav --yes`, recipe `1091283db90cf6c6f98e66970d8a2d31`, kept in DynamoDB as test data): `checked` in 54 s (S06: 34 s, Transcribe was slower), 26 segments, 26 labels, 0 retries, 0 not understood, 27 lines, 2 questions (S13 misheard "35 कटोरी", S15 low confidence), 2 notes (S12, S16). About $0.004 (estimate). Labels, questions and notes are the same as local. `check_recipe` and `card.py`, run locally on the live output, give the same 9 questions and no grams on any line.
+
+## Issues 20 to 23: title, servings, replaced lines, question wording (2026-12-19, Opus)
+
+| Path | What it is |
+| --- | --- |
+| `recipe_info.py` | `read_title(said)`, `gives_recipe_info(said)` (one reader for labeller and checker), `recipe_info(view)`: title and servings as separate fields, each with its own question |
+| `rules/title_words.py` | Frame words, words that are no dish name, "pehle" and "ismein" (a step, not the title) |
+| `rules/question_words.py` | All approved question texts and buttons. `wording(kind, variant)` raises for a type without wording |
+| `servings.py` | `servings_in(said)`, `Servings.doubt` (range, hedged, large, per_person), `answered_servings("3-4")` |
+| `checker/recipe_info.py` | `check_saved_info(view, title, servings)`: refuses a title or count that is not hers. S10 calls it before saving |
+| `checker/invented.py` | Rule `recipe_info_fits`: the label and the code must agree, and the line adds nothing |
+| `lines.py` | `Line.replaced_by`, `lines_for_card`; checker rules `replaced_line_is_marked`, `replaced_line_on_card` |
+| `contracts.py` | Label type `recipe_info`, `Button(value, hindi, hinglish)` |
+| `amount_answers.py` | Her answers to "did you say this?" and "how much?": `her_answer`, `is_settled`, `is_denied`, `answer_for_card`, `amount_in` |
+
+- Flow: the label says "this line gives the title or servings" and points at no words; code reads them. Clear and only one: set. Anything else: an optional question, pre-filled only when there is one reading.
+- Title set only from "aaj ... banayenge", "aaj ki recipe hai ..." and "aaj ki recipe ... hai". Asked: several names, "ke saath", a named pan, a hedge, a possessive, a step word, no "aaj".
+- "Aaj ki recipe ... hai" also fits "aaj ki recipe healthy hai", so one word alone ("poha") only pre-fills the question, and a line with only describing words (`DESCRIBES`) names nothing. "Naya" stays in a name ("naye aaloo ki sabzi"); alone ("kuchh naya") it is no name.
+- Servings set when one number from 1 to 19 is said plainly. Asked: a range, a hedge, 20 or more ("34" offers "3-4" and "34"), different numbers, one person with an amount. A "nahi" in the line: nothing is read.
+- `Issue.message` is Hindi for questions, `hinglish` beside it, `log_detail` holds the old English reason. Failures and notes are unchanged (logs only).
+- "Did you say this?" (`misheard_amount` with a guess, `low_confidence_amount`, an unsure sensitive amount) has "हाँ, यही कहा था" and "नहीं, कुछ और कहा था". The answer goes in `CheckSettings.amount_answers[issue.answer_to]` (key "P1S2/1": the line and the first word of the amount). After a no: blocking `misheard_amount` with no buttons, card "amount unclear", no grams, until she types the amount. `Line.amount_answer` holds what the card shows; `amount_text` and `amount` stay as recorded. Checker rule `her_answer_is_on_the_line`. After a yes, a pinch still gets "chhoti or poori?".
+- "नहीं, बदलो" on a sensitive amount asks how much. A typed amount gives no grams yet (`Why.HER_ANSWER`).
+- "यहीं ठीक है" only for `move_needs_answer` (`ASKS_IF_PLACED_RIGHT`).
+- Pans: her name for it, else her first sentence that is surely about it, plus contents only when no assumed pan put them there (`Item.known`). Two that read the same, or nothing to show: no buttons, she types. Never "first pan".
+- Utensils: `this_utensil`, `in_this_utensil`, grammar by the word she said (`UTENSILS`).
+- Questions without buttons (she types): misheard_amount without a guess, unclear_amount, low_confidence_mix_up, labeller_unsure, amount_shared, cue_has_a_step, correction_target, sensitive_amount without an amount, role_mismatch, pan_left_over, too_many_pans, done_not_shown, size_needs_a_food, size_food_never_added, an empty title.
+
 ## S06 live run (2026-12-18, Sonnet)
 
 Line builder `backend/andaaz/lines.py` (one `Line` per item, carries `prep` and `prep_words`, label flags copied), writer `linestate.py`, check Lambda saves `LINE#` items and re-checks them with `check_lines` (a failure stops the part). `Line` has new fields `prep`, `prep_words`; `check_lines` fails a line that drops, retypes or mis-points prep words. Deployed (change set approved by the user, `Labeller=rules`). `python scripts/run_part.py local/preflight.wav --yes`: upload to `checked` in 34 s (audio 5, Transcribe 16, rest 13), 26 segments, 26 labels, 0 retries, 0 not understood, 2 questions (S13 misheard "35 कटोरी", S15 low confidence), 27 `LINE#1001` to `LINE#1027` in DynamoDB. Recipe `6cbe258b269e08a6b5b8a2f8a0c4ef88`. Cost about $0.004 (Transcribe only).
@@ -215,6 +265,9 @@ Each word gets a class: amount (from the S02 parser), number (time, whistles, pe
 **Unsure means no label**: the checker's missing-label rule sends the segment to "We didn't understand". Refused: negation, "shayad", "itna/utna", "aise" outside a texture target, container or tool amounts, two pans, a non-pan place ("tel mein"), several actions, verbs not in the tables, future or unclear tense with no time word, two cues in one line, two senses in one cue, "ho gaya" with other words.
 
 Known recall losses (safe): participles before an ingredient ("पिसी चीनी") count as a second action; "ढक के 5 मिनट पकाओ" is not joined; meaning-only "forgot" phrasings ("अरे ये तो रह गया था") have no pattern; "दाल को रात भर भिगो दो" is unplaced with the misleading reason `unit_without_number`. Without a known texture word, the subject stays in the target ("पुलाव खिला खिला").
+
+Limits found in the vocabulary review (open issue 15b, moved word for word on 2026-12-19):
+**Rule labeller limits (safe, unplaced) after the vocabulary review:** "पूरी" is read as "whole", never the bread ("पूरी तल लो" loses it); "थोड़ा" is never an amount (the line keeps her words, no amount); "निकाल लो" and transfers wait for S07; "जीरे का तड़का" is unplaced; a participle after a name ("प्याज कटा टमाटर डालो") is unplaced; bare participles cover six stems only. Earlier gaps: meaning-only forgot phrasings ("अरे ये तो रह गया था", "इसका तो ध्यान ही नहीं रहा"), verbs not in the tables ("सर्व करना"), participles before an ingredient ("पिसी चीनी"), "ढक के 5 मिनट पकाओ". The Bedrock labeller (S06) should do better; compare on the same eval.
 
 ## S05 result
 
@@ -259,6 +312,8 @@ The user scoped the session to local code and tests: no AWS, sam or git commands
 | Budget alerts | $5, $10, $15 actual, plus forecast over $15 |
 
 ## Earlier test results
+
+- S08 (2026-12-19): 1498 passed, 1 xfailed (pictures, S13). Planted errors 132 of 132. Labeller eval 27 right, 0 wrong, 3 abstained, 0 invented.
 
 - S06: 788 passed, 5 xfailed. Planted 82 of 82. `sam build` ok, live run passed.
 - Follow-up (prep_words, optional): 762 passed, 5 xfailed. Planted 82 of 82. Eval 27/0/3, 0 invented. Vocabulary cases 84: 71 right, 13 unplaced as expected.

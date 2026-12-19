@@ -35,4 +35,5 @@ def texture(view: RecipeView) -> Iterable[Issue]:
             # S13 adds her picture and clip from this moment. Until then, always her answer.
             yield view.issue("aise_needs_an_answer", Level.QUESTION, full_id,
                              "You said 'aisa hona chahiye'. What should it be like?", target,
-                             nearby_texture_words(view, full_id), choices=AISE_CHOICES)
+                             nearby_texture_words(view, full_id), choices=AISE_CHOICES,
+                             words={"her_words": view.segments[full_id].text})

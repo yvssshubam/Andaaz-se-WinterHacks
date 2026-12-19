@@ -5,12 +5,13 @@ middle; otherwise her words with the utensil and fill, and how to get grams. A r
 never narrowed to fit, and the middle itself is never shown.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
+from andaaz.amount_answers import answer_for_card
 from andaaz.contracts import Fill, Line, ReadingStatus
 from andaaz.grams import WEIGHED, GramRange, GramsEngine, NoGrams, Why
-from andaaz.lines import amount_for_card
+from andaaz.lines import ReplacedLine, amount_for_card
 
 NEAR_ITS_MIDDLE = Fraction(10, 100)
 FILL_WORDS = {Fill.LEVEL: "level", Fill.HEAPED: "heaped", Fill.HALF: "half full"}
@@ -31,8 +32,15 @@ def fits_the_card(grams: GramRange) -> bool:
 
 
 def card_amount(engine: GramsEngine, line: Line, result: GramRange | NoGrams) -> CardAmount:
-    """result: what engine.for_line gave for this line."""
-    words = amount_for_card(line)
+    """result: what engine.for_line gave for this line. Give it lines_for_card only: a
+    line she corrected raises, so its old amount can never reach the card."""
+    if engine.is_replaced(line):
+        raise ReplacedLine(f"line {line.line_number} was replaced by a correction")
+    # Her answer is read again: the line may have lost it, or carry one she never gave
+    answer = answer_for_card(engine.view, line)
+    if answer is not None:
+        return CardAmount(answer)
+    words = amount_for_card(replace(line, amount_answer=None))
     if words is None or line.amount.status is not ReadingStatus.PARSED:
         return CardAmount(words)
     fill = FILL_WORDS.get(engine.fill_of(line))

@@ -17,6 +17,7 @@ from andaaz.checker import (
     read_answer,
 )
 from andaaz.checker.grams import check_cards, check_grams
+from andaaz.checker.recipe_info import check_saved_info
 from andaaz.checker.time_tags import check_timeline
 from andaaz.checker.vessels import check_done_moments, check_kitchen
 from andaaz.checker.view import RecipeView
@@ -30,7 +31,10 @@ from andaaz.contracts import (
     to_plain,
 )
 from andaaz.grams import GramRange, GramsEngine
+from andaaz.lines import ReplacedLine, build_lines, lines_for_card
 from andaaz.numbers import read_amounts
+from andaaz.recipe_info import recipe_info
+from andaaz.servings import answered_servings
 from andaaz.sizes import UtensilLink
 from andaaz.state import work_out
 from andaaz.timeline import Place
@@ -260,8 +264,69 @@ def test_planted_card_errors(case):
     assert found(issues) == {("card_shows_what_is_known", line.segment_id)}
 
 
+@pytest.mark.parametrize("case", cases("replaced"))
+def test_planted_replaced_amounts(case):
+    """A corrected amount never reaches the card, even when its mark was lost on the way."""
+    parts = labelled_recipe(*case["sentences"])
+    view, lines = RecipeView(parts), correct_lines(parts)
+    engine = GramsEngine(view, work_out(view), check_recipe(parts).questions)
+    final = next(line for line in lines if line.segment_id == case["final"])
+    shown = [line for line in lines_for_card(lines) if line.amount]
+    clean = {line.line_number: card_amount(engine, line, engine.for_line(line)) for line in shown}
+    assert [card.words for card in clean.values()] == case["shown"]
+    assert check_recipe(parts, lines).failures == ()
+    assert check_cards(engine, lines, clean) == []
+    for full_id in case["replaced"]:
+        marked = next(line for line in lines if line.segment_id == full_id)
+        assert marked.replaced_by == final.line_number
+        assert marked.amount_text  # still hers, in the "Her words" history
+        unmarked = dataclasses.replace(marked, replaced_by=None)
+        for line in (marked, unmarked):
+            with pytest.raises(ReplacedLine):
+                card_amount(engine, line, engine.for_line(line))
+            planted = {**clean, line.line_number: CardAmount(line.amount_text)}
+            everything = [line if other is marked else other for other in lines]
+            assert found(check_cards(engine, everything, planted)) == {
+                ("replaced_line_on_card", full_id)}
+        tampered = [unmarked if line is marked else line for line in lines]
+        assert found(check_recipe(parts, tampered).failures) == {
+            ("replaced_line_is_marked", full_id)}
+
+
+@pytest.mark.parametrize("case", cases("amount_answers"))
+def test_planted_amount_answers(case):
+    """An amount she said no to, or one she never gave, on the line or on the card."""
+    parts = labelled_recipe(*case["sentences"])
+    settings = CheckSettings(amount_answers=case["answers"])
+    view, lines = RecipeView(parts, settings), build_lines(parts, settings)
+    assert check_recipe(parts, lines, settings=settings).failures == ()
+    index = next(n for n, line in enumerate(lines) if line.segment_id == case["segment"])
+    planted = dataclasses.replace(lines[index], amount_answer=case["amount_answer"])
+    tampered = [*lines[:index], planted, *lines[index + 1:]]
+    assert found(check_recipe(parts, tampered, settings=settings).failures) == {
+        ("her_answer_is_on_the_line", case["segment"])}
+    engine = GramsEngine(view, work_out(view), ())
+    wrong = {planted.line_number: CardAmount(case["amount_answer"] or planted.amount_text)}
+    assert found(check_cards(engine, tampered, wrong)) == {
+        ("card_shows_what_is_known", case["segment"])}
+
+
+@pytest.mark.parametrize("case", cases("recipe_info"))
+def test_planted_titles_and_servings(case):
+    """A title or a number of people that she did not say, or that was picked for her."""
+    view = RecipeView(labelled_recipe(*case["sentences"]))
+    clean = recipe_info(view)
+    assert check_saved_info(view, clean.title, clean.servings) == []
+    title = case.get("title", clean.title)
+    servings = clean.servings
+    if "servings" in case:
+        servings = answered_servings(case["servings"]) if case["servings"] else None
+    assert [i.rule for i in check_saved_info(view, title, servings)] == case["expect"]
+
+
 def test_the_suite_is_big_enough():
     names = [param.id for name in ("labels", "lines", "join", "answers", "state", "texture",
-                                   "grams", "sizes", "card")
+                                   "grams", "sizes", "card", "replaced",
+                                   "recipe_info", "amount_answers")
              for param in cases(name)]
     assert len(names) == len(set(names)) >= 25

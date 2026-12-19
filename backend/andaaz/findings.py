@@ -1,8 +1,10 @@
 """What the S07 state logic hands to the checker and the agent: a question or a note."""
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 
+from andaaz.contracts import Button
 from andaaz.rules.kitchen_words import CHILLI, NOT_CHILLI_BEFORE, RISKY_INGREDIENTS
 
 # The agent stand-in (S11) asks at most this many correction questions per recipe,
@@ -21,11 +23,14 @@ class Finding:
     kind: str
     level: FindingLevel
     segment_id: str  # full id, "P1S9"
-    message: str
+    message: str  # for logs: she reads the wording of this kind (rules/question_words.py)
     ingredient: str | None = None  # her words
     choices: tuple[str, ...] = ()  # full segment ids of the steps she can pick
     prefilled: str | None = None  # a guess, shown as one; never an answer
     blocking: bool = False  # publishing waits for her answer
+    variant: str = ""  # which wording, where a kind has several
+    words: Mapping[str, object] = field(default_factory=dict)  # what fills it
+    buttons: tuple[Button, ...] = ()  # for pans. Step buttons come from the report
 
 
 def is_risky(name: frozenset[str] | None) -> bool:

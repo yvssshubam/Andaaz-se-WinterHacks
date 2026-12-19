@@ -48,5 +48,9 @@
   {"name": "forgot line with no quoted words", "recipe": "labels_part01", "set": {"P1S9": {"time_tag_words": []}}, "expect": [["move_has_quoted_words", "P1S9"]]},
   {"name": "earlier line with no quoted words", "recipe": "labels_part01", "set": {"P1S9": {"time_tag": "earlier", "time_tag_words": []}}, "expect": [["move_has_quoted_words", "P1S9"]]},
   {"name": "one letter for kadhai and tawa", "recipe": "labels_two_parts", "set": {"P1S7": {"vessel": "A"}}, "expect": [["pan_letters_agree", "P1S7"]]},
-  {"name": "transfer that names nothing", "recipe": "labels_two_parts", "set": {"P1S6": {"vessel_event": "transfer"}}, "expect": [["transfer_names_source", "P1S6"]]}
+  {"name": "transfer that names nothing", "recipe": "labels_two_parts", "set": {"P1S6": {"vessel_event": "transfer"}}, "expect": [["transfer_names_source", "P1S6"]]},
+  {"name": "dish name called chit-chat", "recipe": "labels_part01", "set": {"P1S1": {"type": "not_about_recipe"}}, "expect": [["recipe_info_fits", "P1S1"]]},
+  {"name": "servings called chit-chat", "recipe": "labels_part01", "set": {"P1S2": {"type": "not_about_recipe"}}, "expect": [["recipe_info_fits", "P1S2"]]},
+  {"name": "peas of the dish name listed as an ingredient", "recipe": "labels_part01", "set": {"P1S1": {"items": [{"ingredient_words": [3], "amount_words": [], "prep_words": []}]}}, "expect": [["recipe_info_fits", "P1S1"]]},
+  {"name": "a pinch of hing hidden as recipe info", "recipe": "labels_part01", "set": {"P1S11": {"type": "recipe_info", "time_tag": "none", "vessel_event": "none", "time_tag_words": [], "action_words": [], "items": []}}, "expect": [["recipe_info_fits", "P1S11"], ["number_is_used", "P1S11"]]}
 ]

@@ -1,0 +1,23 @@
+[
+  {"name": "a general title when she named no dish", "sentences": ["कुकर गरम करो"], "title": "My Recipe", "expect": ["title_is_hers"]},
+  {"name": "a title built from her ingredients", "sentences": ["कुकर में चावल डालो", "मटर डालो"], "title": "मटर चावल", "expect": ["title_is_hers"]},
+  {"name": "the first of two dishes picked for her", "sentences": ["आज हम मटर पुलाव और रायता बनाएंगे"], "title": "मटर पुलाव", "expect": ["title_is_hers"]},
+  {"name": "one of two dishes joined by ya", "sentences": ["आज हम मटर पुलाव या तहरी बनाएंगे"], "title": "तहरी", "expect": ["title_is_hers"]},
+  {"name": "a dish she is not making", "sentences": ["आज हम मटर पुलाव नहीं बनाएंगे"], "title": "मटर पुलाव", "expect": ["title_is_hers"]},
+  {"name": "her title respelled", "sentences": ["आज हम मटर पुलाव बनाएंगे"], "title": "Matar Pulao", "expect": ["title_is_hers"]},
+  {"name": "her clear title dropped", "sentences": ["आज हम मटर पुलाव बनाएंगे"], "title": null, "expect": ["title_is_hers"]},
+  {"name": "a serving count she never gave", "sentences": ["कुकर गरम करो"], "servings": "4", "expect": ["servings_are_hers"]},
+  {"name": "a range cut to one number of people", "sentences": ["3-4 लोगों के लिए"], "servings": "4", "expect": ["servings_are_hers"]},
+  {"name": "a hedged number saved as certain", "sentences": ["लगभग 4 लोगों के लिए"], "servings": "4", "expect": ["servings_are_hers"]},
+  {"name": "34 people saved without asking", "sentences": ["34 लोगों के लिए"], "servings": "34", "expect": ["servings_are_hers"]},
+  {"name": "34 quietly read as 3 to 4", "sentences": ["34 लोगों के लिए"], "servings": "3-4", "expect": ["servings_are_hers"]},
+  {"name": "a number of people she said no to", "sentences": ["4 लोगों के लिए नहीं"], "servings": "4", "expect": ["servings_are_hers"]},
+  {"name": "her clear number of people dropped", "sentences": ["4 लोगों के लिए"], "servings": null, "expect": ["servings_are_hers"]},
+  {"name": "the first of two dishes when hai comes last", "sentences": ["आज की रेसिपी मटर पुलाव और रायता है"], "title": "मटर पुलाव", "expect": ["title_is_hers"]},
+  {"name": "one of two dishes joined by ya when hai comes last", "sentences": ["आज की रेसिपी मटर पुलाव या तहरी है"], "title": "मटर पुलाव", "expect": ["title_is_hers"]},
+  {"name": "a side dish dropped quietly", "sentences": ["आज की रेसिपी चाय के साथ पकोड़े है"], "title": "पकोड़े", "expect": ["title_is_hers"]},
+  {"name": "her pan dropped from a dish quietly", "sentences": ["आज की रेसिपी कुकर में पुलाव है"], "title": "पुलाव", "expect": ["title_is_hers"]},
+  {"name": "a describing word saved as the dish", "sentences": ["आज की रेसिपी हेल्दी है"], "title": "हेल्दी", "expect": ["title_is_hers"]},
+  {"name": "kuchh naya saved as the dish", "sentences": ["आज हम कुछ नया बनाएंगे"], "title": "नया", "expect": ["title_is_hers"]},
+  {"name": "new potatoes turned into potatoes", "sentences": ["आज हम नए आलू की सब्जी बनाएंगे"], "title": "आलू की सब्जी", "expect": ["title_is_hers"]}
+]

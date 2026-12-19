@@ -12,6 +12,7 @@ from andaaz.contracts import (
     VesselEvent,
 )
 from andaaz.corrections import first_version, is_correction
+from andaaz.recipe_info import gives_recipe_info
 from andaaz.rules import labeller_words as words
 from andaaz.rules import number_words as table
 from andaaz.rules.size_words import is_supposing
@@ -64,6 +65,24 @@ def size_statements_are_read(view: RecipeView) -> Iterable[Issue]:
         else:
             continue
         yield view.issue("size_statement_fits", Level.FAILED, full_id, problem)
+
+
+def recipe_info_is_read(view: RecipeView) -> Iterable[Issue]:
+    """The label and code must agree on the dish name and servings. Called anything else they
+    would be lost; and an ingredient must not hide behind them."""
+    for full_id, _, label in view.labelled():
+        says_it = gives_recipe_info(view.words(full_id))
+        labelled_so = label.type is SegmentType.RECIPE_INFO
+        if says_it and not labelled_so:
+            problem = f"it gives the dish name or the servings, but type is {label.type.value}."
+        elif labelled_so and not says_it:
+            problem = "type is recipe_info, but her words plainly give no dish name or servings."
+        elif labelled_so and (label.vessel_event is not VesselEvent.NONE
+                              or any(positions for _, positions in pointed_words(label))):
+            problem = "recipe_info adds nothing: leave items and every word list empty."
+        else:
+            continue
+        yield view.issue("recipe_info_fits", Level.FAILED, full_id, problem)
 
 
 def _what_is_missing(label: Label) -> str | None:
@@ -124,7 +143,7 @@ def amounts_come_from_the_parser(view: RecipeView) -> Iterable[Issue]:
                 yield view.issue(
                     "amount_shared", Level.QUESTION, full_id,
                     "Two ingredients share one amount. Is it for each, or for both together?",
-                    reading.positions,
+                    reading.positions, words={"amount": view.said(full_id, reading.positions)},
                 )
             used |= set(reading.positions)
 
@@ -227,7 +246,8 @@ def cues_follow_their_step(view: RecipeView, whole_recipe: bool) -> Iterable[Iss
             # "Sunehra hone tak bhuno" names its own step
             if whole_recipe and label.linked_segment is None and not label.action_words:
                 yield view.issue("cue_has_a_step", Level.QUESTION, full_id,
-                                 "Which step does this cue belong to?", label.cue_words)
+                                 "Which step does this cue belong to?", label.cue_words,
+                                 words={"her_words": view.segments[full_id].text})
             continue
         step = view.labels.get(target)
         if target == full_id or step is None:
@@ -308,20 +328,24 @@ def _has_an_amount(view: RecipeView, full_id: str) -> bool:
 
 
 def _check_correction(view, full_id, label, with_amounts, whole_recipe) -> Issue | None:
+    amounts = [view.said(full_id, item.amount_words) for item in label.items if item.amount_words]
+    hers = {"her_words": view.segments[full_id].text, "amount": ", ".join(amounts)}
     if not any(item.amount_words for item in label.items):
         return view.issue("correction_target", Level.QUESTION, full_id,
-                          "What should this correction change?")
+                          "What should this correction change?", words=hers)
     if label.linked_segment is None:
         if not whole_recipe:
             return None  # the join pass may still find it in an earlier part
         return view.issue("correction_target", Level.QUESTION, full_id,
-                          "Which amount does this correction replace?")
+                          "Which amount does this correction replace?",
+                          variant="which_amount", words=hers)
     target = view.link(full_id)
     if target is None or target == full_id:
         return None  # links_exist reports it
     if target in view.trusted and view.trusted[target].type is SegmentType.SIZE_STATEMENT:
         return view.issue("correction_target", Level.QUESTION, full_id,
-                          "Does this correct the size of your utensil, or an amount in the recipe?")
+                          "Does this correct the size of your utensil, or an amount in the recipe?",
+                          variant="size_or_amount", words=hers)
     if target not in with_amounts:
         return view.issue(
             "correction_target", Level.FAILED, full_id,
@@ -332,7 +356,7 @@ def _check_correction(view, full_id, label, with_amounts, whole_recipe) -> Issue
         if not whole_recipe:
             return None
         return view.issue("correction_target", Level.QUESTION, full_id,
-                          "The line this corrects was not understood.")
+                          "The line this corrects was not understood.", words=hers)
     named = [view.ingredient(full_id, item.ingredient_words)
              for item in label.items if item.ingredient_words]
     if not named:
@@ -345,7 +369,8 @@ def _check_correction(view, full_id, label, with_amounts, whole_recipe) -> Issue
             )
         if len(view.labels[target].items) > 1:
             return view.issue("correction_target", Level.QUESTION, full_id,
-                              "Which of these amounts does the correction replace?")
+                              "Which of these amounts does the correction replace?",
+                              variant="which_amount", words=hers)
         return None
     for name in named:
         if not _same_ingredient(view, name, target, with_amounts):

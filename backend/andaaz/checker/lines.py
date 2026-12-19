@@ -6,9 +6,11 @@ when she said "dedh", or "to taste: 1 tsp" when she gave no amount.
 
 from collections.abc import Iterable
 
+from andaaz.amount_answers import answer_for_card
 from andaaz.checker.invented import ingredients_corrected
 from andaaz.checker.view import Issue, Level, RecipeView
 from andaaz.contracts import CueSense, Line, Segment, UnitKind
+from andaaz.corrections import versions
 from andaaz.numbers import variable_letter
 
 
@@ -52,7 +54,32 @@ def check_lines(
                 "line_counted_once", Level.FAILED, full_id,
                 "the recipe has an ingredient or amount here that no label points at.",
             ))
+    issues.extend(_replaced_lines(view, lines_by_segment))
     return issues
+
+
+def _replaced_lines(view: RecipeView, lines_by_segment: dict[str, list[Line]]) -> Iterable[Issue]:
+    """A corrected line must point at the line with her final amount, and no other line
+    may be hidden that way. Lines that fit no item are reported above."""
+    found = versions(view)
+    line_of = {}
+    for full_id, _, label in view.labelled():
+        for index, item in enumerate(label.items):
+            reading = view.amount(full_id, item.amount_words)
+            said = (item.ingredient_words, reading.positions if reading else (), item.prep_words)
+            line = next((line for line in lines_by_segment.get(full_id, []) if
+                         (line.ingredient_words, _positions(line), line.prep_words) == said), None)
+            if line is not None:
+                line_of[(full_id, index)] = line
+    for item, line in line_of.items():
+        final = line_of.get(found.current(item))
+        if final is None:
+            continue  # reported as a missing line
+        expected = None if found.is_current(item) else final.line_number
+        if line.replaced_by != expected:
+            yield view.issue("replaced_line_is_marked", Level.FAILED, line.segment_id,
+                             f"line {line.line_number} says it was replaced by "
+                             f"{line.replaced_by}, but by her words it is {expected}.")
 
 
 def _positions(line: Line) -> tuple[int, ...]:
@@ -78,6 +105,10 @@ def _check_line(view: RecipeView, line: Line) -> Iterable[Issue]:
         said = " ".join(word.text for word in segment.words_at(line.amount.positions))
         if line.amount_text != said:
             yield failed("her_words_unchanged", f"her amount was {said!r}.")
+    answer = answer_for_card(view, line)
+    if line.amount_answer != answer:
+        yield failed("her_answer_is_on_the_line",
+                     f"it carries the answer {line.amount_answer!r}, but hers was {answer!r}.")
     if not _prep_was_said(segment, line):
         yield failed("her_words_unchanged", f"her prep words are not as recorded: {line.prep!r}.")
     if line.variable is not None and not _variable_fits(line):

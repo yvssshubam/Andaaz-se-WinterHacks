@@ -4,8 +4,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 
-from andaaz.contracts import AmountReading, Fill, Label, Segment
+from andaaz.contracts import AmountReading, Button, Fill, Label, Segment
 from andaaz.numbers import amount_at, read_amounts
+from andaaz.rules.question_words import buttons_for, wording
 from andaaz.text import match_key
 from andaaz.transcript import LOW_CONFIDENCE
 
@@ -34,7 +35,7 @@ class Priority(IntEnum):
 class Issue:
     rule: str
     level: Level
-    message: str
+    message: str  # a question: what she reads, in Hindi. A failure or note: for logs
     segment_id: str | None = None  # full id, "P1S4"
     positions: tuple[int, ...] = ()
     clip_start: float | None = None
@@ -43,6 +44,12 @@ class Issue:
     blocking: bool = False  # a question publishing waits for (risky lines, corrections, moves)
     choices: tuple[str, ...] = ()  # answers she can tap; never a filled-in amount
     priority: int | None = None  # a Priority, set on every question by the report
+    hinglish: str | None = None  # the same question in Hinglish
+    # The choices in words for her; a value is never shown. A question with none lets her type
+    buttons: tuple[Button, ...] = ()
+    log_detail: str | None = None  # why the question is asked, for logs only
+    # The key in CheckSettings.amount_answers for her answer, when it is about an amount
+    answer_to: str | None = None
 
 
 @dataclass(frozen=True)
@@ -79,6 +86,9 @@ class CheckSettings:
     # Second opinions already given before a move, by full id: "yes", "no" or "unsure".
     # A move with no "yes" here is asked about instead.
     second_opinions: Mapping[str, str] = field(default_factory=dict)
+    # "Did you say this?" and "how much was it?": the answer_to key of the question -> a
+    # button value, or the amount she typed (amount_answers.py)
+    amount_answers: Mapping[str, str] = field(default_factory=dict)
     # Sensitive amounts she confirmed for this recipe: her word -> her answer
     sensitive_answers: Mapping[str, str] = field(default_factory=dict)
     # Sensitive answers from her profile. They can save a question, never allow grams.
@@ -93,6 +103,9 @@ class CheckSettings:
     fill_picks: tuple[FillPick, ...] = ()
     # "Same as your 200 g katori?": full id of the line -> yes or no
     same_fill_answers: Mapping[str, bool] = field(default_factory=dict)
+    # Her own title, and her number of people: "4", or "3-4", which stays a range
+    title_answer: str | None = None
+    servings_answer: str | None = None
 
 
 @dataclass(frozen=True)
@@ -146,6 +159,9 @@ class RecipeView:
     def keys(self, full_id: str) -> list[str]:
         return [match_key(word) for word in self.words(full_id)]
 
+    def said(self, full_id: str, positions: tuple[int, ...]) -> str:
+        return " ".join(word.text for word in self.segments[full_id].words_at(positions))
+
     def readings(self, full_id: str) -> list[AmountReading]:
         if full_id not in self._readings:
             self._readings[full_id] = read_amounts(self.words(full_id))
@@ -174,17 +190,27 @@ class RecipeView:
 
     def issue(self, rule: str, level: Level, full_id: str, message: str,
               positions: tuple[int, ...] = (), suggested_words: str | None = None,
-              blocking: bool = False, choices: tuple[str, ...] = ()) -> Issue:
+              blocking: bool = False, choices: tuple[str, ...] = (),
+              buttons: tuple[Button, ...] = (), variant: str = "",
+              words: Mapping[str, object] | None = None,
+              answer_to: str | None = None) -> Issue:
+        """A question takes its text from the approved wording (rules/question_words.py):
+        variant picks it, words fills in hers, and message only goes to the logs."""
         segment = self.segments[full_id]
         index = self._order[full_id]
         earlier = self.segments[self.ids[index - 1]] if index else None
         same_part = earlier and earlier.part_number == segment.part_number
         gap_start = earlier.end if same_part else 0.0
+        shown = {"message": message}
+        if level is Level.QUESTION:
+            hindi, hinglish = wording(rule, variant, **(words or {}))
+            shown = {"message": hindi, "hinglish": hinglish, "log_detail": message,
+                     "buttons": buttons or buttons_for(choices)}
         return Issue(
-            rule=rule, level=level, message=message, segment_id=full_id, positions=positions,
+            rule=rule, level=level, **shown, segment_id=full_id, positions=positions,
             clip_start=min(segment.start, max(gap_start, segment.start - CLIP_LEAD_S)),
             clip_end=segment.end, suggested_words=suggested_words, blocking=blocking,
-            choices=choices,
+            choices=choices, answer_to=answer_to,
         )
 
 

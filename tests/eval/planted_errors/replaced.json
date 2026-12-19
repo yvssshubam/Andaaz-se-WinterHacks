@@ -1,0 +1,7 @@
+[
+  {"name": "corrected salt shown next to the final salt", "sentences": ["कुकर गरम करो", "नमक दो चम्मच डालो", "सॉरी नहीं नहीं डेढ़ चम्मच"], "replaced": ["P1S2"], "final": "P1S3", "shown": ["डेढ़ चम्मच"]},
+  {"name": "corrected salt shown, in Latin letters", "sentences": ["cooker garam karo", "namak do chammach daalo", "sorry nahi nahi dedh chammach"], "replaced": ["P1S2"], "final": "P1S3", "shown": ["dedh chammach"]},
+  {"name": "corrected rice shown when the correction names it", "sentences": ["कुकर गरम करो", "दो कटोरी चावल डालो", "सॉरी चावल तीन कटोरी"], "replaced": ["P1S2"], "final": "P1S3", "shown": ["तीन कटोरी"]},
+  {"name": "both earlier amounts shown after two corrections", "sentences": ["कुकर गरम करो", "नमक दो चम्मच डालो", "सॉरी नहीं नहीं डेढ़ चम्मच", "सॉरी नहीं नहीं एक चम्मच"], "replaced": ["P1S2", "P1S3"], "final": "P1S4", "shown": ["एक चम्मच"]},
+  {"name": "corrected amount shown beside another ingredient", "sentences": ["कुकर गरम करो", "एक चम्मच हल्दी डालो", "नमक दो चम्मच डालो", "सॉरी नहीं नहीं डेढ़ चम्मच", "पौने दो कटोरी चावल डालो"], "replaced": ["P1S3"], "final": "P1S4", "shown": ["एक चम्मच", "डेढ़ चम्मच", "पौने दो कटोरी"]}
+]

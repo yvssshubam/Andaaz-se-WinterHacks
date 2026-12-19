@@ -43,11 +43,17 @@ def check_cards(
     links: Mapping[int, UtensilLink] | None = None,
 ) -> list[Issue]:
     """What the card shows is worked out again: grams on a range that is too wide, a middle
-    value or a narrowed range all fail."""
+    value or a narrowed range all fail. So does any card for a line she corrected."""
     links = links or {}
-    return [engine.view.issue("card_shows_what_is_known", Level.FAILED, line.segment_id,
+    on_card = [line for line in lines if line.line_number in cards]
+    replaced = [line for line in on_card if engine.is_replaced(line)]
+    issues = [engine.view.issue("replaced_line_on_card", Level.FAILED, line.segment_id,
+                                f"line {line.line_number} was corrected: the card shows her "
+                                "final amount only.")
+              for line in replaced]
+    return issues + [engine.view.issue("card_shows_what_is_known", Level.FAILED, line.segment_id,
                               f"line {line.line_number} should show {expected}.")
-            for line in lines if line.line_number in cards
+            for line in on_card if line not in replaced
             for expected in [card_amount(engine, line,
                                          engine.for_line(line, links.get(line.line_number)))]
             if cards[line.line_number] != expected]

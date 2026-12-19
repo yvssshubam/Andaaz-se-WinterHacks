@@ -93,7 +93,9 @@ def test_a_tadka_makes_a_dish_savoury():
 
 def test_a_drink_beside_the_dish_is_not_the_dish():
     assert flagged("आज हम चाय के साथ पकोड़े बनाएंगे", "कढ़ाई में प्याज डालो", "नमक डालो") == []
-    assert flagged("आज हम चाय बनाएंगे", "पतीले में अदरक डालो", "एक चुटकी नमक डालो") == ["नमक"]
+    for names_it in ("आज हम चाय बनाएंगे", "आज की रेसिपी है मसाला चाय", "आज की रेसिपी मसाला चाय है"):
+        assert flagged(names_it, "पतीले में अदरक डालो", "एक चुटकी नमक डालो") == ["नमक"]
+    assert flagged("आज की रेसिपी चाय के साथ पकोड़े है", "कढ़ाई में प्याज डालो", "नमक डालो") == []
 
 
 def test_the_sugar_may_be_in_another_part():
@@ -138,7 +140,11 @@ def test_an_unsure_word_joins_the_same_question():
         confidence=0.2)]
     (question,) = check_recipe(parts).questions
     assert question.rule == "sensitive_amount"
-    assert "Check this word" in question.message and question.positions == (1, 2)
+    assert question.message == \
+        "एक बात फिर से पूछनी है। 'ek chutki hing': क्या आपने इतना ही कहा था?"
+    assert question.hinglish == \
+        "Ek baat phir se poochhni hai. 'ek chutki hing': kya aapne itna hi kaha tha?"
+    assert question.positions == (1, 2)
 
 
 def test_a_second_add_and_a_recap_do_not_ask_again():
@@ -262,3 +268,29 @@ def test_an_unsure_correction_of_rice_still_blocks():
         confidence=0.2)]
     (question,) = [q for q in check_recipe(parts).questions if q.rule != "fill_not_said"]
     assert (question.rule, question.blocking) == ("low_confidence_amount", True)
+
+
+def test_the_unsure_question_names_her_amount_and_her_ingredient():
+    parts = [part_of(("एक चुटकी हींग डालो", {
+        "type": "ingredient_amount", "vessel_event": "add",
+        "items": [{"ingredient_words": [3], "amount_words": [1, 2], "prep_words": []}]}),
+        confidence=0.2)]
+    (question,) = check_recipe(parts).questions
+    assert question.message == \
+        "एक बात फिर से पूछनी है। 'एक चुटकी हींग': क्या आपने इतना ही कहा था?"
+    assert [b.hindi for b in question.buttons] == ["हाँ, यही कहा था", "नहीं, कुछ और कहा था"]
+    assert question.blocking
+
+
+def test_with_no_ingredient_the_unsure_question_never_names_one():
+    from andaaz.checker.sensitive import _question
+    from andaaz.sensitive import SensitiveLine
+    parts = [part_of(("एक चुटकी हींग डालो", {
+        "type": "ingredient_amount", "vessel_event": "add",
+        "items": [{"ingredient_words": [3], "amount_words": [1, 2], "prep_words": []}]}),
+        confidence=0.2)]
+    view = RecipeView(parts)
+    nameless = SensitiveLine("P1S1", 0, "  ", frozenset(), "tiny_amount", ask=True)
+    question = _question(view, nameless)
+    assert question.rule == "low_confidence_amount" and question.blocking
+    assert "हींग" not in question.message and "एक चुटकी" in question.message

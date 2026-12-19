@@ -471,6 +471,9 @@ class _Reader:
         size = None
         fill = Fill.UNKNOWN
         while (key := self.key(index)) is not None:
+            if key in table.SERVING and self.key(index + 1) is not None and \
+                    not self.is_in(index + 1, table.AFTER_SERVING):
+                return None
             if key in table.UNITS:
                 return _Unit(table.UNITS[key], index + 1, size, fill)
             if key in table.UNIT_SIZES:

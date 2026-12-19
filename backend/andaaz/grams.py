@@ -20,6 +20,7 @@ from enum import StrEnum
 from fractions import Fraction
 from math import ceil, floor
 
+from andaaz.amount_answers import answer_for_card
 from andaaz.contracts import (
     WEIGHED_BY_HER,
     Fill,
@@ -30,6 +31,7 @@ from andaaz.contracts import (
 )
 from andaaz.corrections import ItemId, versions
 from andaaz.fill_habit import fill_habit
+from andaaz.recipe_info import SERVINGS_NOT_CLEAR, TITLE_NOT_CLEAR
 from andaaz.rules.fill_factors import SHAPE_OF_UNIT, fill_range
 from andaaz.rules.weight_per_ml import LIQUID, food_named, plain_name
 from andaaz.sensitive import Sensitive, find
@@ -42,6 +44,8 @@ from andaaz.view import Issue, Level, RecipeView
 WEIGHED = "weighed by her"
 # Questions about how full a utensil was. They keep the wide range; they never stop grams
 FILL_NOT_SAID, SAME_FILL = "fill_not_said", "same_fill_as_her_size"
+# The dish name and the servings say nothing about this line's amount either
+NEVER_STOP_GRAMS = frozenset({FILL_NOT_SAID, SAME_FILL, TITLE_NOT_CLEAR, SERVINGS_NOT_CLEAR})
 PUT_IN_HERE = frozenset({Place.STEP, Place.MOVED, Place.ADDED_LATE})
 # Washing does not change what a katori of rice or dal weighs dry
 WASH_STEMS = tuple(match_key(stem) for stem in ("धो", "धुल", "dho", "wash"))
@@ -55,6 +59,7 @@ class Why(StrEnum):
     COUNTED = "counted"
     REAL_UNITS = "her_own_real_units"  # "200 gram" is already hers
     AMOUNT_UNCLEAR = "amount_unclear"
+    HER_ANSWER = "she_gave_another_amount"  # no grams from the heard one, nor from hers yet
     SIZE_STATEMENT = "says_a_size"  # "ek katori matlab 200 gram" adds nothing
     REPLACED = "replaced_by_a_correction"
     CORRECTION_OPEN = "correction_not_settled"
@@ -122,7 +127,7 @@ class GramsEngine:
         self.sensitive = sensitive or find(view, state.timeline)
         self.open_segments = {issue.segment_id for issue in questions
                               if issue.level is Level.QUESTION
-                              and issue.rule not in {FILL_NOT_SAID, SAME_FILL}}
+                              and issue.rule not in NEVER_STOP_GRAMS}
         self.versions = versions(view)
         self.sizes = said_sizes(view)
         self.places = {(p.segment_id, p.item): p for p in state.timeline.placements
@@ -168,6 +173,12 @@ class GramsEngine:
         return self._not_settled(line, item) in {None, Why.SENSITIVE, Why.PREPARED,
                                                  Why.NO_CONFIRMED_PAN}
 
+    def is_replaced(self, line: Line) -> bool:
+        """Read from her words again, so a line saved without its mark is caught too."""
+        item = self._item_of(line)
+        return line.replaced_by is not None or (
+            item is not None and not self.versions.is_current(item))
+
     def _item_of(self, line: Line) -> ItemId | None:
         label = self.view.trusted.get(line.segment_id)
         if label is None or line.amount is None:
@@ -190,6 +201,8 @@ class GramsEngine:
             return Why.SIZE_STATEMENT
         if not self.versions.is_current(item):
             return Why.REPLACED
+        if answer_for_card(self.view, line) is not None:
+            return Why.HER_ANSWER
         if {item, original} & self.versions.doubtful:
             return Why.CORRECTION_OPEN
         placement = self.places.get(original)
