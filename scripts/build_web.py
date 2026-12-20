@@ -20,10 +20,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEV_BLOCK = re.compile(r"[ \t]*// DEV-ONLY-BEGIN.*?// DEV-ONLY-END[ \t]*\r?\n", re.DOTALL)
 TEXT_SUFFIXES = {".js", ".html", ".css"}
+# Shown on every screen of a development build (it sits outside #app, so no screen can remove it).
+DEV_BANNER = (
+    '<div id="dev-banner" style="position:fixed;top:0;left:0;right:0;z-index:2147483647;'
+    'background:#c00;color:#fff;font:bold 14px/1.6 sans-serif;text-align:center;pointer-events:none">'
+    "DEV BUILD: the kitchen-set skip is on. Not for cooks.</div>"
+    '<div style="height:28px"></div>'
+)
 
 
 def strip_dev_blocks(text: str) -> str:
     return DEV_BLOCK.sub("", text)
+
+
+def with_dev_banner(html: str) -> str:
+    return html.replace("<body>", "<body>\n" + DEV_BANNER, 1)
 
 
 def config_text(api_url: str, dev_skip_kitchen: bool) -> str:
@@ -46,6 +57,8 @@ def build(source: Path, target: Path, api_url: str, dev_skip_kitchen: bool) -> N
         destination.parent.mkdir(parents=True, exist_ok=True)
         if relative.as_posix() == "config.js":
             destination.write_text(config_text(api_url, dev_skip_kitchen), encoding="utf-8")
+        elif dev_skip_kitchen and relative.as_posix() == "index.html":
+            destination.write_text(with_dev_banner(path.read_text(encoding="utf-8")), encoding="utf-8")
         elif path.suffix in TEXT_SUFFIXES and not dev_skip_kitchen:
             destination.write_text(strip_dev_blocks(path.read_text(encoding="utf-8")), encoding="utf-8")
         else:

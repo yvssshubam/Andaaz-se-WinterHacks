@@ -32,6 +32,7 @@ from andaaz.contracts import (
     Vessel,
     VesselEvent,
     VesselRole,
+    question_key,
 )
 from andaaz.findings import Finding, is_risky, note, question
 from andaaz.rules import kitchen_words as kitchen
@@ -241,6 +242,14 @@ class _Tracker:
 
     # Which pan
 
+    def _her_pan(self, kind: str, full_id: str, about: str | None) -> str | None:
+        answer = self.view.settings.her_answers.get(question_key(kind, full_id, about))
+        return answer if answer in self.pans else None
+
+    def _named_here(self, full_id: str) -> str | None:
+        return ", ".join(placement.ingredient for placement in self.timeline.at(full_id)
+                         if placement.ingredient) or None
+
     def _assign(self, full_id: str, label: Label, exclude: str | None = None) -> str | None:
         if label.type is SegmentType.DONE_WHEN_CUE and label.linked_segment:
             linked = self.view.link(full_id)
@@ -248,6 +257,9 @@ class _Tracker:
                 return self._record(full_id, self.state.pan_of(linked), ("linked_step",))
             if linked in self.state.assignments:
                 return None  # its step waits for her answer; the cue follows it
+        picked = self._her_pan("which_pan", full_id, self._named_here(full_id))
+        if picked:
+            return self._record(full_id, picked, ("her_answer",))
         named = self._words_signal(full_id, label)
         thread = self._thread(full_id, label)
         candidates = tuple(letter for letter in self._open_pans() if letter != exclude)
@@ -292,13 +304,12 @@ class _Tracker:
                  guess: str | None) -> None:
         self.state.assignments[full_id] = Assignment(full_id, None, ())
         names = [placement.name for placement in self.timeline.at(full_id)]
-        named = [placement.ingredient for placement in self.timeline.at(full_id)
-                 if placement.ingredient]
-        what = ", ".join(named) or self.view.segments[full_id].text
+        named = self._named_here(full_id)
+        what = named or self.view.segments[full_id].text
         buttons = self._pan_buttons(tuple(dict.fromkeys(choices)))
         self.state.findings.append(question(
             "which_pan", full_id, f"{what} went into which pan?",
-            ingredient=", ".join(named) or None, prefilled=guess if buttons else None,
+            ingredient=named, prefilled=guess if buttons else None,
             blocking=any(is_risky(name) for name in names),
             choices=tuple(button.value for button in buttons), buttons=buttons,
         ))
@@ -417,7 +428,8 @@ class _Tracker:
         return replace(item, known=item.known and not (assignment and assignment.assumed))
 
     def _transfer(self, full_id: str, label: Label, placement: Placement, target: str) -> None:
-        source = self._transfer_source(full_id, placement)
+        source = self._her_pan("transfer_source", full_id, placement.ingredient) or \
+            self._transfer_source(full_id, placement)
         if source is None or source == target or not self.pans[source].contents:
             buttons = self._pan_buttons(tuple(self.pans))
             self.state.findings.append(question(

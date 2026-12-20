@@ -13,6 +13,9 @@ import model_compare as compare_models
 if not (compare_models.FIXTURE / "part-01.transcribe.json").is_file():
     pytest.skip("live run 1 is not in git", allow_module_level=True)
 
+if not compare_models.KEY.is_file():
+    pytest.skip("tests/eval/live_run1_key.json is local only (in .gitignore) and is not here", allow_module_level=True)
+
 KEY = json.loads(compare_models.KEY.read_text(encoding="utf-8"))
 
 

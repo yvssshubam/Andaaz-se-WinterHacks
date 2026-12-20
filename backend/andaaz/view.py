@@ -4,7 +4,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 
-from andaaz.contracts import AmountReading, Button, Fill, Label, Segment
+from andaaz.contracts import AmountReading, Button, Fill, Label, Segment, question_key
 from andaaz.doubted import without_doubted_values
 from andaaz.numbers import amount_at, read_amounts
 from andaaz.rules.question_words import buttons_for, wording
@@ -23,13 +23,14 @@ class Level(StrEnum):
 
 
 class Priority(IntEnum):
-    """The order questions are asked in, so S11 can keep to its limit of 6 by leaving
-    out the last ones. Nothing is left out before S11."""
+    """The order questions are asked in, so that if she stops answering, what matters most is
+    settled (user, 2026-12-20): safety, then unclear amounts of main ingredients, then the rest."""
 
     SAFETY = 1  # a blocking question on a sensitive or risky line (salt, hing, soda)
-    BLOCKING = 2  # publishing waits for it
-    NORMAL = 3  # what goes in, how much, or when
-    OPTIONAL = 4  # looks and roles: the recipe cooks the same without it
+    MAIN_AMOUNT = 2  # how much dal, rice, oil: anything but a spice, and whatever is not known
+    BLOCKING = 3  # publishing waits for it
+    NORMAL = 4  # what goes in, how much spice, or when
+    OPTIONAL = 5  # looks and roles: the recipe cooks the same without it
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,12 @@ class Issue:
     log_detail: str | None = None  # why the question is asked, for logs only
     # The key in CheckSettings.amount_answers for her answer, when it is about an amount
     answer_to: str | None = None
+    about: str | None = None  # the ingredient, unit or utensil name, when a line may hold several
+
+    @property
+    def key(self) -> str:
+        """Her answer is saved under this (contracts.question_key)."""
+        return question_key(self.rule, self.answer_to or self.segment_id, self.about)
 
 
 @dataclass(frozen=True)
@@ -106,6 +113,9 @@ class CheckSettings:
     fill_picks: tuple[FillPick, ...] = ()
     # "Same as your 200 g katori?": full id of the line -> yes or no
     same_fill_answers: Mapping[str, bool] = field(default_factory=dict)
+    # Her answers about steps and pans, and everything she typed that code cannot turn into a
+    # value: question key -> a step's full id, a pan letter, or her words (answers.py)
+    her_answers: Mapping[str, str] = field(default_factory=dict)
     # Her own title, and her number of people: "4", or "3-4", which stays a range
     title_answer: str | None = None
     servings_answer: str | None = None
@@ -205,7 +215,7 @@ class RecipeView:
               blocking: bool = False, choices: tuple[str, ...] = (),
               buttons: tuple[Button, ...] = (), variant: str = "",
               words: Mapping[str, object] | None = None,
-              answer_to: str | None = None) -> Issue:
+              answer_to: str | None = None, about: str | None = None) -> Issue:
         """A question takes its text from the approved wording (rules/question_words.py):
         variant picks it, words fills in hers, and message only goes to the logs."""
         segment = self.segments[full_id]
@@ -222,7 +232,7 @@ class RecipeView:
             rule=rule, level=level, **shown, segment_id=full_id, positions=positions,
             clip_start=min(segment.start, max(gap_start, segment.start - CLIP_LEAD_S)),
             clip_end=segment.end, suggested_words=suggested_words, blocking=blocking,
-            choices=choices, answer_to=answer_to,
+            choices=choices, answer_to=answer_to, about=about,
         )
 
 

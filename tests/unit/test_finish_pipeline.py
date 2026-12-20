@@ -236,7 +236,7 @@ def clean_result(env):
     run(env, event)
     wanted = everything(env[0])
     for sk in wanted:
-        if sk.split("#")[0] in {"LINE", "STEP", "PHASE", "VESSEL", "QUESTION"}:
+        if sk.split("#")[0] in {"LINE", "STEP", "PHASE", "VESSEL", "QUESTION", "TIP", "PLAN"}:
             env[0].delete_item(Key={"pk": store.recipe_pk(RECIPE), "sk": sk})
     return event, wanted
 
@@ -248,7 +248,7 @@ def test_throttling_part_of_the_way_loses_nothing_and_writes_nothing_twice(env):
     assert everything(env[0]) == wanted
     assert [what for what, _ in busy.calls][:6] == ["ok", "refused", "refused", "half", "half", "refused"]
     assert counts["written"] == sum(1 for sk in wanted if sk.split("#")[0] in {
-        "LINE", "STEP", "PHASE", "VESSEL", "QUESTION"}) > 10
+        "LINE", "STEP", "PHASE", "VESSEL", "QUESTION", "TIP", "PLAN"}) > 10
     assert clock.slept[:2] == [0.5, 1.0]  # waits longer each time it is refused
     assert max(size for _, size in busy.calls) <= 10
 

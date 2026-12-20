@@ -137,7 +137,7 @@ S05:
 
 ## Deploy
 
-Deploy: `sam deploy --no-execute-changeset --parameter-overrides AlertEmail=<email> SiteOrigin=<site url without trailing slash>`, show the change set, then `aws cloudformation execute-change-set`. Stack outputs (not secret): ApiUrl `https://wg72uyy74qtwpb3wghtrs4iave0figzy.lambda-url.ap-southeast-2.on.aws/`, SiteUrl `https://d2n1h4siwsr3ab.cloudfront.net`, media bucket `andaaz-se-mediabucket-g9uteonxfbaw`, table `andaaz-se-Table-LMCMG65O2J1S`, state machine `andaaz-se-part`. The site bucket holds only `config.json`; `/` returns 403 until S12 publishes the site.
+Deploy: `sam deploy --no-execute-changeset` (parameters are in the gitignored `samconfig.toml`, `parameter_overrides`; full steps in `docs/deploy-runbook.md`), show the change set, then `aws cloudformation execute-change-set`. Stack outputs (not secret): ApiUrl `https://wg72uyy74qtwpb3wghtrs4iave0figzy.lambda-url.ap-southeast-2.on.aws/`, SiteUrl `https://d2n1h4siwsr3ab.cloudfront.net`, media bucket `andaaz-se-mediabucket-g9uteonxfbaw`, table `andaaz-se-Table-LMCMG65O2J1S`, state machine `andaaz-se-part`. The site bucket holds only `config.json`; `/` returns 403 until S12 publishes the site.
 
 ## Decisions S01 to S04 (still apply)
 
@@ -475,3 +475,56 @@ Model limits (Groq's docs, checked 2026-12-19, free tier, per organisation and m
 What a model may say about a line: add, cook, prep, cue or talk, with word positions only. Code refuses it when she says not, corrects, forgot, is unsure, talks of another time or sets a condition, when food or an amount would be called talk, or when any checker rule fails. A refused line becomes a question. In the join only `cue` and `correction` links are used; `forgot`, `promise_kept` and `same_pan` answers are ignored.
 
 Drafts built offline from the fixtures, no check failing: live run 1: 50 lines, 4 phases, 33 steps, 19 questions (5 blocking). Dal and tadka: 4 phases (cooker, chhoti kadhai, tawa meanwhile, cooker), 6 steps. Two parts: 2 phases, 7 steps. Part 1 (matar pulao): 3 phases, 9 steps, 9 questions.
+
+## S11 gate 1: the agent (2026-12-20, Opus 5.5)
+
+| Path | What it is |
+| --- | --- |
+| `backend/prompts/agent.md`, `agent_replies.md` | The two prompts. Their examples are checked against the tool contracts by a test |
+| `backend/schemas/agent_tools.json` | All tool contracts. `offered`: `first_run`, `reply_run`, `code` (only our code calls it), `later` (raises "not built yet", with the session) |
+| `backend/andaaz/agent/tools.py` | `RecipeNow` (one recipe with her answers), `Toolbox` (every tool) |
+| `backend/andaaz/agent/brief.py` | What the model is told at the start, at most 7,000 characters (about 3,000 tokens) |
+| `backend/andaaz/agent/groq.py`, `run.py` | The Strands model class over `model_client.py`; `choose_questions` and `match_replies`, which never raise |
+| `backend/andaaz/question_plan.py` | The code's own choice (`choose`) and reading the model's (`read_plan`) |
+| `backend/andaaz/answers.py` | Her answers by question key, and what each kind changes |
+| `backend/andaaz/cook_memory.py` | Kitchen set, dictionary and what she taught: `UTENSIL#{id}`, `DICT#{word}`, `PROFILE.learned` |
+| `backend/andaaz/utensil_links.py` | Which of her utensils is behind each "katori", by her names |
+| `backend/andaaz/cooks_tips.py` | The two fixed tip kinds |
+| `layers/strands/requirements.txt`, `scripts/fetch_strands_layer.py` | Pinned list; fetch Linux wheels for the architecture in `template.yaml`, then check (`--check` only checks). `layers/strands/python/` is gitignored |
+
+Question key: `kind|place or recipe|about`, for example `forgot_where|P1S6|जीरा`. Numbers change when the draft is built again, keys do not.
+
+Measured on live run 1 (156 lines, 19 questions) with the model's tokenizer: prompt 773 tokens, tools 381, brief 1,233. One request with a full brief and 1,500 tokens of answer is about 5,700, under 8,000 a minute; a second one in the same minute may have to wait.
+
+Found while testing: grams were worked out with her confirmed utensil but checked without it, so a correct tap was refused. Fixed in `draft._grams`. The layer check found `.exe` launchers that pip writes on Windows; the fetch removes `bin/`.
+
+## S11 gate 2: guardrails and wiring (2026-12-20, Opus 5.5)
+
+| Path | What it is |
+| --- | --- |
+| `backend/functions/agent/app.py` | The agent Lambda. Jobs: `choose` (after Build, before review) and `apply` (after an answer) |
+| `backend/andaaz/review_store.py` | `PLAN`, `ANSWER#{key}`, the request count, the lease |
+| `backend/andaaz/agent/budget.py` | 3 and 2 requests a run, 6 a recipe |
+| `backend/andaaz/checker/provenance.py` | Every number has a source. Last check of every build |
+| `backend/statemachines/finish.asl.json` | Join, Build, Agent, ReadyForReview. An error in Agent goes on to review; it is never tried again |
+| Items (new) | `PLAN`, `ANSWER#{key}`, `TIP#nnn`; `drafts/<recipe>/parts.json` |
+| META (new fields) | `answers_version`, `applied_version`, `apply_owner`, `apply_until`, `agent_requests`, `agent_status` (`not_asked`, `not_needed`, `ok`, `no_plan`, `unavailable`) |
+| API route | `POST /recipes/{id}/answers` with `question` and one of `tapped`, `typed`, `skipped: true`. 202 with `saved`, `version`, `applying`. Errors: 400 `invalid_answer`, `answer_does_not_fit`; 404 `question_not_found`; 409 `recipe_not_in_review`, `try_again` |
+| `GET /recipes/{id}` (new fields) | `answers_saved`, `answers_applied` |
+
+Question priorities: 1 safety, 2 main amount, 3 blocking, 4 normal, 5 optional (`view.Priority`).
+
+## Moved from PROJECT_CONTEXT, 2026-12-20 (decisions still apply)
+
+- 1. **Done:** `two_tap_measure.html` allows Mark point only at tilt 30 to 45 degrees and distance 20 to 30 cm, and records both with each reading. Built and tested with a fake WebXR session; not yet tried on a phone.
+- 6. **S11, now:** waits for the user's answers to the design questions of 2026-12-20, then gate 1 (prompt, tools, contracts). No live Groq calls, no deploys. replace `AgentNotBuiltYet` in `finish.asl.json`. `QUESTION#` items are saved in the order to ask; cap at 6 (target 3), safety first. Store her answers in `CheckSettings` (`sensitive_answers`, `texture_answers`, `plain_weight_confirmed`, `title_answer`, `servings_answer`) and run `draft.build_draft` again. A skip or "nahi, badlo" confirms nothing. The model is the setting `AgentModel`.
+- | Runbook | 2026-12-19 | Sonnet 5.5 | review | `docs/deploy-runbook.md`, `samconfig.toml` parameters, DEV BUILD banner, key-file skip. S10 step 6 and the order change (`TASK.md`) are in "Earlier". No git, no AWS |
+- | S10 steps 2 to 5 | 2026-12-19 | Opus 5.5 | review | Finish trigger, join, phases and steps, build and save, Groq client. Stopped at the gate. No git, no AWS, no model calls |
+- | Remove | A failed part has no Remove of its own (the server cannot remove one sent part); the whole-recording button says "पूरी रिकॉर्डिंग हटाएँ" and asks first; an unsent local part is removed alone |
+- | Page API | `GET /recipes/{id}` gives `model` (`off`, `on`, `rules_only`) and per-part `no_speech`; `GET /cooks/{id}/kitchen-set` gives `model_setting`. Notice shown unless `off`. Never run on the deployed stack |
+- | S10 | Servings she tapped that differ from her words: nothing saved, she is asked (both choices, none pre-filled) |
+- | S10 | Unplaced lines become questions only with `rules_plus_model`, and only if refused by a check or if they may hold an ingredient; plain talk stays on "We didn't understand" |
+- | Order | AR (S17) first after S10; S12 split in S12a (setup, storage, API) and S12b (review, publish, CLAUDE.md trim). S17 sends nothing to the API until S12a | User, 2026-12-19 |
+- **Before S17, 2026-12-19:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **2351 passed, 6 xfailed** (5 live-run-1 rule gaps, 1 pictures test for S13). `node --test tests/web/*.test.mjs`: **83 of 83**. Planted errors 189 of 189. Rules eval: 27 right, 0 wrong, 0 invented. `ruff check backend tests scripts`: clean. P7 pages: desktop Chrome with a fake WebXR session only. Earlier: `docs/reference.md`.
+- | Runbook | `tests/eval/live_run1_key.json` is local only (gitignored); its tests skip when it is missing, and step 8 waits for the user to review it | User, 2026-12-19 |
+- | Runbook | The dev build carries a red DEV BUILD banner on every screen and must be swapped back for the normal build after steps 6, 7 and 10 of `docs/deploy-runbook.md` (required STOP: SWAP) | User, 2026-12-19 |

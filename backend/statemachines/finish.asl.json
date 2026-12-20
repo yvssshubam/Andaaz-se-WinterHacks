@@ -1,5 +1,5 @@
 {
-  "Comment": "After Finish: join the parts, build and save the whole recipe, then review. Started once per attempt (andaaz/finishing.py). Every step can be repeated safely; every retry stops after 2; every error ends in status finish_failed.",
+  "Comment": "After Finish: join the parts, build and save the whole recipe, choose the questions, then review. Started once per attempt (andaaz/finishing.py). Every step can be repeated safely; every retry stops after 2; every error ends in status finish_failed, except in the agent, which the recipe does not wait for.",
   "StartAt": "Join",
   "States": {
     "Join": {
@@ -65,13 +65,28 @@
           "Next": "MarkFinishFailed"
         }
       ],
-      "Next": "AgentNotBuiltYet"
+      "Next": "Agent"
     },
-    "AgentNotBuiltYet": {
-      "Type": "Pass",
-      "Comment": "S11 puts the agent here. Until then the questions are saved as the checker made them.",
-      "Result": "agent not built yet",
+    "Agent": {
+      "Type": "Task",
+      "Comment": "May replace the questions Build saved with a better choice. Never tried again, because every try costs model requests, and whatever goes wrong here the recipe goes on to review with what Build saved.",
+      "Resource": "${AgentFunctionArn}",
+      "Parameters": {
+        "job": "choose",
+        "recipe_id.$": "$.recipe_id",
+        "attempt.$": "$.attempt"
+      },
       "ResultPath": "$.agent",
+      "TimeoutSeconds": 190,
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.agent",
+          "Next": "ReadyForReview"
+        }
+      ],
       "Next": "ReadyForReview"
     },
     "ReadyForReview": {

@@ -10,13 +10,13 @@ from collections import Counter
 from collections.abc import Iterable
 
 from andaaz.checker.view import Issue, Level, RecipeView
-from andaaz.contracts import VesselEvent
+from andaaz.contracts import VesselEvent, question_key
 from andaaz.done_moment import DoneMoment
 from andaaz.rules import labeller_words as words
 from andaaz.rules import number_words as numbers
 from andaaz.vessels import Kitchen
 
-ENOUGH_ALONE = frozenset({"words", "only_pan", "linked_step"})
+ENOUGH_ALONE = frozenset({"words", "only_pan", "linked_step", "her_answer"})
 
 
 def pan_letters_agree(view: RecipeView) -> Iterable[Issue]:
@@ -111,6 +111,9 @@ def check_kitchen(view: RecipeView, kitchen: Kitchen) -> list[Issue]:
         if assignment.pan is None:
             continue
         signals = set(assignment.signals)
+        if "her_answer" in signals and not _she_picked(view, assignment):
+            failed("assignment_has_evidence", assignment.segment_id,
+                   f"pan {assignment.pan} is marked as her answer, but she gave none.")
         # The thread alone is allowed only as an assumption shown for her to change
         assumed = signals == {"thread"} and assignment.assumed and assignment.review
         enough = signals & ENOUGH_ALONE or {"thread", "video"} <= signals or assumed
@@ -119,6 +122,12 @@ def check_kitchen(view: RecipeView, kitchen: Kitchen) -> list[Issue]:
             failed("assignment_has_evidence", assignment.segment_id,
                    f"pan {assignment.pan} was chosen on {alone}; she must be asked.")
     return issues
+
+
+def _she_picked(view: RecipeView, assignment) -> bool:
+    asked = question_key("which_pan", assignment.segment_id)
+    return any(key.startswith(asked) and answer == assignment.pan
+               for key, answer in view.settings.her_answers.items())
 
 
 def check_done_moments(view: RecipeView, kitchen: Kitchen,

@@ -12,6 +12,7 @@ Routes (every one except the first and the kitchen-set count needs the edit toke
   POST   /recipes/{id}/parts/{n}/leave-out go on without a failed part
   POST   /recipes/{id}/finish              she tapped Finish: the recipe is made once every part is read
   DELETE /recipes/{id}/finish              she goes on recording, so the tap no longer counts
+  POST   /recipes/{id}/answers             one answer on the review page: a tap, a typed answer or a skip
   GET    /cooks/{id}/kitchen-set           how many utensils she has set up (a count, nothing else)
 
 Security notes:
@@ -30,7 +31,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import boto3
-from andaaz import auth, model_use, store
+from andaaz import answers, auth, model_use, review_store, store
 from andaaz.finishing import (
     FinishNotStarted,
     FinishStarter,
@@ -110,7 +111,7 @@ def _iso_time(value) -> str:
 
 def _route_name(path: str) -> str:
     """Only the kind of route goes in the log: the path holds recipe and cook ids."""
-    for word in ("kitchen-set", "resume", "complete", "last", "retry", "leave-out", "finish", "parts"):
+    for word in ("kitchen-set", "resume", "complete", "last", "retry", "leave-out", "finish", "answers", "parts"):
         if path.endswith(word):
             return word
     return "recipe" if path.startswith("/recipes") else "other"
@@ -126,12 +127,14 @@ def _seconds_from_minutes(value) -> int:
 
 class Api:
     def __init__(self, table, s3, settings: Settings, now=None,
-                 finish: FinishStarter | None = None, retrier: PartRetrier | None = None):
+                 finish: FinishStarter | None = None, retrier: PartRetrier | None = None, start_agent=None):
+        """start_agent: called with a recipe id after an answer is saved. It only starts the run."""
         self.table = table
         self.s3 = s3
         self.settings = settings
         self.finish_starter = finish
         self.retrier = retrier
+        self.start_agent = start_agent
         self._now = now or (lambda: datetime.now(UTC))
 
     def handle(self, event: dict) -> dict:
@@ -178,6 +181,9 @@ class Api:
             return self.finish(match.group(1), token)
         if match and method == "DELETE":
             return self.take_back_finish(match.group(1), token)
+        match = re.fullmatch(r"/recipes/([^/]+)/answers", path)
+        if match and method == "POST":
+            return self.answer(match.group(1), token, _read_json(event))
         raise ApiError(404, "not_found")
 
     def create_recipe(self, body: dict) -> dict:
@@ -414,7 +420,11 @@ class Api:
                 "finish_requested": bool(meta["finish_requested"]),
                 "missing_parts": [int(number) for number in meta.get("missing_parts", [])],
                 "model": model_use.in_use(self.settings.model_setting,
-                                          [item.get("labeller_status") for item in items], meta.get("join_model_status")),
+                                          [item.get("labeller_status") for item in items], meta.get("join_model_status"),
+                                          meta.get("agent_status")),
+                # While these two differ, her last answers are still being put into the recipe
+                "answers_saved": int(meta.get("answers_version", 0)),
+                "answers_applied": int(meta.get("applied_version", 0)),
                 "edited": bool(meta.get("edited")),
                 "whole": bool(meta.get("whole")),
                 "total_seconds": int(meta["total_seconds"]),
@@ -526,6 +536,68 @@ class Api:
             raise
         return _response(200, {"finish_requested": False})
 
+    def answer(self, recipe_id: str, token: str | None, body: dict) -> dict:
+        """Her answer is checked against its question, saved, and only then put into the recipe by a
+        run of the agent. If that run cannot be started, the answer is kept: sending it again is safe."""
+        meta = self._owned_recipe(recipe_id, token)
+        if meta["status"] != "review":
+            raise ApiError(409, "recipe_not_in_review")
+        key, tapped, typed = body.get("question"), body.get("tapped"), body.get("typed")
+        skipped = body.get("skipped", False)
+        if not isinstance(key, str) or not isinstance(skipped, bool) or \
+                not all(value is None or isinstance(value, str) for value in (tapped, typed)) or \
+                [tapped is not None, typed is not None, skipped].count(True) != 1:
+            raise ApiError(400, "invalid_answer")
+        given = self._answers_on_this_card(recipe_id, key, tapped, typed, skipped)
+        try:
+            version = review_store.save_answers(self.table, recipe_id, meta, given)
+        except review_store.NotSaved as reason:
+            raise ApiError(409, "try_again") from reason
+        return _response(202, {"saved": True, "version": version, "applying": self._start_agent(recipe_id)})
+
+    def _answers_on_this_card(self, recipe_id: str, key: str, tapped, typed, skipped: bool) -> list:
+        """One tap may answer several questions that were put on one card."""
+        before = {row.answer.key: row.answer for row in review_store.read_answers(self.table, recipe_id)}
+        questions = {question.key: question for question in self._questions(recipe_id)}
+        saved = review_store.read_plan_item(self.table, recipe_id)
+        card = next((card for card in saved.plan.cards if card.question == key), None) if saved else None
+        given = []
+        for one in (key, *(card.also if card else ())):
+            question = questions.get(one) or (answers.asked_again(before[one]) if one in before else None)
+            if question is None:
+                if one == key:
+                    raise ApiError(404, "question_not_found")
+                continue  # the other question on this card is settled already
+            try:
+                given.append(answers.skip(question, before.get(one)) if skipped
+                             else answers.answer(question, tapped, typed))
+            except answers.NotAnAnswer as reason:
+                raise ApiError(400, "answer_does_not_fit") from reason
+        return given
+
+    def _questions(self, recipe_id: str) -> list:
+        found = []
+        for prefix in ("QUESTION#", "TIP#"):
+            start: dict = {}
+            while True:
+                page = self.table.query(KeyConditionExpression=Key("pk").eq(store.recipe_pk(recipe_id))
+                                        & Key("sk").begins_with(prefix), ConsistentRead=True, **start)
+                found += [answers.question_from_item(item) for item in page["Items"]]
+                if not page.get("LastEvaluatedKey"):
+                    break
+                start = {"ExclusiveStartKey": page["LastEvaluatedKey"]}
+        return found
+
+    def _start_agent(self, recipe_id: str) -> bool:
+        if self.start_agent is None:
+            return False
+        try:
+            self.start_agent(recipe_id)
+        except ClientError as error:
+            log.error("agent run not started: %s", error.response["Error"]["Code"])
+            return False
+        return True
+
     def kitchen_set(self, cook_id: str) -> dict:
         """How many utensils she has set up. A count only: the cook id is not a secret strong enough
         to hand out sizes or names for."""
@@ -580,6 +652,8 @@ class Api:
         meta = self._owned_recipe(recipe_id, token)
         if recipe_status(meta, self._now()) in ("processing", "published"):
             raise ApiError(409, "recipe_cannot_be_discarded_now")
+        if meta["status"] == "review":
+            self._stop_changes(recipe_id)
         bucket = self.settings.media_bucket
         for upload in self.s3.list_multipart_uploads(Bucket=bucket, Prefix=f"raw/{recipe_id}/").get("Uploads", []):
             self.s3.abort_multipart_upload(Bucket=bucket, Key=upload["Key"], UploadId=upload["UploadId"])
@@ -588,6 +662,21 @@ class Api:
         for item in self._all_items(recipe_id):
             self.table.delete_item(Key={"pk": item["pk"], "sk": item["sk"]})
         return _response(200, {"discarded": True})
+
+    def _stop_changes(self, recipe_id: str) -> None:
+        """From here on no run may begin to write this recipe, so nothing is left behind after it."""
+        now = self._now().isoformat()
+        try:
+            self.table.update_item(
+                Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
+                UpdateExpression="SET #status = :discarding",
+                ConditionExpression="#status = :review AND (attribute_not_exists(apply_owner) OR apply_until < :now)",
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues={":discarding": "discarding", ":review": "review", ":now": now})
+        except ClientError as err:
+            if err.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise ApiError(409, "recipe_cannot_be_discarded_now") from err
+            raise
 
     # ---- helpers for the routes above ----
 
@@ -728,6 +817,14 @@ def build_s3_client():
     )
 
 
+def agent_starter(client, function_name: str):
+    """Starts the agent Lambda and does not wait for it."""
+    def start(recipe_id: str) -> None:
+        client.invoke(FunctionName=function_name, InvocationType="Event",
+                      Payload=json.dumps({"job": "apply", "recipe_id": recipe_id}).encode())
+    return start
+
+
 _api: Api | None = None
 
 
@@ -746,5 +843,6 @@ def handler(event, context):
             table, build_s3_client(), settings,
             finish=FinishStarter(table, stepfunctions, os.environ["FINISH_MACHINE_ARN"]),
             retrier=PartRetrier(table, stepfunctions, os.environ["PART_MACHINE_ARN"]),
+            start_agent=agent_starter(boto3.client("lambda"), os.environ["AGENT_FUNCTION"]),
         )
     return _api.handle(event)

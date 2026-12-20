@@ -12,7 +12,8 @@ from collections.abc import Iterable, Mapping
 OFF, ON, RULES_ONLY = "off", "on", "rules_only"
 
 # The settings that can send her words to a model, and the value that does
-MODEL_SETTINGS = {"LABELLER": "rules_plus_model", "JOINER": "model", "SECOND_OPINION": "model"}
+MODEL_SETTINGS = {"LABELLER": "rules_plus_model", "JOINER": "model", "SECOND_OPINION": "model",
+                  "AGENT": "model"}
 
 
 def setting_from(env: Mapping[str, str]) -> str:
@@ -26,7 +27,8 @@ def _labeller_asked(status: str | None) -> bool:
     return bool(status) and status.startswith("rules_plus_model")
 
 
-def in_use(setting: str, labeller_statuses: Iterable[str | None], join_status: str | None) -> str:
+def in_use(setting: str, labeller_statuses: Iterable[str | None], join_status: str | None,
+           agent_status: str | None = None) -> str:
     """A recipe's own record wins over the setting, which may have changed since."""
     asked: list[bool] = []  # one per model step that was asked: did it answer?
     for status in labeller_statuses:
@@ -34,6 +36,8 @@ def in_use(setting: str, labeller_statuses: Iterable[str | None], join_status: s
             asked.append(not status.endswith(":model_unavailable"))
     if join_status in {"ok", "unavailable"}:
         asked.append(join_status == "ok")
+    if agent_status in {"ok", "no_plan", "unavailable"}:
+        asked.append(agent_status == "ok")
     if not asked:
         return OFF if setting == OFF else ON
     return ON if any(asked) else RULES_ONLY

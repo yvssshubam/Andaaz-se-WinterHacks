@@ -1,0 +1,196 @@
+{
+  "description": "The agent's tools. offered: first_run and reply_run are the two kinds of run in which the model may call the tool. code: only our code calls it, and the model is never told about it. later: the signature is final, but it raises 'not built yet' until the session named.",
+  "tools": [
+    {
+      "name": "get_open_issues",
+      "offered": "code",
+      "description": "Every open question and every possible cook's tip, with its line and choices.",
+      "parameters": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+    },
+    {
+      "name": "get_segment",
+      "offered": "first_run",
+      "description": "Her exact words around up to 10 lines, with the two lines before and after each. Use it only when the lines you were given are not enough to decide.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "lines": { "type": "array", "items": { "type": "string" }, "description": "Line ids, such as P1S12." }
+        },
+        "required": ["lines"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_kitchen_set",
+      "offered": "code",
+      "description": "Her utensils, by her own names. Empty until she sets one up.",
+      "parameters": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+    },
+    {
+      "name": "get_dictionary",
+      "offered": "code",
+      "description": "Words she explained before, and what they mean.",
+      "parameters": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+    },
+    {
+      "name": "group_vessels_in_recipe",
+      "offered": "code",
+      "description": "Which lines name the same utensil, by her words. Grouping by picture is not built yet.",
+      "parameters": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+    },
+    {
+      "name": "compare_to_kitchen_set",
+      "offered": "code",
+      "description": "Which of her utensils a name means, and how sure that is. A palm ratio is not built yet (S15).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Her words for the utensil, as in this recipe." },
+          "palm_ratio": { "type": ["number", "null"] }
+        },
+        "required": ["name", "palm_ratio"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ask_cook",
+      "offered": "first_run",
+      "description": "Your whole choice of questions and tips. Every question marked must, at most 6 questions and 3 tips. Call it once. The run ends when it is accepted.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "questions": { "type": "array", "items": { "$ref": "#/$defs/card" } },
+          "tips": { "type": "array", "items": { "type": "integer" }, "description": "Numbers from TIPS." },
+          "note": { "type": "string", "description": "One short sentence without numbers: why these." }
+        },
+        "required": ["questions", "tips", "note"],
+        "additionalProperties": false,
+        "$defs": {
+          "card": {
+            "type": "object",
+            "properties": {
+              "question": { "type": "integer", "description": "A number from QUESTIONS." },
+              "also": { "type": "array", "items": { "type": "integer" }, "description": "Other questions the same tap answers. Usually empty." },
+              "prefill": { "type": ["string", "null"], "description": "Your guess, exactly one of the choices of the question, or null." }
+            },
+            "required": ["question", "also", "prefill"],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "name": "match_replies",
+      "offered": "reply_run",
+      "description": "For each reply she typed, the choice she means, or null. She still has to confirm it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "matches": { "type": "array", "items": { "$ref": "#/$defs/match" } }
+        },
+        "required": ["matches"],
+        "additionalProperties": false,
+        "$defs": {
+          "match": {
+            "type": "object",
+            "properties": {
+              "reply": { "type": "integer", "description": "A number from REPLIES." },
+              "choice": { "type": ["string", "null"], "description": "Exactly one of the choices of the reply, or null." }
+            },
+            "required": ["reply", "choice"],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "name": "apply_answer",
+      "offered": "code",
+      "description": "One answer of hers: a tap, a typed answer or a skip. The recipe is built and checked again.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": { "type": "string", "description": "The key of the question." },
+          "tapped": { "type": ["string", "null"] },
+          "typed": { "type": ["string", "null"] },
+          "skipped": { "type": "boolean" }
+        },
+        "required": ["question", "tapped", "typed", "skipped"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "run_checker",
+      "offered": "code",
+      "description": "Builds the recipe from her saved words and answers again and runs the whole checker on it.",
+      "parameters": { "type": "object", "properties": {}, "required": [], "additionalProperties": false }
+    },
+    {
+      "name": "publish",
+      "offered": "code",
+      "description": "Publishes after her tap. Refuses while any check fails or a question it must wait for is open.",
+      "parameters": {
+        "type": "object",
+        "properties": { "her_tap": { "type": "boolean" } },
+        "required": ["her_tap"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "find_frames",
+      "offered": "later",
+      "built_in": "S13",
+      "description": "Frames from a time window around a line.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "line": { "type": "string" },
+          "seconds_before": { "type": "number" },
+          "seconds_after": { "type": "number" },
+          "most": { "type": "integer" }
+        },
+        "required": ["line", "seconds_before", "seconds_after", "most"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "measure_frame",
+      "offered": "later",
+      "built_in": "S15",
+      "description": "Rim width, knuckle width, palm length, turning angle, ratio and quality flags of one frame.",
+      "parameters": {
+        "type": "object",
+        "properties": { "frame": { "type": "string" } },
+        "required": ["frame"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "look_at_frame",
+      "offered": "later",
+      "built_in": "S15",
+      "description": "What a vision model sees in one frame. Only when measurements disagree.",
+      "parameters": {
+        "type": "object",
+        "properties": { "frame": { "type": "string" } },
+        "required": ["frame"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "compare_frames",
+      "offered": "later",
+      "built_in": "S13",
+      "description": "The clearest of several frames for one cue, with a one-line reason. At most twice for a cue.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "cue_line": { "type": "string" },
+          "frames": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["cue_line", "frames"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

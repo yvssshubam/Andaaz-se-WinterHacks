@@ -31,9 +31,19 @@ Parameters:
     AllowedValues: [groq]
   ModelName:
     Type: String
-    Default: openai/gpt-oss-120b
+    Default: qwen/qwen3.8-27b  # a placeholder until model_compare.py picks one. Not the agent's model, so each has its own daily limit
     AllowedValues: [openai/gpt-oss-120b, qwen/qwen3.8-27b]
     Description: The model behind Labeller, Joiner and SecondOpinion when they are set to use one. Its API key is the SSM SecureString /andaaz-se/groq-api-key, made by hand and never in this template.
+  Agent:
+    Type: String
+    Default: rules
+    AllowedValues: [rules, model]
+    Description: Who chooses the questions she is asked. With rules, code alone. With model, the agent may make a better choice within the limits that code checks, and suggests what a typed reply means.
+  AgentModel:
+    Type: String
+    Default: openai/gpt-oss-120b  # not the labeller's model, so each has its own daily limit
+    AllowedValues: [openai/gpt-oss-120b, qwen/qwen3.8-27b]
+    Description: The model behind Agent=model. The same key as ModelName.
   DailyMinutesPerCook:
     Type: Number
     Default: 120
@@ -206,8 +216,13 @@ Resources:
           LABELLER: !Ref Labeller
           JOINER: !Ref Joiner
           SECOND_OPINION: !Ref SecondOpinion
+          AGENT: !Ref Agent
+          AGENT_FUNCTION: !Ref AgentFunction
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: lambda:InvokeFunction  # after she answers a question
+              Resource: !GetAtt AgentFunction.Arn
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:DeleteItem]
               Resource: !GetAtt Table.Arn
@@ -542,7 +557,7 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:UpdateItem, dynamodb:BatchWriteItem]
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:BatchWriteItem]
               Resource: !GetAtt Table.Arn
             - Effect: Allow
               Action: s3:GetObject
@@ -550,6 +565,55 @@ Resources:
             - Effect: Allow
               Action: s3:PutObject
               Resource: !Sub ${MediaBucket.Arn}/drafts/*
+
+  # ---- The agent (S11) ----
+
+  # Strands Agents: run scripts/fetch_strands_layer.py once; it fills layers/strands/python and
+  # checks that everything in it is for Linux and the architecture above
+  StrandsLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub ${AWS::StackName}-strands
+      ContentUri: layers/strands/
+      CompatibleRuntimes: [python3.12]
+      CompatibleArchitectures: [x86_64]
+
+  AgentLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-agent
+      RetentionInDays: 7
+
+  AgentFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: AgentLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-agent
+      Description: "Chooses what to ask her, and puts her answers into the recipe"
+      CodeUri: backend/
+      Handler: functions/agent/app.handler
+      MemorySize: 1024
+      Timeout: 180  # shorter than the lease in review_store.py
+      Layers: [!Ref StrandsLayer]
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+          AGENT: !Ref Agent
+          AGENT_MODEL: !Ref AgentModel
+          MODEL_PROVIDER: !Ref ModelProvider
+          MODEL_KEY_PARAMETER: /andaaz-se/groq-api-key
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:BatchWriteItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub ${MediaBucket.Arn}/drafts/*
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/andaaz-se/groq-api-key
 
   PartStateMachine:
     Type: AWS::Serverless::StateMachine
@@ -600,10 +664,12 @@ Resources:
       DefinitionSubstitutions:
         JoinFunctionArn: !GetAtt JoinFunction.Arn
         BuildFunctionArn: !GetAtt BuildFunction.Arn
+        AgentFunctionArn: !GetAtt AgentFunction.Arn
         TableName: !Ref Table
       Policies:
         - LambdaInvokePolicy: {FunctionName: !Ref JoinFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref BuildFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref AgentFunction}
         - Statement:
             - Effect: Allow
               Action: dynamodb:UpdateItem

@@ -229,7 +229,7 @@ def test_the_pulao_keeps_all_nine_questions_in_order():
     ordered = [(q.rule, q.segment_id, q.priority) for q in report.questions_by_priority]
     assert {row[1] for row in ordered if row[2] == Priority.SAFETY} == {"P1S11", "P1S15"}
     assert [row[2] for row in ordered] == sorted(row[2] for row in ordered) == \
-        [1, 1, 2, 2, 3, 3, 3, 4, 4]
+        [1, 1, 2, 3, 4, 4, 4, 5, 5]
 
 
 def test_every_question_has_a_priority_and_notes_have_none():
@@ -249,7 +249,7 @@ def test_optional_questions_come_last():
 
 # The user's condition: corrections stay blocking, whatever they correct
 
-@pytest.mark.parametrize("ingredient, priority", [("चावल", Priority.BLOCKING), ("नमक", Priority.SAFETY)])
+@pytest.mark.parametrize("ingredient, priority", [("चावल", Priority.MAIN_AMOUNT), ("नमक", Priority.SAFETY)])
 def test_a_correction_question_always_blocks_and_only_its_order_depends_on_risk(ingredient, priority):
     for correction in ("सॉरी दो तीन पाँच चम्मच", "सॉरी 35 चम्मच"):
         parts = labelled_recipe("कुकर में घी डालो", f"दो चम्मच {ingredient} डालो", correction)

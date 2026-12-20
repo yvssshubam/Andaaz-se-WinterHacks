@@ -7,7 +7,8 @@ import logging
 import os
 
 import boto3
-from andaaz import stages, store
+from andaaz import question_plan, review_store, stages, store
+from andaaz.cook_memory import read_memory
 from andaaz.draft import build_draft, to_saved
 from andaaz.recipe_items import RecipeSaver, read_current_meta
 from andaaz.saved_parts import from_saved
@@ -26,13 +27,20 @@ class Building:
     def run(self, event: dict) -> dict:
         recipe_id, attempt = event["recipe_id"], event["attempt"]
         meta = read_current_meta(self.table, recipe_id, attempt)
-        recipe = from_saved(stages.read_json(self.s3, self.bucket, event["joined_key"]))
+        joined = stages.read_json(self.s3, self.bucket, event["joined_key"])
+        recipe = from_saved(joined)
         tapped = meta.get("servings_answer")
         draft = build_draft(recipe, edited=bool(meta.get("edited")),
-                            tapped_servings=int(tapped) if tapped is not None else None)
+                            tapped_servings=int(tapped) if tapped is not None else None,
+                            memory=read_memory(self.table, meta["cook_id"]), recipe_id=recipe_id)
         key = store.draft_key(recipe_id)
         stages.write_json(self.s3, self.bucket, key, to_saved(draft))
-        counts = self.make_saver().save(recipe_id, attempt, draft, key, recipe.join_model_status)
+        stages.write_json(self.s3, self.bucket, store.kept_parts_key(recipe_id), joined)
+        # The questions code chooses. Saved before any model is asked, so they are always there
+        plan = review_store.next_plan(question_plan.choose(draft.questions, draft.tips),
+                                      (*draft.questions, *draft.tips))
+        counts = self.make_saver().save(recipe_id, attempt, draft, key, recipe.join_model_status,
+                                        review_store.plan_item(recipe_id, plan))
         return {"draft_key": key, "step_count": len(draft.plan.steps),
                 "phase_count": len(draft.plan.phases), "question_count": len(draft.questions), **counts}
 

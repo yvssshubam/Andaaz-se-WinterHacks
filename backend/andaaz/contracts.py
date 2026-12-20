@@ -380,6 +380,12 @@ class Button:
     hinglish: str
 
 
+def question_key(kind: str, place: str | None, about: str | None = None) -> str:
+    """What a question is about. Question numbers change when the recipe is built again; this does
+    not, so her answer is saved under it. place: answer_to, or the full id of the line."""
+    return "|".join((kind, place or "recipe", about or ""))
+
+
 @dataclass(frozen=True)
 class Question:
     question_number: int
@@ -400,6 +406,11 @@ class Question:
     log_detail: str | None = None  # why it is asked, for logs only. Never shown
     clip_start: float | None = None  # her own moment, in seconds of the part in segment_id
     clip_end: float | None = None
+    about: str | None = None  # the ingredient, unit or utensil name it is about (view.Issue)
+
+    @property
+    def key(self) -> str:
+        return question_key(self.kind, self.answer_to or self.segment_id, self.about)
 
 
 class PhaseKind(StrEnum):

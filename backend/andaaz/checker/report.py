@@ -12,7 +12,7 @@ from andaaz.checker.lines import check_lines
 from andaaz.checker.sensitive import sensitive_amounts
 from andaaz.checker.texture import texture
 from andaaz.checker.view import CheckSettings, Issue, LabelledPart, Level, RecipeView
-from andaaz.contracts import Button, Line, SegmentType
+from andaaz.contracts import Button, Line, ReadingStatus, SegmentType
 from andaaz.doubted import TOO_MUCH_SPICE
 from andaaz.findings import Finding, is_risky, sentence_is_risky
 from andaaz.grams import FILL_NOT_SAID, SAME_FILL
@@ -23,6 +23,7 @@ from andaaz.recipe_info import (
     recipe_info,
 )
 from andaaz.rules.question_words import ASKS_IF_PLACED_RIGHT, RIGHT_HERE
+from andaaz.rules.spice_words import is_spice_or_salt
 from andaaz.rules.weight_per_ml import plain_name
 from andaaz.state import work_out
 from andaaz.timeline import Timeline
@@ -63,6 +64,9 @@ BLOCKING_RULES = frozenset({"correction_target", "low_confidence_amount", "mishe
                             "low_confidence_mix_up"})
 # Questions that block only on a risky line (hing, salt, chilli) or a sensitive one (soda)
 BLOCKING_WHEN_RISKY = frozenset({"unclear_amount", "amount_shared"})
+# Questions about how much of something. They may go past the target of three, up to the limit
+AMOUNT_QUESTIONS = frozenset({"misheard_amount", "low_confidence_amount", "unclear_amount",
+                              "amount_shared", "correction_target"})
 # The recipe cooks the same without these answers, so S11 may leave them out first
 OPTIONAL_QUESTIONS = frozenset({"aise_needs_an_answer", "done_not_shown", "role_mismatch",
                                 "pan_left_over", "too_many_pans", "size_needs_a_food",
@@ -143,9 +147,17 @@ def _run(view: RecipeView, whole_recipe: bool) -> Report:
         info = recipe_info(view)
         issues.extend(issue for issue in (info.title_question, info.servings_question)
                       if issue and issue.segment_id)
-    issues = [_mark_blocking(view, issue, matters) for issue in issues]
+    issues = [_closed_by_her(view, _mark_blocking(view, issue, matters)) for issue in issues]
     return Report(tuple(_with_priority(view, issue, matters) for issue in issues),
                   recipe_info=info)
+
+
+def _closed_by_her(view: RecipeView, issue: Issue) -> Issue:
+    """She answered in words code cannot turn into a value. Her words stand beside the line, and it
+    gets no grams (GramsEngine). Amount questions never end here: they close only on an amount."""
+    if issue.level is Level.QUESTION and issue.key in view.settings.her_answers:
+        return replace(issue, level=Level.NOTE, blocking=False)
+    return issue
 
 
 def size_issues(view: RecipeView, timeline: Timeline) -> Iterable[Issue]:
@@ -194,7 +206,8 @@ def _from_finding(view: RecipeView, finding: Finding) -> Issue:
     return view.issue(finding.kind, level, finding.segment_id, finding.message,
                       suggested_words=prefilled, blocking=finding.blocking,
                       choices=finding.choices, buttons=_buttons(view, finding),
-                      variant=finding.variant, words=_her_words(view, finding))
+                      variant=finding.variant, words=_her_words(view, finding),
+                      about=finding.ingredient)
 
 
 def _her_words(view: RecipeView, finding: Finding) -> dict:
@@ -221,9 +234,29 @@ def _with_priority(view: RecipeView, issue: Issue, matters: set[str]) -> Issue:
         risky = issue.segment_id in view.segments and (
             _risky_ingredient(view, issue.segment_id, matters) or _too_much_spice(view, issue))
         priority = Priority.SAFETY if risky else Priority.BLOCKING
+        if not risky and _is_a_main_amount(view, issue):
+            priority = Priority.MAIN_AMOUNT
+    elif _is_a_main_amount(view, issue):
+        priority = Priority.MAIN_AMOUNT
     else:
         priority = Priority.OPTIONAL if issue.rule in OPTIONAL_QUESTIONS else Priority.NORMAL
     return replace(issue, priority=int(priority))
+
+
+def _is_a_main_amount(view: RecipeView, issue: Issue) -> bool:
+    """An unclear amount of anything but a spice or salt. Not known of what: it counts as main,
+    because it may be the rice."""
+    if issue.rule not in AMOUNT_QUESTIONS or issue.segment_id not in view.segments:
+        return False
+    if issue.rule == "correction_target" and not any(
+            reading.status is not ReadingStatus.NOT_AMOUNT for reading in view.readings(issue.segment_id)):
+        return False  # she corrected something else
+    label = view.trusted.get(issue.segment_id)
+    names = [view.ingredient(issue.segment_id, item.ingredient_words) for item in label.items
+             if set(item.amount_words) & set(issue.positions)] if label else \
+        [frozenset(view.keys(issue.segment_id))]
+    names = [name for name in names if name] or ingredients_corrected(view, issue.segment_id)
+    return not names or any(not is_spice_or_salt(name) for name in names)
 
 
 def _too_much_spice(view: RecipeView, issue: Issue) -> bool:

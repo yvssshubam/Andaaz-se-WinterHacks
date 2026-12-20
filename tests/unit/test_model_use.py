@@ -18,7 +18,7 @@ from finish_helpers import (
 )
 from moto import mock_aws
 
-OFF_ENV = {"LABELLER": "rules", "JOINER": "rules", "SECOND_OPINION": "unsure"}
+OFF_ENV = {"LABELLER": "rules", "JOINER": "rules", "SECOND_OPINION": "unsure", "AGENT": "rules"}
 
 
 # ---- the setting, for the notice before a recipe exists ----
@@ -28,7 +28,7 @@ def test_with_everything_on_rules_the_model_is_off():
 
 
 @pytest.mark.parametrize("name, value", [("LABELLER", "rules_plus_model"), ("JOINER", "model"),
-                                         ("SECOND_OPINION", "model")])
+                                         ("SECOND_OPINION", "model"), ("AGENT", "model")])
 def test_any_one_setting_that_uses_a_model_makes_it_on(name, value):
     assert setting_from({**OFF_ENV, name: value}) == "on"
     assert setting_from({**OFF_ENV, name: f" {value.upper()} "}) == "on"
@@ -41,7 +41,7 @@ def test_when_it_cannot_be_told_the_notice_is_shown(missing):
     assert setting_from({}) == "on"
 
 
-def test_a_setting_nobody_knows_is_off_only_when_all_three_are_known_and_not_a_model():
+def test_a_setting_nobody_knows_is_off_only_when_all_are_known_and_not_a_model():
     assert setting_from({**OFF_ENV, "LABELLER": "stub"}) == "off"
 
 
@@ -63,6 +63,12 @@ def test_a_setting_nobody_knows_is_off_only_when_all_three_are_known_and_not_a_m
 ])
 def test_what_the_recipe_record_says(setting, labeller, join, expected):
     assert in_use(setting, labeller, join) == expected
+
+
+@pytest.mark.parametrize("agent, expected", [
+    ("ok", "on"), ("unavailable", "rules_only"), ("no_plan", "rules_only"), ("not_needed", "on"), (None, "on")])
+def test_the_agent_counts_like_the_other_steps(agent, expected):
+    assert in_use("on", ["rules"], "not_asked", agent) == expected
 
 
 # ---- through the API ----
@@ -130,11 +136,12 @@ def test_the_join_status_is_saved_with_the_recipe_and_old_files_still_load():
     assert saved_parts.from_saved(saved).join_model_status == "not_asked"
 
 
-def test_the_api_function_is_told_the_three_settings_and_nothing_more_comes_with_them():
+def test_the_api_function_is_told_the_settings_and_nothing_more_comes_with_them():
     from pathlib import Path
     template = (Path(__file__).parents[2] / "template.yaml").read_text(encoding="utf-8")
     api = template.split("  ApiFunction:")[1].split("Policies:")[0]
-    for name, parameter in (("LABELLER", "Labeller"), ("JOINER", "Joiner"), ("SECOND_OPINION", "SecondOpinion")):
+    for name, parameter in (("LABELLER", "Labeller"), ("JOINER", "Joiner"), ("SECOND_OPINION", "SecondOpinion"),
+                            ("AGENT", "Agent")):
         assert f"{name}: !Ref {parameter}" in api
     own = re.split(r"\n  \w+:\n    Type:", template.split("  ApiFunction:")[1])[0]
     assert "ssm:" not in own and "groq" not in own.lower()

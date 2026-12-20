@@ -38,7 +38,7 @@ from andaaz.sensitive import Sensitive, find
 from andaaz.sizes import SIZED, UtensilLink, link_from_her_words, said_sizes
 from andaaz.state import RecipeState
 from andaaz.text import match_key
-from andaaz.timeline import Place
+from andaaz.timeline import STEP_QUESTIONS, Place
 from andaaz.view import Issue, Level, RecipeView
 
 WEIGHED = "weighed by her"
@@ -46,6 +46,8 @@ WEIGHED = "weighed by her"
 FILL_NOT_SAID, SAME_FILL = "fill_not_said", "same_fill_as_her_size"
 # The dish name and the servings say nothing about this line's amount either
 NEVER_STOP_GRAMS = frozenset({FILL_NOT_SAID, SAME_FILL, TITLE_NOT_CLEAR, SERVINGS_NOT_CLEAR})
+# Her answers to these move the ingredient or name its pan, and the state shows if it worked
+SETTLED_BY_THE_STATE = frozenset({*STEP_QUESTIONS, "which_pan"})
 PUT_IN_HERE = frozenset({Place.STEP, Place.MOVED, Place.ADDED_LATE})
 # Washing does not change what a katori of rice or dal weighs dry
 WASH_STEMS = tuple(match_key(stem) for stem in ("धो", "धुल", "dho", "wash"))
@@ -128,6 +130,10 @@ class GramsEngine:
         self.open_segments = {issue.segment_id for issue in questions
                               if issue.level is Level.QUESTION
                               and issue.rule not in NEVER_STOP_GRAMS}
+        # Answered, but only in her own words: what she meant for the amount is not settled
+        self.open_segments |= {
+            place for kind, place, _ in (key.split("|") for key in view.settings.her_answers)
+            if kind not in SETTLED_BY_THE_STATE}
         self.versions = versions(view)
         self.sizes = said_sizes(view)
         self.places = {(p.segment_id, p.item): p for p in state.timeline.placements

@@ -10,6 +10,7 @@ The labeller gives each line a time tag; this code places it:
 - forgot, does not say where: one question.
 - forgot, says where: moved automatically only with quoted words that exist, an
   earlier target step and a second opinion of yes. Otherwise one question.
+- her tap on a step answers such a question: the ingredient is moved there.
 
 Each ingredient is counted once. A mention that repeats one (recap, a kept promise,
 the forgotten item added late) points at the counted one with same_as.
@@ -18,7 +19,7 @@ the forgotten item added late) points at the counted one with same_as.
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
-from andaaz.contracts import Label, SegmentType, TimeTag, VesselEvent
+from andaaz.contracts import Label, SegmentType, TimeTag, VesselEvent, question_key
 from andaaz.findings import Finding, is_risky, note, question
 from andaaz.rules import labeller_words as words
 from andaaz.second_opinion import AlwaysUnsure, Answer, SecondOpinion, safely_ask
@@ -46,6 +47,8 @@ NOT_PLACED_TYPES = frozenset({
     SegmentType.DONE_WHEN_CUE, SegmentType.SIZE_STATEMENT, SegmentType.RECIPE_INFO,
 })
 FORGOT_TAGS = frozenset({TimeTag.FORGOT_SAYS_WHERE, TimeTag.FORGOT_NOT_WHERE, TimeTag.EARLIER})
+# Questions whose answer is the step the ingredient goes into
+STEP_QUESTIONS = ("move_needs_answer", "forgot_where", "when_added", "recap_only")
 
 
 @dataclass(frozen=True)
@@ -86,6 +89,18 @@ def is_step(label: Label) -> bool:
         and label.time_tag in {TimeTag.NOW, TimeTag.NONE}
         and label.vessel_event is not VesselEvent.PREP
     )
+
+
+def step_she_picked(view: RecipeView, steps: list[str], full_id: str, ingredient: str | None
+                    ) -> str | None:
+    """Her tap on "when did it go in?". "Right here" is the step just before her line."""
+    for kind in STEP_QUESTIONS:
+        answer = view.settings.her_answers.get(question_key(kind, full_id, ingredient))
+        if answer == full_id:
+            return next((step for step in reversed(steps) if view.is_before(step, full_id)), None)
+        if answer in steps:
+            return answer
+    return None
 
 
 def place(
@@ -169,8 +184,8 @@ class _Placer:
         elif tag is TimeTag.EARLIER:
             self._earlier(base)
         elif tag is TimeTag.FORGOT_NOT_WHERE:
-            self.forgotten.append(self._add(replace(base, place=Place.ASK, counted=True)))
-            self._ask_where(base, "forgot_where", f"{her}: where does it usually go?")
+            self.forgotten.append(self._at_her_step_or_ask(
+                base, "forgot_where", f"{her}: where does it usually go?"))
         elif tag is TimeTag.FORGOT_SAYS_WHERE:
             self.forgotten.append(self._move(base, label))
         else:
@@ -202,11 +217,13 @@ class _Placer:
         if found is not None:
             self._add(replace(base, place=Place.MENTION, same_as=self.placements[found].segment_id))
             return
-        self._add(replace(base, place=Place.ASK, counted=True))
-        self._ask_where(base, "when_added", f"{base.ingredient}: when did it go in?")
+        self._at_her_step_or_ask(base, "when_added", f"{base.ingredient}: when did it go in?")
 
     def _move(self, base: Placement, label: Label) -> int:
         """ "Jeera to pehle daalna tha": move it, or ask."""
+        picked = self._picked(base)
+        if picked:
+            return self._add(picked)
         quoted = label.time_tag_words
         target = self._target(base, label)
         if quoted and target:
@@ -269,6 +286,17 @@ class _Placer:
                 ingredient=placement.ingredient,
             ))
 
+    def _picked(self, base: Placement) -> Placement | None:
+        target = step_she_picked(self.view, self.timeline.steps, base.segment_id, base.ingredient)
+        return replace(base, place=Place.MOVED, counted=True, after_segment=target) if target else None
+
+    def _at_her_step_or_ask(self, base: Placement, kind: str, message: str) -> int:
+        picked = self._picked(base)
+        if picked:
+            return self._add(picked)
+        self._ask_where(base, kind, message)
+        return self._add(replace(base, place=Place.ASK, counted=True))
+
     def _ask_where(self, base: Placement, kind: str, message: str) -> None:
         self.timeline.findings.append(question(
             kind, base.segment_id, message, ingredient=base.ingredient,
@@ -314,6 +342,10 @@ class _Placer:
         for index in self.recaps:
             placement = self.placements[index]
             found = match(placement.name, pool)
+            picked = self._picked(placement) if found is None else None
+            if picked:
+                self.placements[index] = picked
+                continue
             if found is None:
                 findings.append(question(
                     "recap_only", placement.segment_id,

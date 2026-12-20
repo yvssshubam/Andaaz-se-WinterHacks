@@ -201,4 +201,6 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if not (FIXTURE / "part-01.transcribe.json").is_file():
         sys.exit("tests/fixtures/live_run1/ is not on this computer (it is kept out of git)")
+    if not KEY.is_file():
+        sys.exit("tests/eval/live_run1_key.json is not on this computer (it is kept out of git)")
     print(compare())

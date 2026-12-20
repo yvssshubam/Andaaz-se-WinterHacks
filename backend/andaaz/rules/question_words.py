@@ -108,6 +108,16 @@ WORDING = {
     "servings_not_clear": (
         'आपने "{her_words}" कहा। रेसिपी कितने लोगों के लिए लिखें?',
         'Aapne "{her_words}" kaha. Recipe kitne logon ke liye likhein?'),
+    # Which of her utensils, when her kitchen set has several of that kind (approved 2026-12-20)
+    "which_utensil": (
+        '"{amount}": यह किस बर्तन से नापा था?', '"{amount}": yeh kis bartan se naapa tha?'),
+    # Cook's tips: fixed kinds, at most 3 a recipe, always skippable (approved 2026-12-20)
+    "tip_how_long": (
+        '"{her_words}": इसमें आम तौर पर कितना समय लगता है?',
+        '"{her_words}": ismein aam taur par kitna samay lagta hai?'),
+    "tip_how_much": (
+        "{thing}: आम तौर पर कितनी मात्रा डालते हैं?",
+        "{thing}: aam taur par kitni matra daalte hain?"),
     "title_not_clear": ("इस रेसिपी का नाम क्या रखें?", "Is recipe ka naam kya rakhein?"),
 }
 

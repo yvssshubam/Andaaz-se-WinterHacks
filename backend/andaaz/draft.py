@@ -6,14 +6,18 @@ DraftFailedItsCheck and the recipe is marked finish_failed: it is never shown ha
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
+from andaaz import answers as her
+from andaaz import cooks_tips, utensil_links
 from andaaz.checker.grams import check_grams
 from andaaz.checker.phases import check_phases
+from andaaz.checker.provenance import check_provenance
 from andaaz.checker.recipe_info import check_saved_info
 from andaaz.checker.report import Report, check_recipe
 from andaaz.checker.view import Issue, Level
 from andaaz.contracts import Line, Question, Vessel, to_plain
+from andaaz.cook_memory import EMPTY, CookMemory
 from andaaz.durations import in_her_recording
 from andaaz.grams import GramRange, GramsEngine
 from andaaz.lines import build_lines, lines_for_card
@@ -43,10 +47,20 @@ class Draft:
     durations: dict[str, float]
     not_understood: tuple[dict, ...]
     missing_parts: tuple[int, ...]
+    tips: tuple[Question, ...] = ()  # cook's-tip questions that could be asked, numbered after questions
+    cooks_tips: dict[str, str] = field(default_factory=dict)  # her answers to them, by question key
+    utensils: tuple[utensil_links.Group, ...] = ()
+    view: RecipeView | None = None  # for the agent's tools. Never saved
 
 
-def build_draft(recipe: SavedRecipe, edited: bool = False, tapped_servings: int | None = None) -> Draft:
-    parts, settings, report, lines = _checked(recipe, tapped_servings)
+def build_draft(recipe: SavedRecipe, edited: bool = False, tapped_servings: int | None = None,
+                answers: Iterable[her.HerAnswer] = (), memory: CookMemory = EMPTY,
+                recipe_id: str = "") -> Draft:
+    """answers: hers in this recipe. memory: her utensils, words and earlier answers."""
+    answers = tuple(answers)
+    settings = her.with_answers(her.with_memory(
+        replace(settings_for(recipe), tapped_servings=tapped_servings), memory, recipe_id), answers)
+    parts, settings, report, lines = _checked(recipe, settings)
     view = RecipeView(parts, settings)
     state = work_out(view)
     the_plan = plan(view, state, lines)
@@ -54,12 +68,20 @@ def build_draft(recipe: SavedRecipe, edited: bool = False, tapped_servings: int 
     info = report.recipe_info
     _must_pass(check_saved_info(view, info.title, info.servings))
     phase_of = {number: step.phase for step in the_plan.steps for number in step.line_numbers}
-    return Draft(
+    utensils = utensil_links.group(view, lines, recipe_id, memory.kitchen, [
+        *(tap for row in memory.earlier(recipe_id) for tap in row.utensils),
+        *her.confirmations(answers, recipe_id)])
+    which_utensil = list(utensil_links.questions(view, lines, utensils, memory.kitchen))
+    questions = tuple(_questions(report, which_utensil))
+    tips = _numbered(cooks_tips.candidates(view, {question.segment_id for question in questions}),
+                     first=len(questions) + 1)
+    draft = Draft(
         lines=tuple(replace(line, phase=phase_of.get(line.line_number)) for line in lines),
-        grams=_grams(view, state, report, lines),
+        grams=_grams(view, state, report, lines, utensils),
         vessels=tuple(as_vessels(state.kitchen, lines)),
         plan=the_plan,
-        questions=tuple(_questions(report)),
+        questions=questions, tips=tuple(tips), cooks_tips=her.cooks_tips(answers),
+        utensils=tuple(utensils), view=view,
         title=info.title, servings=info.servings,
         durations=in_her_recording(view, state.done_moments, recipe.times, recipe.missing_parts, edited),
         not_understood=tuple(
@@ -67,14 +89,15 @@ def build_draft(recipe: SavedRecipe, edited: bool = False, tapped_servings: int 
             for full_id, segment in view.segments.items() if full_id not in view.labels),
         missing_parts=tuple(recipe.missing_parts),
     )
+    _must_pass(check_provenance(view, draft, answers, tapped_servings))
+    return draft
 
 
-def _checked(recipe: SavedRecipe, tapped_servings: int | None
+def _checked(recipe: SavedRecipe, settings: CheckSettings
              ) -> tuple[list[LabelledPart], CheckSettings, Report, list[Line]]:
     parts = [part for part in recipe.parts if part.segments]
     if not parts:
         raise DraftFailedItsCheck("no words in any part")
-    settings = replace(settings_for(recipe), tapped_servings=tapped_servings)
     for _ in range(MOST_ROUNDS):
         unlabelled = _unlabelled(parts)
         lines = build_lines(parts, settings)
@@ -103,29 +126,38 @@ def _must_pass(issues: Iterable[Issue]) -> None:
         raise DraftFailedItsCheck("; ".join(f"{i.segment_id or '-'} [{i.rule}]" for i in failures[:10]))
 
 
-def _grams(view: RecipeView, state: RecipeState, report: Report, lines: list[Line]
-           ) -> dict[int, GramRange]:
+def _grams(view: RecipeView, state: RecipeState, report: Report, lines: list[Line],
+           utensils: Iterable[utensil_links.Group]) -> dict[int, GramRange]:
+    """for_line refuses a link that is not confirmed, so a guess never gives grams."""
     engine = GramsEngine(view, state, report.questions)
-    found = {line.line_number: engine.for_line(line) for line in lines_for_card(lines)}
+    link_of = {number: group.link for group in utensils for number in group.line_numbers}
+    on_card = lines_for_card(lines)
+    links = {line.line_number: link_of[line.line_number].for_grams(engine.food_of(line))
+             for line in on_card if line.line_number in link_of}
+    found = {line.line_number: engine.for_line(line, links.get(line.line_number)) for line in on_card}
     grams = {number: result for number, result in found.items() if isinstance(result, GramRange)}
-    _must_pass(check_grams(GramsEngine(view, state, report.questions), lines, grams))
+    _must_pass(check_grams(GramsEngine(view, state, report.questions), lines, grams, links))
     return grams
 
 
-def _questions(report: Report) -> Iterable[Question]:
-    """All of them, in the order they are asked. S11 keeps to its limit; nothing is left out here.
-    An empty title points at no line, so it is added last."""
-    issues = list(report.questions_by_priority)
+def _questions(report: Report, which_utensil: list[Issue]) -> Iterable[Question]:
+    """All of them, in the order they are asked. question_plan.py keeps to the limit; nothing is left
+    out here. An empty title points at no line, so it is added last."""
+    issues = sorted([*report.questions_by_priority, *which_utensil], key=lambda issue: issue.priority)
     info = report.recipe_info
     issues += [issue for issue in (info.title_question, info.servings_question)
                if issue and not issue.segment_id]
-    for number, issue in enumerate(issues, start=1):
+    return _numbered(issues)
+
+
+def _numbered(issues: Iterable[Issue], first: int = 1) -> Iterable[Question]:
+    for number, issue in enumerate(issues, start=first):
         yield Question(
             question_number=number, kind=issue.rule, segment_id=issue.segment_id, text=issue.message,
             choices=issue.choices, prefilled=issue.suggested_words, blocking=issue.blocking,
             priority=issue.priority or int(Priority.OPTIONAL), hinglish=issue.hinglish,
             buttons=issue.buttons, answer_to=issue.answer_to, log_detail=issue.log_detail,
-            clip_start=issue.clip_start, clip_end=issue.clip_end,
+            clip_start=issue.clip_start, clip_end=issue.clip_end, about=issue.about,
         )
 
 
@@ -143,6 +175,8 @@ def to_saved(draft: Draft) -> dict:
         "waiting": to_plain(draft.plan.waiting),
         "said_done": list(draft.plan.said_done),
         "questions": to_plain(draft.questions),
+        "tips": to_plain(draft.tips),
+        "cooks_tips": draft.cooks_tips,
         "seconds_in_her_recording": draft.durations,
         "not_understood": list(draft.not_understood),
     }

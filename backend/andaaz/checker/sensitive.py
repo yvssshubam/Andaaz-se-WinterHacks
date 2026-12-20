@@ -67,7 +67,7 @@ def _question(view: RecipeView, line: SensitiveLine) -> Issue:
     return view.issue("sensitive_amount", Level.QUESTION, line.segment_id,
                       f"Small but important: {said}", positions, blocking=True, choices=choices,
                       variant=variant, words={"amount": amount.words, "thing": line.ingredient},
-                      answer_to=answer_to)
+                      answer_to=answer_to, about=line.ingredient)
 
 
 def _wants_change(view: RecipeView, line: SensitiveLine) -> bool:

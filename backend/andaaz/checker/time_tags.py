@@ -10,7 +10,13 @@ from collections.abc import Iterable
 from andaaz.checker.view import Issue, Level, RecipeView
 from andaaz.contracts import TimeTag, VesselEvent
 from andaaz.second_opinion import Answer
-from andaaz.timeline import COUNTED_PLACES, FORGOT_TAGS, Place, Timeline
+from andaaz.timeline import (
+    COUNTED_PLACES,
+    FORGOT_TAGS,
+    Place,
+    Timeline,
+    step_she_picked,
+)
 
 PUTS_IN = frozenset({VesselEvent.ADD, VesselEvent.TRANSFER})
 
@@ -57,17 +63,20 @@ def check_timeline(view: RecipeView, timeline: Timeline) -> list[Issue]:
             failed("counted_once", full_id,
                    f"a {placement.place.value} line must point at the line where it is counted.")
         tag = label.time_tag
+        she_moved_it = placement.place is Place.MOVED and placement.after_segment is not None and \
+            placement.after_segment == step_she_picked(view, timeline.steps, full_id,
+                                                       placement.ingredient)
         expected = {TimeTag.RECAP: {Place.RECAP}, TimeTag.LATER: {Place.PROMISE},
                     TimeTag.BEFORE_RECORDING: {Place.BEFORE_YOU_START}}.get(tag)
         if placement.item is not None and placement.name and expected and \
-                placement.place not in expected:
+                placement.place not in expected and not she_moved_it:
             rule = "before_you_start_listed" if tag is TimeTag.BEFORE_RECORDING else "counted_once"
             failed(rule, full_id, f"a {tag.value} line is placed as {placement.place.value}.")
         if placement.item is not None and placement.name and tag in FORGOT_TAGS and \
                 placement.place not in {Place.MOVED, Place.ASK, Place.MENTION}:
             failed("forgot_placed", full_id,
                    f"a {tag.value} line needs a step or a question, not {placement.place.value}.")
-        if placement.place is Place.MOVED:
+        if placement.place is Place.MOVED and not she_moved_it:
             problem = _move_problem(view, timeline, placement, label)
             if problem:
                 failed("move_backed", full_id, problem)

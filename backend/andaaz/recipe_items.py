@@ -9,6 +9,7 @@ is not enough, the next run finds less left to do. Until everything is in, the r
 import logging
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
@@ -20,7 +21,7 @@ from andaaz.linestate import for_dynamodb
 
 log = logging.getLogger()
 
-OURS = ("LINE#", "VESSEL#", "PHASE#", "STEP#", "QUESTION#")
+OURS = ("LINE#", "VESSEL#", "PHASE#", "STEP#", "QUESTION#", "TIP#", store.PLAN_SK)
 BATCH = 10  # DynamoDB takes 25, but ten already use two seconds of the table's writes
 FIRST_WAIT_S, LONGEST_WAIT_S = 0.5, 8.0
 TOO_FAST = frozenset({"ProvisionedThroughputExceededException", "ThrottlingException",
@@ -33,6 +34,15 @@ class SaveNotFinished(RuntimeError):
 
 class StaleRun(RuntimeError):
     """Another attempt, or nobody, is making this recipe now. This run may not write."""
+
+
+@dataclass(frozen=True)
+class _Only:
+    """When this run may write: META has this status, and this number in this field."""
+
+    status: str
+    field: str
+    number: int
 
 
 def items_of(draft: Draft, recipe_id: str) -> dict[str, dict]:
@@ -54,6 +64,8 @@ def items_of(draft: Draft, recipe_id: str) -> dict[str, dict]:
             if cue in draft.durations}}
     for question in draft.questions:
         rows[store.question_sk(question.question_number)] = to_plain(question)
+    for tip in draft.tips:
+        rows[store.tip_sk(tip.question_number)] = to_plain(tip)
     pk = store.recipe_pk(recipe_id)
     return {sk: for_dynamodb({"pk": pk, "sk": sk, **row}) for sk, row in rows.items()}
 
@@ -65,14 +77,26 @@ class RecipeSaver:
         self._deadline = clock() + seconds
 
     def save(self, recipe_id: str, attempt: int, draft: Draft, draft_key: str,
-             join_model_status: str = "not_asked") -> dict:
-        wanted = items_of(draft, recipe_id)
+             join_model_status: str = "not_asked", plan: dict | None = None) -> dict:
+        """From the finish run, while this attempt is the one making the recipe."""
+        return self._save(recipe_id, draft, draft_key, _Only("processing", "finish_attempt", attempt),
+                          {"join_model_status": join_model_status, "agent_status": "not_asked"}, plan)
+
+    def save_answered(self, recipe_id: str, version: int, draft: Draft, draft_key: str, plan: dict) -> dict:
+        """After her answers, up to this version. The caller holds the lease (review_store.claim)."""
+        return self._save(recipe_id, draft, draft_key, _Only("review", "answers_version", version),
+                          {"applied_version": version}, plan, or_newer=True)
+
+    def _save(self, recipe_id: str, draft: Draft, draft_key: str, only: "_Only", also: dict,
+              plan: dict | None, or_newer: bool = False) -> dict:
+        """plan: the PLAN item (review_store.plan_item), saved like everything else."""
+        wanted = items_of(draft, recipe_id) | ({plan["sk"]: plan} if plan else {})
         saved = self._saved_items(recipe_id)
         puts = [{"PutRequest": {"Item": item}} for sk, item in wanted.items() if saved.get(sk) != item]
         deletes = [{"DeleteRequest": {"Key": {"pk": store.recipe_pk(recipe_id), "sk": sk}}}
                    for sk in saved if sk not in wanted]
         self._write([*deletes, *puts])
-        self._save_meta(recipe_id, attempt, draft, draft_key, join_model_status)
+        self._save_meta(recipe_id, draft, draft_key, only, also, or_newer)
         log.info("draft saved: written=%d removed=%d unchanged=%d", len(puts), len(deletes),
                  len(wanted) - len(puts))
         return {"written": len(puts), "removed": len(deletes), "unchanged": len(wanted) - len(puts)}
@@ -103,23 +127,27 @@ class RecipeSaver:
                     self._wait(wait)
                     wait = min(wait * 2, LONGEST_WAIT_S)
 
-    def _save_meta(self, recipe_id: str, attempt: int, draft: Draft, draft_key: str,
-                   join_model_status: str) -> None:
-        """Title and servings are two fields: neither is ever made from the other."""
+    def _save_meta(self, recipe_id: str, draft: Draft, draft_key: str, only: "_Only", also: dict,
+                   or_newer: bool) -> None:
+        """Title and servings are two fields: neither is ever made from the other. or_newer: an answer
+        that came in meanwhile does not undo this one, the caller goes on with it."""
+        names = {f"#also{n}": name for n, name in enumerate(also)}
         try:
             self._patiently(lambda: self.table.update_item(
                 Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
                 UpdateExpression="SET title = :title, servings = :servings, draft_key = :draft, "
                                  "question_count = :questions, blocking_question_count = :blocking, "
-                                 "not_understood_count = :unknown, join_model_status = :joined",
-                ConditionExpression="#status = :processing AND finish_attempt = :attempt",
-                ExpressionAttributeNames={"#status": "status"},
+                                 "not_understood_count = :unknown"
+                + "".join(f", {name} = :{name[1:]}" for name in names),
+                ConditionExpression=f"#status = :status AND #number {'>=' if or_newer else '='} :number",
+                ExpressionAttributeNames={"#status": "status", "#number": only.field, **names},
                 ExpressionAttributeValues={
                     ":title": draft.title or "", ":servings": servings_to_plain(draft.servings),
                     ":draft": draft_key, ":questions": len(draft.questions),
                     ":blocking": sum(question.blocking for question in draft.questions),
-                    ":unknown": len(draft.not_understood), ":joined": join_model_status,
-                    ":processing": "processing", ":attempt": attempt,
+                    ":unknown": len(draft.not_understood), ":status": only.status,
+                    ":number": only.number,
+                    **{f":{name[1:]}": also[field] for name, field in names.items()},
                 }))
         except ClientError as error:
             if error.response["Error"]["Code"] == "ConditionalCheckFailedException":

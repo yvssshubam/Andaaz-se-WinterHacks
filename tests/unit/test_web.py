@@ -71,7 +71,7 @@ def test_a_production_build_has_no_trace_of_the_skip(tmp_path):
     files = build_into(tmp_path, dev=False)
     assert not any(name.startswith("dev/") for name in files)
     everything = "\n".join(files.values())
-    for trace in ("skip-kitchen", "addSkipLink", "devSkip", "DEV-ONLY", "अभी छोड़ें"):
+    for trace in ("skip-kitchen", "addSkipLink", "devSkip", "DEV-ONLY", "अभी छोड़ें", "DEV BUILD", "dev-banner"):
         assert trace not in everything, trace
     assert "DEV_SKIP_KITCHEN = false" in files["config.js"]
     assert 'API_URL = "https://api.example"' in files["config.js"]
@@ -82,6 +82,13 @@ def test_a_development_build_has_the_skip_and_says_so(tmp_path):
     files = build_into(tmp_path, dev=True)
     assert "dev/skip-kitchen.js" in files and "devSkip" in files["js/strings.js"]
     assert "DEV_SKIP_KITCHEN = true" in files["config.js"]
+
+
+def test_a_development_build_shows_a_banner_that_no_screen_can_remove(tmp_path):
+    page = build_into(tmp_path, dev=True)["index.html"]
+    assert "DEV BUILD" in page
+    assert page.index("dev-banner") < page.index('<main id="app"')  # outside the part the screens replace
+    assert "position:fixed" in page
 
 
 def test_the_stripped_production_scripts_still_parse(tmp_path):

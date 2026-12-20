@@ -1,7 +1,8 @@
 """The one place that talks to a language model. The provider and the model are settings.
 
 MODEL_PROVIDER  groq (an OpenAI-compatible API). Another provider is one more row in PROVIDERS.
-MODEL_NAME      for example openai/gpt-oss-120b or qwen/qwen3.8-27b
+MODEL_NAME      for example openai/gpt-oss-120b or qwen/qwen3.8-27b (labeller, join, second opinion)
+AGENT_MODEL     the agent's model, separate so that it has its own daily limit
 MODEL_KEY_PARAMETER  the SSM parameter that holds the API key. It is read when first needed,
                 kept in memory only, and never logged or put in an error message.
 
@@ -24,7 +25,10 @@ log = logging.getLogger()
 
 PROVIDERS = {"groq": "https://api.groq.com/openai/v1/chat/completions"}
 DEFAULT_PROVIDER = "groq"
-DEFAULT_MODEL = "openai/gpt-oss-120b"
+# The limits are per model, so the agent does not share the labeller's day of requests. The first is
+# a placeholder until model_compare.py picks one.
+DEFAULT_MODEL = "qwen/qwen3.8-27b"
+DEFAULT_AGENT_MODEL = "openai/gpt-oss-120b"
 DEFAULT_KEY_PARAMETER = "/andaaz-se/groq-api-key"
 
 REQUEST_TIMEOUT_S = 60
@@ -85,6 +89,23 @@ def key_from_parameter_store(name: str) -> Callable[[], str]:
     return read
 
 
+@dataclass(frozen=True)
+class ToolCall:
+    call_id: str
+    name: str
+    arguments: dict
+
+
+@dataclass(frozen=True)
+class Turn:
+    """One answer in a run with tools: the calls it wants, or plain text."""
+
+    calls: tuple[ToolCall, ...]
+    text: str
+    tokens_in: int = 0
+    tokens_out: int = 0
+
+
 class ModelClient:
     def __init__(self, read_key: Callable[[], str], model: str = DEFAULT_MODEL,
                  provider: str = DEFAULT_PROVIDER, send=send_over_https,
@@ -111,6 +132,32 @@ class ModelClient:
         reply = self._send_until(task, body, deadline)
         return self._read(task, reply, schema)
 
+    def turn(self, task: str, messages: list[dict], tools: list[dict], max_output_tokens: int,
+             deadline: float, before_send: Callable[[], None]) -> Turn:
+        """One request of a run with tools (the agent). messages and tools are in the provider's own
+        (OpenAI) form. It must call a tool. A server error is not tried again: every request counts
+        against the day, and the caller has an answer without the model. before_send is called before
+        every request that really goes out, a second try after a wait included, and may stop it by
+        raising a ModelError. Raises ModelError."""
+        body = json.dumps({
+            "model": self.model, "messages": messages, "tools": tools, "tool_choice": "required",
+            "temperature": 0, "max_completion_tokens": max_output_tokens,
+            **_thinking_options(self.model),
+        }, ensure_ascii=False).encode("utf-8")
+        data, choice = self._choice(task, self._send_until(task, body, deadline, 0, before_send))
+        usage = data.get("usage") or {}
+        try:
+            message = choice["message"]
+            calls = tuple(ToolCall(str(call["id"]), str(call["function"]["name"]),
+                                   json.loads(call["function"]["arguments"] or "{}"))
+                          for call in message.get("tool_calls") or ())
+        except (ValueError, KeyError, TypeError):
+            raise BadAnswer("a tool call could not be read") from None
+        if not all(isinstance(call.arguments, dict) for call in calls):
+            raise BadAnswer("the arguments of a tool call are not an object")
+        return Turn(calls, message.get("content") or "", int(usage.get("prompt_tokens") or 0),
+                    int(usage.get("completion_tokens") or 0))
+
     def _request(self, task, prompt, question, schema, max_output_tokens) -> dict:
         return {
             "model": self.model,
@@ -122,13 +169,17 @@ class ModelClient:
             **_thinking_options(self.model),
         }
 
-    def _send_until(self, task: str, body: bytes, deadline: float) -> Reply:
+    def _send_until(self, task: str, body: bytes, deadline: float,
+                    retries: int = SERVER_ERROR_RETRIES,
+                    before_send: Callable[[], None] = lambda: None) -> Reply:
         failures = 0
         while True:
             if self._clock() >= deadline:
                 raise ModelUnavailable("no time left to ask the model")
+            headers = self._headers()
+            before_send()
             try:
-                reply = self._send(PROVIDERS[self.provider], self._headers(), body)
+                reply = self._send(PROVIDERS[self.provider], headers, body)
             except OSError as error:  # no network, timeout, refused
                 reply, wait, reason = None, 2.0 * (failures + 1), type(error).__name__
             else:
@@ -141,7 +192,7 @@ class ModelClient:
                 wait, reason = _wait_seconds(reply, failures), f"status {reply.status}"
             if reply is None or reply.status != 429:
                 failures += 1
-                if failures > SERVER_ERROR_RETRIES:
+                if failures > retries:
                     raise ModelUnavailable(f"still failing after {failures} tries ({reason})")
             if self._clock() + wait >= deadline:
                 raise ModelUnavailable(f"would have to wait {wait:.0f} s ({reason})")
@@ -157,24 +208,39 @@ class ModelClient:
         return {"authorization": f"Bearer {self._key}", "content-type": "application/json",
                 "user-agent": "python-client/1.0"}
 
-    def _read(self, task: str, reply: Reply, schema: dict) -> dict:
+    def _choice(self, task: str, reply: Reply) -> tuple[dict, dict]:
         try:
             data = json.loads(reply.body)
             choice = data["choices"][0]
-            text, ended = choice["message"]["content"], choice.get("finish_reason")
-        except (ValueError, KeyError, IndexError, TypeError):
+            ended = choice.get("finish_reason")
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             raise BadAnswer("the reply could not be read") from None
         _log_tokens(task, self.model, data, reply)
         if ended == "length":
             raise BadAnswer("the answer was cut off at the token limit")
+        return data, choice
+
+    def _read(self, task: str, reply: Reply, schema: dict) -> dict:
+        _, choice = self._choice(task, reply)
         try:
-            answer = json.loads(text)
+            answer = json.loads(choice["message"]["content"])
+        except KeyError:
+            raise BadAnswer("the reply could not be read") from None
         except (ValueError, TypeError):
             raise BadAnswer("the answer is not JSON") from None
         problem = shape_problem(answer, schema)
         if problem:
             raise BadAnswer(f"the answer does not fit the schema: {problem}")
         return answer
+
+
+def for_agent() -> ModelClient:
+    """The agent's own model, so it does not share the labeller's limits."""
+    return ModelClient(
+        key_from_parameter_store(os.environ.get("MODEL_KEY_PARAMETER", DEFAULT_KEY_PARAMETER)),
+        model=os.environ.get("AGENT_MODEL", DEFAULT_AGENT_MODEL),
+        provider=os.environ.get("MODEL_PROVIDER", DEFAULT_PROVIDER).strip().lower(),
+    )
 
 
 def from_settings() -> ModelClient:

@@ -56,7 +56,7 @@ def put_recipe(table, parts, recipe_id=RECIPE, **meta):
     table.put_item(Item={
         "pk": store.recipe_pk(recipe_id), "sk": store.META_SK, "status": "recording",
         "finish_requested": False, "token_hash": auth.hash_token(TOKEN), "part_count": len(parts),
-        "total_seconds": 300 * len(parts), "edited": False, "created_at": NOW.isoformat(), **meta,
+        "total_seconds": 300 * len(parts), "edited": False, "created_at": NOW.isoformat(), "cook_id": "cook-12345678", **meta,
     })
     for number, part in enumerate(parts, start=1):
         fields = {"status": part} if isinstance(part, str) else part

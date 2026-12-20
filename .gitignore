@@ -41,8 +41,11 @@ local/
 
 # ffmpeg binary for the audio Lambda layer (fetched by scripts/fetch_ffmpeg.py)
 layers/ffmpeg/bin/
+# Strands for the agent Lambda layer (fetched by scripts/fetch_strands_layer.py)
+layers/strands/python/
 
 dist/
 
 tests/fixtures/live_run1/
 tests/eval/live_run1_key.json
+docs/deploy-runbook.md

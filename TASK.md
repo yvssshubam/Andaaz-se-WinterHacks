@@ -1,6 +1,6 @@
 # TASK.md: Andaaz Se build roadmap
 
-Sessions run strictly in the order of the table below (changed on 2026-12-19, see "Build order") unless "Depends on" allows otherwise. Each session is sized to fit in one Claude Pro 5-hour window.
+Sessions run strictly in the order of the table below (changed on 2026-12-19 and 2026-12-20, see "Build order") unless "Depends on" allows otherwise. Each session is sized to fit in one Claude Pro 5-hour window.
 
 **This file is only the index.** Each session's full plan (objective, tasks, outputs, done criteria) is in `tasks/S<nn>.md`. At the start of a session, read this table, then open only the file for the first session that is not done. Tick its tasks in that file; update its status here.
 
@@ -34,9 +34,9 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | S08 | Rule-table features and the grams engine | Sonnet | medium | done | Sensitive amounts, dish context, misheard rules, weight and fill tables, grams, sizes, servings, texture; size statements, vessel links; card display rule, fill habit; 1498 tests, planted 132/132. Built on Opus. Deployed and live 2026-12-19 (pulao: 54 s, 27 lines, 2 questions, same as local). Grams and card not called live until S10. Open issues 20 to 23 fixed locally 2026-12-19, not deployed |
 | S09 | Recording in parts and uploads | Sonnet | medium | partial | Built and deployed; live runs 1 and 2 passed 2026-12-19. Left: the 12 minute split run and the phone checks (P5) |
 | S10 | Finish pipeline, join pass, phases and steps | Sonnet | medium | partial | Built on Opus 5.5. Steps 1 to 5 of 6 done locally (finish trigger, join, phases and steps, build and save; Groq behind settings, off by default). Not deployed. Step 6 done locally: the page calls the real API with the two new fields (`model`, `no_speech`, `model_setting`), but has never run against the deployed stack (tested against a fake server only). Left: deploy, a live run to `review`, the model comparison (you run it). Next: `docs/deploy-runbook.md`, then P7, then S17 |
-| S17 | AR utensil capture (WebXR and OpenCV.js) | Opus | high | todo | Moved up on 2026-12-19: runs right after S10, before S12a. Follows P7 (pass or fail). Sends nothing to the API until S12a |
+| S11 | The agent: prompt, tools, guardrails, question flow | Opus | medium | partial | **Current** (moved ahead of S17 and S12a by the user, 2026-12-20). Gates 1 and 2 built: prompt, tools, guardrails, agent Lambda, answer route; off by default (`Agent=rules`). Gate 2 waits for review. Not deployed, no real model answer yet. Left: live checks (runbook 2, 6b, 9), the page in S12b |
+| S17 | AR utensil capture (WebXR and OpenCV.js) | Opus | high | partial | **Paused (user, 2026-12-20): waits for P7.** Gate 1 of 3: geometry core built, tested on made-up katoris only, waiting for review. Live capture not started; needs the P7 results. Sends nothing to the API until S12a |
 | S12a | Utensil setup, kitchen set, dictionary (storage and API) | Sonnet | medium | todo | Split from S12 on 2026-12-19. Takes the AR result from S17 |
-| S11 | The agent: prompt, tools, guardrails, question flow | Opus | medium | todo | |
 | S12b | Review screen, question card, publish, CLAUDE.md trim | Sonnet | medium | todo | Split from S12 on 2026-12-19 |
 | S13 | Frames, clips, phase loops, frame picking | Sonnet | medium | todo | |
 | S14 | MediaPipe container and raw hand and rim measurement | Sonnet | medium | todo | |
@@ -44,7 +44,8 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | S16 | Recipe card, learner view, cook mode, publish | Sonnet | medium | todo | |
 | S18 | Full test plan, budget audit, demo and write-up | Sonnet | medium | todo | |
 
-**Build order** (user approved 2026-12-19): S10, **S17**, S12a, S11, S12b, S13, S14, S15, S16, S18. The table is in this order.
+**Build order** (user, 2026-12-20): S10, **S11**, S17 (paused until P7), S12a, S12b, S13, S14, S15, S16, S18. The table is in this order.
+- S11 runs now because P7 cannot be done yet. S17 continues at gate 2 once the P7 results are in. The points below are the reasons for the 2026-12-19 order, and still hold apart from S11's place in it.
 - AR utensil measurement moves up because it needs only the page and API skeleton from S09 and S10 and the size logic from S08. It does not need the agent (S11), frames (S13) or the hand (S14, S15).
 - S12 is split. S12a (utensil setup, kitchen set, `UTENSIL#` and `DICT#`) comes right after S17 and takes its result. S12b (review screen, question card, publish, `CLAUDE.md` trim) needs the agent, so it follows S11.
 - S17 follows P7 (your phone tests, `docs/p7-checklist.md`). AR is never dropped: if P7 fails, S17 still builds and tests the geometry core on synthetic ellipses, records the failure and the phone model, and stops to ask you about the live part. The S12a work goes ahead either way.
@@ -75,6 +76,7 @@ These come from A: "Build order and fallbacks" and the M: "Test plan" phone test
 - [ ] P5. Phone test: a 10-minute recording in Chrome with the screen kept on. *(Before S09.)*
 - [ ] P6. Phone tests for palm-ratio photos: 3 katoris, the usual grip. *(Before S15.)*
 - [ ] P7. AR phone tests (step by step: `docs/p7-checklist.md`; S17 runs right after S10, once P7 is done):
+  - **Results not received yet** (2026-12-19: every field of the S17 message was blank). Needed before S17 gate 2.
   - Google Play Services for AR installs.
   - The WebXR hit-test sample stays steady at 20 to 30 cm.
   - The ruler test is within about 5 mm on a tumbler.

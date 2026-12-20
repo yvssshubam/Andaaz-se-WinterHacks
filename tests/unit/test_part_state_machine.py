@@ -5,8 +5,10 @@ import re
 from pathlib import Path
 
 import pytest
-from andaaz import join, labeller_model
+from andaaz import join, labeller_model, review_store
+from andaaz.agent import run as agent_run
 from andaaz.second_opinion import ModelOpinion
+from functions.agent import app as agent_app
 
 ROOT = Path(__file__).parent.parent.parent
 MACHINE = json.loads((ROOT / "backend/statemachines/part.asl.json").read_text(encoding="utf-8"))
@@ -243,8 +245,15 @@ def test_the_finish_run_joins_builds_and_hands_over_for_review():
     while name:
         path.append(name)
         name = states[name].get("Next")
-    assert path == ["Join", "Build", "AgentNotBuiltYet", "ReadyForReview", "FinishDone"]
-    assert states["AgentNotBuiltYet"]["Result"] == "agent not built yet"  # it says so, and fakes nothing
+    assert path == ["Join", "Build", "Agent", "ReadyForReview", "FinishDone"]
+
+
+def test_the_recipe_never_waits_for_the_agent_or_fails_with_it():
+    """Build has saved the questions code chose, so review can always begin."""
+    agent = FINISH["States"]["Agent"]
+    assert agent["Catch"] == [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.agent", "Next": "ReadyForReview"}]
+    assert agent["Next"] == "ReadyForReview" and "Retry" not in agent  # every try costs model requests
+    assert agent["Parameters"]["job"] == "choose"
 
 
 def test_every_error_of_the_finish_run_ends_in_finish_failed():
@@ -265,6 +274,7 @@ def test_only_the_attempt_that_is_running_may_change_the_status():
 
 def test_lambdas_end_before_their_state_gives_up_on_them():
     for function, state in (("Join", FINISH["States"]["Join"]), ("Build", FINISH["States"]["Build"]),
+                            ("Agent", FINISH["States"]["Agent"]),
                             ("Label", STATES["Label"]), ("StartFinish", STATES["StartFinish"])):
         block = TEMPLATE.split(f"  {function}Function:\n")[1].split("Policies:")[0]
         assert int(re.search(r"Timeout: (\d+)", block).group(1)) < state["TimeoutSeconds"], function
@@ -273,6 +283,7 @@ def test_lambdas_end_before_their_state_gives_up_on_them():
 def test_the_model_waits_less_than_its_lambda_lives():
     assert labeller_model.WAIT_SECONDS + 60 < 600
     assert join.MODEL_WAIT_SECONDS + ModelOpinion.WAIT_SECONDS + 60 < 300
+    assert agent_run.WAIT_SECONDS + agent_app.SAVE_SECONDS + 30 < 180 < review_store.LEASE.total_seconds()
 
 
 # ---- the API key and the model settings ----
@@ -280,18 +291,18 @@ def test_the_model_waits_less_than_its_lambda_lives():
 KEY = "parameter/andaaz-se/groq-api-key"
 
 
-def test_only_the_label_and_join_functions_can_read_the_key_and_nothing_else_in_ssm():
+def test_only_the_three_functions_with_a_model_can_read_the_key_and_nothing_else_in_ssm():
     blocks = re.split(r"\n  (?=\w+:\n    Type:)", TEMPLATE)
     readers = {block.split(":")[0] for block in blocks if "ssm:" in block}
-    assert readers == {"LabelFunction", "JoinFunction"}
+    assert readers == {"LabelFunction", "JoinFunction", "AgentFunction"}
     for line in TEMPLATE.splitlines():
         if ":ssm:" in line:
             assert line.strip().endswith(f"${{AWS::AccountId}}:{KEY}")
-    assert re.findall(r"ssm:\w+$", TEMPLATE, re.MULTILINE) == ["ssm:GetParameter"] * 2
+    assert re.findall(r"ssm:\w+$", TEMPLATE, re.MULTILINE) == ["ssm:GetParameter"] * 3
 
 
 def test_the_model_is_off_until_it_is_switched_on():
-    for name, default in (("Labeller", "rules"), ("Joiner", "rules"), ("SecondOpinion", "unsure")):
+    for name, default in (("Labeller", "rules"), ("Joiner", "rules"), ("SecondOpinion", "unsure"), ("Agent", "rules")):
         assert f"Default: {default}\n" in TEMPLATE.split(f"\n  {name}:\n")[1][:120]
 
 

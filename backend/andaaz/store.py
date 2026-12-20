@@ -45,6 +45,16 @@ def question_sk(question_number: int) -> str:
     return _padded("QUESTION", question_number, QUESTION_WIDTH)
 
 
+def tip_sk(question_number: int) -> str:
+    """A cook's-tip question. Its number goes on after the last QUESTION#."""
+    return _padded("TIP", question_number, QUESTION_WIDTH)
+
+
+def answer_sk(question_key: str) -> str:
+    """One answer of hers. The key of a question stays the same when its number changes."""
+    return f"ANSWER#{question_key}"
+
+
 def phase_sk(phase_number: int) -> str:
     return _padded("PHASE", phase_number, PHASE_WIDTH)
 
@@ -72,6 +82,7 @@ def usage_sk(day_iso: str) -> str:
 
 META_SK = "META"
 PROFILE_SK = "PROFILE"
+PLAN_SK = "PLAN"  # the questions she is asked (review_store.py)
 
 
 # What she may upload (measuring doc: MP4, MOV, M4A, MP3, Ogg, WebM, WAV). ffmpeg reads
@@ -122,6 +133,12 @@ def recipe_stage_key(recipe_id: str, stage: str) -> str:
 def draft_key(recipe_id: str) -> str:
     """The unpublished recipe. A private prefix: CloudFront has no route to drafts/."""
     return f"drafts/{recipe_id}/draft.json"
+
+
+def kept_parts_key(recipe_id: str) -> str:
+    """The joined parts again, beside the draft. stages/ is deleted after 7 days, and she may answer
+    later than that: every answer builds the recipe again from these."""
+    return f"drafts/{recipe_id}/parts.json"
 
 
 def parse_raw_key(key: str) -> tuple[str, int]:

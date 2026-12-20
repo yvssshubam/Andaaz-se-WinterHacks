@@ -35,7 +35,7 @@ def fill_questions(view: RecipeView, state: RecipeState) -> Iterable[Issue]:
         yield view.issue(FILL_NOT_SAID, Level.QUESTION, line.segment_id,
                          f"Level or heaped? You did not say how full your {unit} was.",
                          line.amount.positions, habit.last_pick, choices=CHOICES,
-                         words={"amount": line.amount_text})
+                         words={"amount": line.amount_text}, about=unit)
 
 
 def same_fill_question(view: RecipeView, line: Line, link: UtensilLink) -> Issue:

@@ -31,7 +31,8 @@ from checker_helpers import labelled_recipe, part_of, parts_from, raw_labels
 BACKEND = Path(__file__).parents[2] / "backend" / "andaaz"
 # Types passed on by name in the source, not as plain text
 NAMED = {"FILL_NOT_SAID": "fill_not_said", "SAME_FILL": "same_fill_as_her_size",
-         "TITLE_NOT_CLEAR": "title_not_clear", "SERVINGS_NOT_CLEAR": "servings_not_clear"}
+         "TITLE_NOT_CLEAR": "title_not_clear", "SERVINGS_NOT_CLEAR": "servings_not_clear",
+         "WHICH_UTENSIL": "which_utensil"}
 LATIN = re.compile(r"[A-Za-z]")
 INTERNAL = re.compile(r"P\d+S\d+|\b\w+_\w+\b|\bPan [A-Z]\b|\{|\}")
 
@@ -48,7 +49,7 @@ def asked_in_the_source():
             if name in {"issue", "Issue"} and \
                     "Level.QUESTION" in ast.get_source_segment(source, node) or name == "question":
                 kinds.add(type_of(node.args[0]))
-            elif name == "_ask_where":
+            elif name in {"_ask_where", "_at_her_step_or_ask"}:
                 kinds.add(type_of(node.args[1]))
     return kinds - {None}
 
