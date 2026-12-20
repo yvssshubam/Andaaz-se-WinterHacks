@@ -135,6 +135,11 @@ def draft_key(recipe_id: str) -> str:
     return f"drafts/{recipe_id}/draft.json"
 
 
+def published_key(recipe_id: str) -> str:
+    """The published recipe, kept. The card is read from here (S16)."""
+    return f"out/{recipe_id}/recipe.json"
+
+
 def kept_parts_key(recipe_id: str) -> str:
     """The joined parts again, beside the draft. stages/ is deleted after 7 days, and she may answer
     later than that: every answer builds the recipe again from these."""

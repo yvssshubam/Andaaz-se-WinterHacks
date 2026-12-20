@@ -40,7 +40,7 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | S12a | Utensil setup, kitchen set, dictionary (storage and API) | Sonnet | medium | partial | Gates 1 and 2 approved 2026-12-20: cook-token API, utensils, AR result route, weighing, pictures, dictionary, setup page, real gate. Left: a phone run, the AR button (needs S17 gate 2 `ar/capture.js`). Its Hindi strings are replaced by S12c |
 | S12c | English website: strings, questions, notice | Sonnet | medium | done | 2026-12-20. CLAUDE.md sections 2 and 8 edited; `strings.js`, `question_words.py`, `Button` and `Question` now one `text`; 2816 Python and 135 web tests pass. Plan: `tasks/S12c.md` |
 | S12d | English recipe: tables, translation checker, Groq step sentences | Opus then Sonnet | high then medium | partial | Built 2026-12-20: 3065 Python tests, 100 of 100 planted errors; run 2 passed 28 of 30. Left: the third run (the user, later), then decide on `Translator`. It stays `rules` |
-| S12b | Review screen, question card, publish, CLAUDE.md trim | Sonnet | medium | todo | Split from S12 on 2026-12-19. Built in English, after S12d |
+| S12b | Review screen, question card, publish, CLAUDE.md trim | Sonnet | medium | partial | Backend done 2026-12-20 (list, answer, skip, name box, publish; 3083 tests). Left: the screens, the Publish button, the CLAUDE.md trim |
 | S13 | Frames, clips, phase loops, frame picking | Sonnet | medium | todo | |
 | S16 | Recipe card, learner view, cook mode, publish | Sonnet | medium | todo | |
 | S14 | MediaPipe container and raw hand and rim measurement | Sonnet | medium | todo | |

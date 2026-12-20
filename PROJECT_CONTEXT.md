@@ -2,18 +2,18 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step". Details: `docs/reference.md`.
 
-**Last updated:** end of S12d (partial), 2026-12-20: the English recipe works by code; a model's sentence is shown only if the checker proves it. `Translator=rules` (issue 52).
+**Last updated:** end of S12b backend (partial), 2026-12-20: the API has the review list, names box and publish. Screens not built. Before: S12d, the English recipe works by code (`Translator=rules`, issue 52).
 **Current phase:** S10 and S11 built locally, not deployed (page tested against a fake server only). S09 is live (runs 1 and 2 passed). The model provider is Groq, off by default.
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00, S02, S03, S04, S07, S08 | S01 (deploy), S05 (user's Hindi review), S06 (eval with a model, plain page, CLAUDE.md trim), S09 (split test, P5 phone checks), S10 (built locally, nothing deployed), S11 (live runs), S17 (gate 1 of 3, paused until P7), S15 (gates 1 to 3 built, waits for P6), S12a (built; phone run and AR button left), S12d (built; a real model's pass rate left) | **S12b (Sonnet, medium)**. User: review S12d, P6, deploy, P7 |
+| S00, S02, S03, S04, S07, S08 | S01 (deploy), S05 (user's Hindi review), S06 (eval with a model, plain page, CLAUDE.md trim), S09 (split test, P5 phone checks), S10 (built locally, nothing deployed), S11 (live runs), S17 (gate 1 of 3, paused until P7), S15 (gates 1 to 3 built, waits for P6), S12a (built; phone run and AR button left), S12d (built; a real model's pass rate left), S12b (backend done; screens and CLAUDE.md trim left) | **S13 (Sonnet, medium)**. User: review S12d, P6, deploy, P7 |
 
 ## Exact next step
 
-0. **Next: S12b** (the S12b part of `tasks/S12.md`, Sonnet, medium), then S13, **S16**, S14, S18. **User: P6** (`docs/p6-checklist.md`), send `local/p6/report.txt`; a short Opus session then closes S15.
+0. **Next: S13** (Sonnet, medium), then **S16**, S14, S18. The S12b screens (`web/review`, Publish button) and the CLAUDE.md trim are left in `tasks/S12.md`; the user decides when. **User: P6** (`docs/p6-checklist.md`), send `local/p6/report.txt`; a short Opus session then closes S15.
 1. **User: deploy**, `docs/deploy-runbook.md` steps 0 to 4 (free; nothing in it has been run yet). Add `AlertEmail` to `samconfig.toml` first. Step 2 begins with `scripts/fetch_strands_layer.py`, which must print `good: ... Linux x86_64`. Keep `Agent=rules` and `Translator=rules`.
 2. **User: P7** on the phone (`docs/p7-checklist.md`), and send the results.
 3. **S17 (Opus, high) is paused at gate 1 until P7.** Then gate 2, the WebXR page, on the geometry core in `web/setup/ar/`. If P7 test 1 or 3 failed or raw camera access was false, stop and ask about the live part.
@@ -41,7 +41,7 @@ Never deleted: each stays listed until it is built.
 - **Video and position pan signals** (S07): "unavailable" until S13.
 - **Limits of `look_at_frame` and `compare_frames`** (S11): come with the tools, S13. Details in `tasks/S11.md`.
 - **Narrow her palm ratio over time** (user, 2026-12-20): combine sightings of a katori from more of her videos, so identification improves.
-- **A new dictionary word changes the English only at the next build** (S12d): S12b, which adds the text box, must start an apply run after it.
+- **S12b screens** (user, 2026-12-20): `web/review`, the which-utensil and context cards, the Publish button, saving `Draft.utensils`, the CLAUDE.md trim. The API for them is built.
 - **Recover her cook token** (user, 2026-12-20): losing it loses her kitchen set. A way back is not built.
 - **Guess the utensil type from her photo** (S12a): "katori" is only a plain first pick. Needs a vision model.
 - **Join links `forgot`, `promise_kept`, `same_pan`** (S10): a model's answer of these kinds is ignored; the line stays a question.
@@ -50,9 +50,9 @@ Never deleted: each stays listed until it is built.
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
+| S12b backend | 2026-12-20 | Sonnet 5.5 | built, partial | `GET /review`, `POST /names`, `POST /publish`, agent `publish` job, `out/{id}/recipe.json`. No AWS, no Groq |
 | S12d gates 1 and 2 | 2026-12-20 | Sonnet 5.5, then Opus 5.5 | built, partial | Tables, checker, Translate step, English title. Two Groq runs on live run 1, the checker tightened after each. No AWS |
-| S12c | 2026-12-20 | Sonnet 5.5 | done | English site, questions and contracts. No AWS, no Groq |
-| Earlier | 2026-12-16 to 20 | Opus, Sonnet | | S00 to S11, S12a, S15, S17 gate 1, live runs 1 and 2: `docs/reference.md`, "Live checks, session log" and "Moved from PROJECT_CONTEXT" |
+| Earlier | 2026-12-16 to 20 | Opus, Sonnet | | S00 to S11, S12a, S12c (English site), S15, S17 gate 1, live runs 1 and 2: `docs/reference.md`, "Live checks, session log" and "Moved from PROJECT_CONTEXT" |
 
 ## User prerequisites status
 
@@ -89,8 +89,9 @@ In full, with reasons: `docs/reference.md`, the "Decisions ..." sections. All st
 | S11 | **Own setting `AgentModel`**, default `openai/gpt-oss-120b`; the labeller's placeholder is `qwen/qwen3.8-27b`, so they do not share a limit. Vision tools raise "not built yet" until S13 and S14 |
 | S12a | **Cook token** for her kitchen and dictionary routes, handed out once, only its hash kept. Any measure may be weighed, level only. An AR range under a 1.2 spread is refused |
 | Language | **English site and recipe** (user, 2026-12-20): decisions A to F in `docs/english-plan.md` section 5. Translator on by default once its pass rate is seen; no list is widened before that. Order: S12b, S13, S16, S14, S18 |
-| S12d | **The proof strikes out what is proved**, each amount only with its own ingredient; every other word must be one she said or one of the glue words, and nothing she said may be dropped. Unclear meanings stay in her words. Build saves the code's English first |
-| S12d | **Rules from the real runs** (user, 2026-12-20): "again", "more", "also" only where she said it; her qualifiers must appear; her condition is translated by code, whole or not at all, and comes first; one name for each thing; "ya" needs "or" with both choices; an ingredient named once unless she names it twice; "let" and "it" only in fixed phrases (in full in the reference, "Moved from PROJECT_CONTEXT, after the translation runs") |
+| S12d | **The proof strikes out what is proved**: every word must be hers or a glue word, nothing she said dropped. Unclear meanings stay in her words. Build saves the code's English first |
+| S12d | **Rules from the real runs** (user, 2026-12-20): "again", "more", "also" only where she said it; her qualifiers and condition kept; one name per thing. In full: reference, "Moved from PROJECT_CONTEXT, after the translation runs" |
+| S12b | **Publish is a job of the agent Lambda**, not the API: the API saves `publish_requested` (only when every answer is applied and no run is at work) and starts it. The job holds the review lease, builds from saved answers, and refuses on a failed check or a blocking question she was asked and left open. Skipped or never asked questions are published in her words, listed as `unconfirmed`. **Names box** saves to her dictionary through the recipe token and bumps the answers version (no answer, not a question), so the apply run builds the English again |
 | S12d | **"Add" without a verb** (user): only for a line marked `verb_elided` with event add. **`TranslatorModel` is the agent's model** (user), so they share 100 requests a day |
 | S15 | **Palm decisions**: a sure match links but never gives grams; MediaPipe 0.10.21 (reference) |
 | S15 | The katori is identified by palm ratio; she is asked only to confirm when it is not sure. S17 gate 2 waits for P7 |
@@ -130,7 +131,7 @@ Every number in full: `docs/reference.md`, "Open issues 1 to 35, in full". Numbe
 - 43. **`rules_only` means every model step that was asked fell back to rules.** Limits in the reference.
 - 44. **The frame-comparison model must be decided with the user before S13** (agent part closed 2026-12-20, see the decision log). Groq has not been checked for a vision model. Nothing in S13 may assume Nova.
 - 51. The English of `questionPeople` ("How many people is it for?") was not in the approved table; the user to read it.
-- 52. **Translator stays `rules`.** Run 2 (2026-12-20, `translations_2.json`): **28 of 30 passed**, 26 at once. Left: the user runs the third (`python scripts/record_translations.py --yes`, 3 requests, at most 6, saved as `translations_3.json`), reads the sentences, then decides. The request and checker changed after run 2 and are **not tried on the real model yet**.
+- 52. **Translator stays `rules`.** Run 2: 28 of 30 passed. Left: the user runs the third (`python scripts/record_translations.py --yes`, at most 6 requests), reads the sentences, then decides. The request and checker changed after run 2 and are not tried on the real model.
 - 53. **The checker cannot see** a true sentence in the wrong order, a verb on the wrong ingredient (except an "add" she did not say), bad grammar, or a left out pan or "more".
 - 46. **S11:** how well the real model chooses is not known; Strands has not run on Lambda. Rest in the reference.
 - 41. Merging up to 4 ingredients into one step is a guess; an unclear phase boundary is marked, not asked (no approved wording).
@@ -139,8 +140,9 @@ Every number in full: `docs/reference.md`, "Open issues 1 to 35, in full". Numbe
 
 ## Test results
 
-- **S12d, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **3065 passed, 6 xfailed**. `node --test tests/web/*.test.mjs`: **135 of 135**. `ruff`: clean. Planted translation errors: **100 of 100**, and 44 true sentences pass. `python tests/eval/translation_pass_rate.py` (no model, a ceiling): 51 of 55 saved steps.
+- **S12b backend, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **3083 passed, 6 xfailed** (18 new). `ruff`: clean. Web tests not run (no web change).
+- **S12d, 2026-12-20:** 3065 Python tests, 135 of 135 web tests. Planted translation errors: 100 of 100, 44 true sentences pass. `python tests/eval/translation_pass_rate.py` (no model, a ceiling): 51 of 55 saved steps.
 
 ## Pending work
 
-S05 Hindi review, S06 remainder (model eval, real P8 clip, CLAUDE.md trim in S12b), S09 checks, S10 and S11 live runs, S15 after P6, S17, S12a, S12d (real pass rate), S12b, S13, S14, S16, S18 (`tasks/`), prerequisites (`TASK.md`).
+See the Status table and `tasks/`; prerequisites in `TASK.md`.

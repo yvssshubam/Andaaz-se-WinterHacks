@@ -4,6 +4,10 @@ choose: called by the finish run after Build, which has already saved the questi
 AGENT=model, the model may replace that choice as a whole, if it passes every check. Nothing here can
 stop the recipe from reaching review: on any error the state machine goes on with what Build saved.
 
+publish: started by the API after her tap on Publish. Builds the recipe once more from her saved answers,
+runs the checker, and saves the published recipe, or says which checks failed. It cannot be talked out
+of a failed check.
+
 apply: started by the API after she answers. Puts her new answers into the recipe, has it checked again
 and saves it. Code only. After that, with AGENT=model, the model may suggest which choice a typed reply
 means; the suggestion waits for her tap. With TRANSLATOR=model, the English of the steps whose facts her
@@ -19,13 +23,14 @@ from andaaz import cook_memory, review_store, stages, store, translate
 from andaaz.agent import run
 from andaaz.agent.tools import RecipeNow, Toolbox, ToolRefused
 from andaaz.answers import TIP_KINDS, learned_from
-from andaaz.draft import to_saved
+from andaaz.draft import Draft, to_saved
 from andaaz.model_client import for_agent
 from andaaz.question_plan import BY_MODEL
 from andaaz.recipe_items import RecipeSaver, read_current_meta
 from andaaz.review_store import SavedAnswer
 from andaaz.saved_parts import from_saved
 from andaaz.utensil_links import taught
+from botocore.exceptions import ClientError
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -56,6 +61,8 @@ class AgentRuns:
             return self.choose(event["recipe_id"], event["attempt"])
         if event["job"] == "apply":
             return self.apply(event["recipe_id"], request_id)
+        if event["job"] == "publish":
+            return self.publish(event["recipe_id"], request_id)
         raise ValueError("no such job")
 
     def choose(self, recipe_id: str, attempt: int) -> dict:
@@ -108,6 +115,20 @@ class AgentRuns:
         saved = review_store.read_answers(self.table, recipe_id)
         applied = int(meta.get("applied_version", 0))
         before = review_store.read_plan_item(self.table, recipe_id)
+        toolbox = self._toolbox(recipe_id, meta, saved, before, applied)
+        for row in saved:
+            if row.version <= applied or row.version > version:
+                continue
+            try:
+                toolbox.keep(row.answer)
+            except ToolRefused:
+                review_store.refuse(self.table, recipe_id, row)
+                log.warning("answer refused by the checks: kind=%s", row.answer.kind)
+        self._save(recipe_id, meta, version, toolbox, before)
+        return toolbox
+
+    def _toolbox(self, recipe_id: str, meta: dict, saved: list[SavedAnswer], before, applied: int) -> Toolbox:
+        """The recipe as it was after the answers up to this version, with the cards she was shown."""
         now = self._recipe(recipe_id, meta)
         now.answers = {row.answer.key: row.answer for row in saved
                        if row.version <= applied and not row.refused}
@@ -119,17 +140,71 @@ class AgentRuns:
         now.cards = (*shown, *((given.key,) for given in tapped if given.kind not in TIP_KINDS))
         now.tips_asked = (*tips, *(given.key for given in tapped if given.kind in TIP_KINDS))
         now.left_out = frozenset(before.left_out if before else ()) - {given.key for given in tapped}
-        toolbox = Toolbox(now)
-        for row in saved:
-            if row.version <= applied or row.version > version:
-                continue
+        return Toolbox(now)
+
+    def publish(self, recipe_id: str, owner: str) -> dict:
+        """Her tap, once her last answer is in. Either the recipe is published, or META says why not
+        (rule names and fixed phrases only, never her words) and she goes on in review."""
+        meta = review_store.claim(self.table, recipe_id, owner, self._now())
+        if meta is None:
+            if self._status(recipe_id) == "review":
+                raise RuntimeError("another run is at work")  # Lambda starts this job again by itself
+            return {"status": "not_in_review"}
+        try:
+            version = int(meta.get("answers_version", 0))
+            if meta.get("publish_requested") != version or int(meta.get("applied_version", 0)) != version:
+                self._refuse_publish(recipe_id, ["her answers changed after the tap"])
+                return {"status": "refused", "why": ["answers changed"]}
+            saved = review_store.read_answers(self.table, recipe_id)
+            toolbox = self._toolbox(recipe_id, meta, saved, review_store.read_plan_item(self.table, recipe_id),
+                                    version)
+            toolbox.publisher = self._publisher(recipe_id, meta, version, owner)
+            outcome = toolbox.publish(her_tap=True)
+            if not outcome["published"]:
+                self._refuse_publish(recipe_id, outcome["why"])
+                return {"status": "refused", "why": outcome["why"]}
+            return {"status": "published"}
+        except review_store.NotSaved:
+            self._refuse_publish(recipe_id, ["her answers changed after the tap"])
+            return {"status": "refused", "why": ["answers changed"]}
+        finally:
+            review_store.let_go(self.table, recipe_id, owner)
+
+    def _publisher(self, recipe_id: str, meta: dict, version: int, owner: str):
+        def save(draft: Draft) -> None:
+            english, _ = translate.translate_draft(draft, None, translate.read_english(self.table, recipe_id))
+            published_at = self._now().isoformat()
+            recipe = {**to_saved(english), "english": {str(number): row for number, row in english.english.items()},
+                      "unconfirmed": [{"key": question.key, "kind": question.kind,
+                                       "segment_id": question.segment_id, "about": question.about}
+                                      for question in draft.questions],
+                      "cooks_tips": draft.cooks_tips, "published_at": published_at}
+            key = store.published_key(recipe_id)
+            stages.write_json(self.s3, self.bucket, key, recipe)
             try:
-                toolbox.keep(row.answer)
-            except ToolRefused:
-                review_store.refuse(self.table, recipe_id, row)
-                log.warning("answer refused by the checks: kind=%s", row.answer.kind)
-        self._save(recipe_id, meta, version, toolbox, before)
-        return toolbox
+                self.table.update_item(
+                    Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
+                    UpdateExpression="SET #status = :published, published_key = :key, published_at = :at "
+                                     "REMOVE publish_requested, publish_refused, apply_owner, apply_until",
+                    ConditionExpression="#status = :review AND answers_version = :version AND apply_owner = :me",
+                    ExpressionAttributeNames={"#status": "status"},
+                    ExpressionAttributeValues={":published": "published", ":review": "review", ":key": key,
+                                               ":at": published_at, ":version": version, ":me": owner})
+            except ClientError as error:
+                if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                    raise review_store.NotSaved("her answers changed while the recipe was being published") from error
+                raise
+        return save
+
+    def _refuse_publish(self, recipe_id: str, why: list[str]) -> None:
+        self.table.update_item(
+            Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
+            UpdateExpression="SET publish_refused = :why REMOVE publish_requested",
+            ExpressionAttributeValues={":why": [str(reason)[:200] for reason in why][:10]})
+
+    def _status(self, recipe_id: str) -> str:
+        return self.table.get_item(Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
+                                   ConsistentRead=True)["Item"]["status"]
 
     def _save(self, recipe_id: str, meta: dict, version: int, toolbox: Toolbox, before) -> None:
         now = toolbox.now

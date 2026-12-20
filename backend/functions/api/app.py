@@ -13,6 +13,9 @@ Routes (every one except the first and the kitchen-set count needs the edit toke
   POST   /recipes/{id}/finish              she tapped Finish: the recipe is made once every part is read
   DELETE /recipes/{id}/finish              she goes on recording, so the tap no longer counts
   POST   /recipes/{id}/answers             one answer on the review page: a tap, a typed answer or a skip
+  GET    /recipes/{id}/review              everything the review screen shows: questions, tips, names, her unplaced lines
+  POST   /recipes/{id}/names               her English for a name the table does not know (saved to her dictionary)
+  POST   /recipes/{id}/publish             she taps Publish: refused while any check fails or a question she was asked is open
   GET    /cooks/{id}/kitchen-set           how many utensils she has set up (a count, nothing else)
 
 Her kitchen and dictionary (S12a). They come before her first recipe, so they use a cook token of
@@ -46,7 +49,16 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import boto3
-from andaaz import answers, auth, kitchen_api, model_use, review_store, store
+from andaaz import (
+    answers,
+    auth,
+    kitchen_api,
+    model_use,
+    review_screen,
+    review_store,
+    stages,
+    store,
+)
 from andaaz.cook_memory import read_memory
 from andaaz.finishing import (
     FinishNotStarted,
@@ -206,6 +218,15 @@ class Api:
         match = re.fullmatch(r"/recipes/([^/]+)/answers", path)
         if match and method == "POST":
             return self.answer(match.group(1), token, _read_json(event))
+        match = re.fullmatch(r"/recipes/([^/]+)/review", path)
+        if match and method == "GET":
+            return self.review(match.group(1), token)
+        match = re.fullmatch(r"/recipes/([^/]+)/names", path)
+        if match and method == "POST":
+            return self.save_name(match.group(1), token, _read_json(event))
+        match = re.fullmatch(r"/recipes/([^/]+)/publish", path)
+        if match and method == "POST":
+            return self.publish(match.group(1), token)
         match = re.fullmatch(r"/recipes/([^/]+)/english-title", path)
         if match and method == "POST":
             return self.save_english_title(match.group(1), token, _read_json(event))
@@ -510,6 +531,7 @@ class Api:
                 # While these two differ, her last answers are still being put into the recipe
                 "answers_saved": int(meta.get("answers_version", 0)),
                 "answers_applied": int(meta.get("applied_version", 0)),
+                "publish_refused": list(meta.get("publish_refused", [])),
                 "edited": bool(meta.get("edited")),
                 "whole": bool(meta.get("whole")),
                 "total_seconds": int(meta["total_seconds"]),
@@ -658,6 +680,68 @@ class Api:
             raise
         return _response(200, {"english_title": title.strip()})
 
+    def review(self, recipe_id: str, token: str | None) -> dict:
+        meta = self._owned_recipe(recipe_id, token)
+        if meta["status"] not in ("review", "published"):
+            raise ApiError(409, "recipe_not_in_review")
+        return _response(200, review_screen.build_review(
+            self.table, recipe_id, meta, self._not_understood(recipe_id, meta), self._now()))
+
+    def _not_understood(self, recipe_id: str, meta: dict) -> list:
+        """Her unplaced lines with her words and moment, from the saved draft."""
+        if not meta.get("draft_key"):
+            return []
+        try:
+            return list(stages.read_json(self.s3, self.settings.media_bucket, store.draft_key(recipe_id))
+                        .get("not_understood", []))
+        except ClientError as error:
+            if error.response["Error"]["Code"] in ("NoSuchKey", "404"):
+                return []
+            raise
+
+    def save_name(self, recipe_id: str, token: str | None, body: dict) -> dict:
+        """Her English for a name the table does not know. It goes to her dictionary, so her next recipes
+        know it too, and a new version makes the agent build the English again. It is not a question:
+        the cap of six is not touched."""
+        meta = self._owned_recipe(recipe_id, token)
+        if meta["status"] != "review":
+            raise ApiError(409, "recipe_not_in_review")
+        try:
+            saved = kitchen_api.save_word(self.table, meta["cook_id"], body, self._now().isoformat())
+        except kitchen_api.Refused as refused:
+            raise ApiError(refused.status, refused.code) from None
+        try:
+            version = review_store.save_answers(self.table, recipe_id, meta, [])
+        except review_store.NotSaved as reason:
+            raise ApiError(409, "try_again") from reason
+        return _response(202, {"saved": saved, "version": version, "applying": self._start_agent(recipe_id)})
+
+    def publish(self, recipe_id: str, token: str | None) -> dict:
+        """Her tap. Only the request is saved here: the agent builds the recipe once more from her saved
+        answers, runs the checker, and saves the published recipe or says which checks failed. The page
+        polls GET /recipes/{id} for status published, or publish_refused."""
+        meta = self._owned_recipe(recipe_id, token)
+        if meta["status"] == "published":
+            return _response(200, {"status": "published"})
+        if meta["status"] != "review":
+            raise ApiError(409, "recipe_not_in_review")
+        version = int(meta.get("answers_version", 0))
+        if version != int(meta.get("applied_version", 0)) or review_store.is_being_changed(meta, self._now()):
+            raise ApiError(409, "answers_not_in_yet")
+        try:
+            self.table.update_item(
+                Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
+                UpdateExpression="SET publish_requested = :version REMOVE publish_refused",
+                ConditionExpression="#status = :review AND "
+                + ("answers_version = :version" if version else "attribute_not_exists(answers_version)"),
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues={":review": "review", ":version": version})
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise ApiError(409, "try_again") from None
+            raise
+        return _response(202, {"publishing": self._start_agent(recipe_id, "publish")})
+
     def _answers_on_this_card(self, recipe_id: str, key: str, tapped, typed, skipped: bool) -> list:
         """One tap may answer several questions that were put on one card."""
         before = {row.answer.key: row.answer for row in review_store.read_answers(self.table, recipe_id)}
@@ -691,11 +775,11 @@ class Api:
                 start = {"ExclusiveStartKey": page["LastEvaluatedKey"]}
         return found
 
-    def _start_agent(self, recipe_id: str) -> bool:
+    def _start_agent(self, recipe_id: str, job: str = "apply") -> bool:
         if self.start_agent is None:
             return False
         try:
-            self.start_agent(recipe_id)
+            self.start_agent(recipe_id) if job == "apply" else self.start_agent(recipe_id, job)
         except ClientError as error:
             log.error("agent run not started: %s", error.response["Error"]["Code"])
             return False
@@ -922,9 +1006,9 @@ def build_s3_client():
 
 def agent_starter(client, function_name: str):
     """Starts the agent Lambda and does not wait for it."""
-    def start(recipe_id: str) -> None:
+    def start(recipe_id: str, job: str = "apply") -> None:
         client.invoke(FunctionName=function_name, InvocationType="Event",
-                      Payload=json.dumps({"job": "apply", "recipe_id": recipe_id}).encode())
+                      Payload=json.dumps({"job": job, "recipe_id": recipe_id}).encode())
     return start
 
 

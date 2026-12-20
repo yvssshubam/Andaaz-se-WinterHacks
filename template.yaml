@@ -250,8 +250,10 @@ Resources:
                 - !Sub ${MediaBucket.Arn}/drafts/*
                 - !Sub ${MediaBucket.Arn}/utensils/*  # her utensil pictures (S12a)
             - Effect: Allow
-              Action: s3:GetObject  # only to see that a utensil picture arrived and how big it is
-              Resource: !Sub ${MediaBucket.Arn}/utensils/*
+              Action: s3:GetObject  # a utensil picture (size check), and the draft's list of lines she was not understood on
+              Resource:
+                - !Sub ${MediaBucket.Arn}/utensils/*
+                - !Sub ${MediaBucket.Arn}/drafts/*
             - Effect: Allow
               Action: [s3:ListBucket, s3:ListBucketMultipartUploads]
               Resource: !GetAtt MediaBucket.Arn
@@ -628,6 +630,9 @@ Resources:
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject]
               Resource: !Sub ${MediaBucket.Arn}/drafts/*
+            - Effect: Allow
+              Action: s3:PutObject  # the published recipe
+              Resource: !Sub ${MediaBucket.Arn}/out/*
             - Effect: Allow
               Action: ssm:GetParameter
               Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/andaaz-se/groq-api-key
