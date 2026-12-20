@@ -61,6 +61,8 @@ def test_retries_stop_after_two_and_every_work_state_has_a_failure_path():
                                                         "StartFinish"}:
                 assert state["Retry"] and state["Catch"], name
                 expected = "MarkPieceFailed" if states is INNER else "MarkPartFailed"
+                if name == "Clips":
+                    expected = "Check"  # pictures never stop a piece
                 assert state["Catch"][0]["Next"] == expected, name
                 assert "TimeoutSeconds" in state, name
 
@@ -106,9 +108,10 @@ def test_transcribe_is_polled_every_twenty_seconds():
     assert STATES["IsTranscribeDone"]["Default"] == "WaitForTranscribe"
 
 
-def test_the_label_step_and_the_unbuilt_clips_step_are_in_the_run_graph():
-    assert STATES["Segment"]["Next"] == "Label" and STATES["Label"]["Next"] == "Check"
-    assert "LabelStub" not in STATES and "ClipsNotBuiltYet" in STATES
+def test_the_clips_step_sits_between_the_labeller_and_the_checker_so_pictures_exist_before_finish():
+    assert STATES["Segment"]["Next"] == "Label" and STATES["Label"]["Next"] == "Clips"
+    assert STATES["Clips"]["Next"] == "Check" and STATES["Check"]["Next"] == "PieceDone"
+    assert "LabelStub" not in STATES and "ClipsNotBuiltYet" not in STATES
 
 
 def test_the_label_and_check_functions_use_one_labeller_setting():
@@ -245,7 +248,7 @@ def test_the_finish_run_joins_builds_and_hands_over_for_review():
     while name:
         path.append(name)
         name = states[name].get("Next")
-    assert path == ["Join", "Build", "Agent", "Translate", "ReadyForReview", "FinishDone"]
+    assert path == ["Join", "Build", "Agent", "Translate", "Loops", "ReadyForReview", "FinishDone"]
 
 
 def test_the_recipe_never_waits_for_the_agent_or_fails_with_it():
@@ -259,8 +262,23 @@ def test_the_recipe_never_waits_for_the_agent_or_fails_with_it():
 def test_the_recipe_never_waits_for_the_translation_or_fails_with_it():
     """Build has saved the English that code makes."""
     step = FINISH["States"]["Translate"]
-    assert step["Catch"] == [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.translated", "Next": "ReadyForReview"}]
-    assert step["Next"] == "ReadyForReview" and "Retry" not in step
+    assert step["Catch"] == [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.translated", "Next": "Loops"}]
+    assert step["Next"] == "Loops" and "Retry" not in step
+
+
+def test_the_recipe_never_fails_because_of_its_pictures():
+    """Loops cut the pictures and the phase loops. Whatever goes wrong, review follows."""
+    step = FINISH["States"]["Loops"]
+    assert step["Catch"] == [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.pictures", "Next": "ReadyForReview"}]
+    assert step["Next"] == "ReadyForReview" and "Retry" not in step  # a retry would ask the model again
+    assert step["Parameters"]["attempt.$"] == "$.attempt"
+
+
+def test_the_clips_step_never_fails_the_piece():
+    step = INNER["Clips"]
+    assert step["Catch"] == [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.pictures", "Next": "Check"}]
+    assert step["Retry"][0]["MaxAttempts"] <= 2 and step["Next"] == "Check"
+    assert step["Parameters"].keys() == {"part.$", "audio.$", "segment.$", "label.$"}
 
 
 def test_every_error_of_the_finish_run_ends_in_finish_failed():
@@ -299,14 +317,15 @@ def test_the_model_waits_less_than_its_lambda_lives():
 KEY = "parameter/andaaz-se/groq-api-key"
 
 
-def test_only_the_four_functions_with_a_model_can_read_the_key_and_nothing_else_in_ssm():
+def test_only_the_five_functions_with_a_model_can_read_the_key_and_nothing_else_in_ssm():
     blocks = re.split(r"\n  (?=\w+:\n    Type:)", TEMPLATE)
     readers = {block.split(":")[0] for block in blocks if "ssm:" in block}
-    assert readers == {"LabelFunction", "JoinFunction", "AgentFunction", "TranslateFunction"}
+    assert readers == {"LabelFunction", "JoinFunction", "AgentFunction", "TranslateFunction",
+                       "LoopsFunction"}
     for line in TEMPLATE.splitlines():
         if ":ssm:" in line:
             assert line.strip().endswith(f"${{AWS::AccountId}}:{KEY}")
-    assert re.findall(r"ssm:\w+$", TEMPLATE, re.MULTILINE) == ["ssm:GetParameter"] * 4
+    assert re.findall(r"ssm:\w+$", TEMPLATE, re.MULTILINE) == ["ssm:GetParameter"] * 5
 
 
 def test_the_model_is_off_until_it_is_switched_on():

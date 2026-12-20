@@ -35,6 +35,7 @@ def work_out(
     position: vessels.PanSignal | None = None,
 ) -> RecipeState:
     placed = timeline.place(view, second_opinion, dict(view.settings.second_opinions))
+    video = video or (vessels.VideoVotes(view.settings.pan_votes) if view.settings.pan_votes else None)
     kitchen = vessels.track(view, placed, video, position)
     moments, findings = done_moment.find(view, placed, kitchen)
     return RecipeState(placed, kitchen, moments, findings)

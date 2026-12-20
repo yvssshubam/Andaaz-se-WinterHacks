@@ -13,7 +13,7 @@ OFF, ON, RULES_ONLY = "off", "on", "rules_only"
 
 # The settings that can send her words to a model, and the value that does
 MODEL_SETTINGS = {"LABELLER": "rules_plus_model", "JOINER": "model", "SECOND_OPINION": "model",
-                  "AGENT": "model", "TRANSLATOR": "model"}
+                  "AGENT": "model", "TRANSLATOR": "model", "VISION": "model"}
 
 
 def setting_from(env: Mapping[str, str]) -> str:

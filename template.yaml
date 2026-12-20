@@ -54,6 +54,16 @@ Parameters:
     Default: openai/gpt-oss-120b  # the same as AgentModel (user, 2026-12-20): with both on they share one daily limit
     AllowedValues: [openai/gpt-oss-120b, qwen/qwen3.8-27b]
     Description: The model behind Translator=model. The same key as ModelName.
+  Vision:
+    Type: String
+    Default: "off"
+    AllowedValues: ["off", model]
+    Description: Who compares the frames of a cue. With off, code alone picks the sharpest frame at the moment she confirmed. With model, a picture model looks at up to 3 frames at a time (two calls a cue at most). Her frames (never sound) then leave AWS Sydney for Groq, so the privacy notice must say so first (open issue 54).
+  VisionModel:
+    Type: String
+    Default: qwen/qwen3.8-27b  # the model Groq lists for images (console.groq.com/docs/vision, checked 2026-12-20): 3 images a request
+    AllowedValues: [qwen/qwen3.8-27b]
+    Description: The model behind Vision=model. It must accept images. The same key as ModelName.
   DailyMinutesPerCook:
     Type: Number
     Default: 120
@@ -228,6 +238,7 @@ Resources:
           SECOND_OPINION: !Ref SecondOpinion
           AGENT: !Ref Agent
           TRANSLATOR: !Ref Translator
+          VISION: !Ref Vision
           AGENT_FUNCTION: !Ref AgentFunction
       Policies:
         - Statement:
@@ -455,6 +466,40 @@ Resources:
               Action: [s3:GetObject, s3:PutObject]
               Resource: !Sub ${MediaBucket.Arn}/stages/*
 
+  ClipsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-clips
+      RetentionInDays: 7
+
+  ClipsFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: ClipsLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-clips
+      Description: "Part pipeline: candidate frames and her own short clips, cut with ffmpeg while the recording still exists"
+      CodeUri: backend/
+      Handler: functions/clips/app.handler
+      Layers: [!Ref FfmpegLayer]
+      MemorySize: 1536
+      Timeout: 600
+      EphemeralStorage: {Size: 10240}  # the recording is downloaded whole
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem, dynamodb:PutItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: [!Sub "${MediaBucket.Arn}/raw/*", !Sub "${MediaBucket.Arn}/stages/*"]
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: [!Sub "${MediaBucket.Arn}/frames/*", !Sub "${MediaBucket.Arn}/clips/*", !Sub "${MediaBucket.Arn}/stages/*"]
+
   CheckLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -618,6 +663,8 @@ Resources:
           MEDIA_BUCKET: !Ref MediaBucket
           AGENT: !Ref Agent
           AGENT_MODEL: !Ref AgentModel
+          VISION: !Ref Vision
+          VISION_MODEL: !Ref VisionModel
           TRANSLATOR: !Ref Translator
           TRANSLATOR_MODEL: !Ref TranslatorModel
           MODEL_PROVIDER: !Ref ModelProvider
@@ -630,6 +677,9 @@ Resources:
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject]
               Resource: !Sub ${MediaBucket.Arn}/drafts/*
+            - Effect: Allow
+              Action: s3:GetObject  # the frames the clips step cut, for the picture tools
+              Resource: [!Sub "${MediaBucket.Arn}/frames/*", !Sub "${MediaBucket.Arn}/stages/*"]
             - Effect: Allow
               Action: s3:PutObject  # the published recipe
               Resource: !Sub ${MediaBucket.Arn}/out/*
@@ -673,6 +723,47 @@ Resources:
               Action: ssm:GetParameter
               Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/andaaz-se/groq-api-key
 
+  LoopsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-loops
+      RetentionInDays: 7
+
+  LoopsFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: LoopsLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-loops
+      Description: "Finish pipeline: the picture of each look cue, and one muted loop for each cooking phase"
+      CodeUri: backend/
+      Handler: functions/loops/app.handler
+      Layers: [!Ref FfmpegLayer]
+      MemorySize: 1536
+      Timeout: 300
+      EphemeralStorage: {Size: 10240}
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+          VISION: !Ref Vision
+          VISION_MODEL: !Ref VisionModel
+          MODEL_PROVIDER: !Ref ModelProvider
+          MODEL_KEY_PARAMETER: /andaaz-se/groq-api-key
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: [!Sub "${MediaBucket.Arn}/raw/*", !Sub "${MediaBucket.Arn}/stages/*", !Sub "${MediaBucket.Arn}/frames/*", !Sub "${MediaBucket.Arn}/drafts/*"]
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub ${MediaBucket.Arn}/clips/*
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/andaaz-se/groq-api-key
+
   PartStateMachine:
     Type: AWS::Serverless::StateMachine
     Properties:
@@ -685,6 +776,7 @@ Resources:
         TranscribeFunctionArn: !GetAtt TranscribeFunction.Arn
         SegmentFunctionArn: !GetAtt SegmentFunction.Arn
         LabelFunctionArn: !GetAtt LabelFunction.Arn
+        ClipsFunctionArn: !GetAtt ClipsFunction.Arn
         CheckFunctionArn: !GetAtt CheckFunction.Arn
         StartFinishFunctionArn: !GetAtt StartFinishFunction.Arn
         TableName: !Ref Table
@@ -694,6 +786,7 @@ Resources:
         - LambdaInvokePolicy: {FunctionName: !Ref TranscribeFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref SegmentFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref LabelFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref ClipsFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref CheckFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref StartFinishFunction}
         - Statement:
@@ -724,12 +817,14 @@ Resources:
         BuildFunctionArn: !GetAtt BuildFunction.Arn
         AgentFunctionArn: !GetAtt AgentFunction.Arn
         TranslateFunctionArn: !GetAtt TranslateFunction.Arn
+        LoopsFunctionArn: !GetAtt LoopsFunction.Arn
         TableName: !Ref Table
       Policies:
         - LambdaInvokePolicy: {FunctionName: !Ref JoinFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref BuildFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref AgentFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref TranslateFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref LoopsFunction}
         - Statement:
             - Effect: Allow
               Action: dynamodb:UpdateItem

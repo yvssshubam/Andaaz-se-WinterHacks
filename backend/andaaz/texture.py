@@ -61,3 +61,8 @@ def texture_for_card(
     if family in {TextureFamily.UNSURE, TextureFamily.NONE}:
         return said
     return f"{said} ({family.value.replace('_', ' ')})"
+
+
+def texture_on_card(view: RecipeView, full_id: str, answer: str | None = None) -> str | None:
+    """What the card says, with her own clip counted where the clips step cut one for this line."""
+    return texture_for_card(view, full_id, answer, has_her_clip=full_id in view.settings.aise_clips)

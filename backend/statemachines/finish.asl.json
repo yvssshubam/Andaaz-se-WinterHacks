@@ -1,5 +1,5 @@
 {
-  "Comment": "After Finish: join the parts, build and save the whole recipe, choose the questions, write the English, then review. Started once per attempt (andaaz/finishing.py). Every step can be repeated safely; every retry stops after 2; every error ends in status finish_failed, except in the agent and the translation, which can never stop the recipe.",
+  "Comment": "After Finish: join the parts, build and save the whole recipe, choose the questions, write the English, cut the pictures and loops, then review. Started once per attempt (andaaz/finishing.py). Every step can be repeated safely; every retry stops after 2; every error ends in status finish_failed, except in the agent and the translation, which can never stop the recipe.",
   "StartAt": "Join",
   "States": {
     "Join": {
@@ -105,6 +105,27 @@
             "States.ALL"
           ],
           "ResultPath": "$.translated",
+          "Next": "Loops"
+        }
+      ],
+      "Next": "Loops"
+    },
+    "Loops": {
+      "Type": "Task",
+      "Comment": "The picture of each look cue (inside the moment she confirmed) and one muted loop for each cooking phase, cut once. Never tried again, and whatever goes wrong here the recipe goes on to review with her words only: a recipe never fails because of its pictures.",
+      "Resource": "${LoopsFunctionArn}",
+      "Parameters": {
+        "recipe_id.$": "$.recipe_id",
+        "attempt.$": "$.attempt"
+      },
+      "ResultPath": "$.pictures",
+      "TimeoutSeconds": 330,
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.pictures",
           "Next": "ReadyForReview"
         }
       ],

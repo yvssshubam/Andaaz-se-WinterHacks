@@ -170,6 +170,7 @@ def test_publish_saves_the_recipe_in_her_words_with_what_she_left_unconfirmed(en
     assert TITLE in [row["key"] for row in recipe["unconfirmed"]]  # she was never asked: marked, not hidden
     assert HING not in [row["key"] for row in recipe["unconfirmed"]]  # she answered
     assert [row["by"] for row in recipe["english"].values()]  # the English of every step went in with it
+    assert set(recipe["pictures"]) == {"cues", "aise", "dropped"}  # S13: every look cue carries its level
 
 
 def test_a_published_recipe_cannot_be_changed_by_a_late_answer(env):

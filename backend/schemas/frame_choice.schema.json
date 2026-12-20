@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "description": "Which of the numbered pictures shows the cue most clearly. 0 means none is clear.",
+  "properties": {
+    "picture": { "type": "integer", "description": "The number of the clearest picture, or 0 when none is clear." },
+    "reason": { "type": "string", "description": "One short line: what makes it clear, or why none is." }
+  },
+  "required": ["picture", "reason"],
+  "additionalProperties": false
+}

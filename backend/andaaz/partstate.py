@@ -26,6 +26,18 @@ def set_part(table, recipe_id: str, part_number: int, status: str, **fields) -> 
     )
 
 
+def set_fields(table, recipe_id: str, part_number: int, **fields) -> None:
+    """Extra fields on the part's item, with its status left as it is (the clips step: a part that
+    has no pictures is still a part)."""
+    names = {f"#f{index}": name for index, name in enumerate(fields)}
+    values = {f":f{index}": Decimal(str(value)) if isinstance(value, float) else value
+              for index, value in enumerate(fields.values())}
+    table.update_item(
+        Key={"pk": store.recipe_pk(recipe_id), "sk": store.part_sk(part_number)},
+        UpdateExpression="SET " + ", ".join(f"#f{index} = :f{index}" for index in range(len(fields))),
+        ExpressionAttributeNames=names, ExpressionAttributeValues=values)
+
+
 def correct_claimed_seconds(table, recipe_id: str, part_number: int, claimed: int, real_seconds: float,
                             cook_id: str | None = None, usage_day: str | None = None) -> None:
     """The browser could not always read a file's length, so the minutes it claimed may be wrong.

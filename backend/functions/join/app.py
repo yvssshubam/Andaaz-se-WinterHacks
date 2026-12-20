@@ -43,6 +43,7 @@ class Joining:
             part, held_back, ask_about, again = read_part(self.s3, self.bucket, item)
             recipe.parts.append(part)
             recipe.times.append(times_of(item))
+            recipe.her_clips += [str(full_id) for full_id in item.get("aise_clips", [])]
             recipe.held_back += held_back
             recipe.ask_about += ask_about
             recipe.relabelled += [part.part_number] if again else []

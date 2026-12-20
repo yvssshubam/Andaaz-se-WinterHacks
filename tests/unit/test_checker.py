@@ -11,7 +11,6 @@ from andaaz.checker import (
     label_and_check,
 )
 from andaaz.checker.extensions import NOT_BUILT
-from andaaz.checker.view import RecipeView
 from checker_helpers import (
     clean_segments,
     correct_lines,
@@ -363,10 +362,4 @@ def test_no_label_can_crash_the_checker_or_slip_through():
 
 def test_every_report_says_what_was_not_checked():
     report = check_part(LabelledPart(1, SEGMENTS, ()))
-    assert report.not_checked == ("pictures",)
-
-
-@pytest.mark.parametrize("area", NOT_BUILT)
-@pytest.mark.xfail(raises=NotImplementedError, strict=True, reason="built in S13")
-def test_rule_areas_still_to_build(area):
-    list(NOT_BUILT[area](RecipeView([])))
+    assert report.not_checked == tuple(NOT_BUILT) == ()  # the picture rules are built (S13)

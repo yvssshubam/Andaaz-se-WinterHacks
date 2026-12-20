@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "description": "What can be seen in one picture of a pan. For the agent only: never shown to the cook as the recipe.",
+  "properties": {
+    "pan_visible": { "type": "boolean", "description": "Is a pan or pot with food in it in view?" },
+    "blocked_by": { "type": "string", "description": "steam, hand, ladle, dark, blurry or nothing." },
+    "sees": { "type": "string", "description": "One short line about what is in the pan. No judgement about doneness." }
+  },
+  "required": ["pan_visible", "blocked_by", "sees"],
+  "additionalProperties": false
+}

@@ -104,6 +104,11 @@ class CheckSettings:
     saved_sensitive: tuple[SavedAnswer, ...] = ()
     # What "aise" looked like, in her answer: full id -> "soft", "crisp"...
     texture_answers: Mapping[str, str] = field(default_factory=dict)
+    # The picture model's vote on which pan a line is about: full id -> pan letter (pan_video.py)
+    pan_votes: Mapping[str, str] = field(default_factory=dict)
+    # Lines where "aise" has her own clip and a clear frame (S13): the card shows her picture, so the
+    # question about what it should be like is not asked. Never a bare "like this" without it
+    aise_clips: frozenset[str] = frozenset()
     # Prepared ingredients she confirmed weigh like the plain one: "full id" of the line
     plain_weight_confirmed: frozenset[str] = frozenset()
     # "Level or heaped?" in this recipe, her final pick: unit -> fill

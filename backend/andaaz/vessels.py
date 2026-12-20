@@ -6,7 +6,8 @@ action line is assigned to a pan by these signals:
 1. words: the pan she names, or contents and role words ("dal mein", "tadke mein").
    "Isme" names nothing.
 2. thread: the labeller's pan letter for an unnamed pan, else the last pan used.
-3. video: an interface, "unavailable" until S13 (counts as unsure).
+3. video: votes from a picture model comparing the frame with each pan's latest picture
+   (pan_video.py, S13); with none saved it is unsure.
 4. position: an interface; it never assigns, it may only pre-fill a question on a tie.
 
 Her words decide when they name a pan (unless the video disagrees). With only one pan
@@ -20,6 +21,7 @@ she splits it ("aadha"): both parts are recorded and the source empties when the
 parts make a whole. Role comes from her words, else from where the contents went.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import Protocol
@@ -54,6 +56,18 @@ class Unavailable:
 
     def which_pan(self, segment_id: str, candidates: tuple[str, ...]) -> str | None:
         return None
+
+
+class VideoVotes:
+    """The video signal: what a picture model said for a line, kept from an earlier look
+    (pan_video.py). A line with no vote, or a vote for a pan that is not a candidate, is unsure."""
+
+    def __init__(self, votes: Mapping[str, str]):
+        self.votes = votes
+
+    def which_pan(self, segment_id: str, candidates: tuple[str, ...]) -> str | None:
+        vote = self.votes.get(segment_id)
+        return vote if vote in candidates else None
 
 
 @dataclass(frozen=True)

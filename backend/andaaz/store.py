@@ -83,6 +83,7 @@ def usage_sk(day_iso: str) -> str:
 META_SK = "META"
 PROFILE_SK = "PROFILE"
 PLAN_SK = "PLAN"  # the questions she is asked (review_store.py)
+PICTURES_SK = "PICTURES"  # what each look cue shows, and her "aise" pictures (S13)
 
 
 # What she may upload (measuring doc: MP4, MOV, M4A, MP3, Ogg, WebM, WAV). ffmpeg reads

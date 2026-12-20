@@ -2,6 +2,7 @@
 
 MODEL_PROVIDER  groq (an OpenAI-compatible API). Another provider is one more row in PROVIDERS.
 MODEL_NAME      for example openai/gpt-oss-120b or qwen/qwen3.8-27b (labeller, join, second opinion)
+VISION_MODEL    the model that looks at frames (must accept images), off unless VISION=model
 AGENT_MODEL     the agent's model, separate so that it has its own daily limit
 MODEL_KEY_PARAMETER  the SSM parameter that holds the API key. It is read when first needed,
                 kept in memory only, and never logged or put in an error message.
@@ -11,6 +12,7 @@ tier allows few requests and about 8,000 tokens a minute, shared by the whole or
 "too many requests" answer is waited for (retry-after), but only until the caller's deadline.
 """
 
+import base64
 import json
 import logging
 import os
@@ -30,6 +32,11 @@ DEFAULT_PROVIDER = "groq"
 DEFAULT_MODEL = "qwen/qwen3.8-27b"
 DEFAULT_AGENT_MODEL = "openai/gpt-oss-120b"
 DEFAULT_TRANSLATOR_MODEL = "openai/gpt-oss-120b"
+# The picture model. Groq's vision page (checked 2026-12-20) lists qwen/qwen3.8-27b as the model that
+# takes images, at most 3 in one request, as base64 data URIs or links, with JSON mode. It is the
+# labeller's placeholder too, so with both on they share one daily limit of 100 requests.
+DEFAULT_VISION_MODEL = "qwen/qwen3.8-27b"
+MOST_IMAGES_PER_REQUEST = 3
 DEFAULT_KEY_PARAMETER = "/andaaz-se/groq-api-key"
 
 REQUEST_TIMEOUT_S = 60
@@ -132,6 +139,25 @@ class ModelClient:
         ).encode("utf-8")
         reply = self._send_until(task, body, deadline)
         return self._read(task, reply, schema)
+
+    def look(self, task: str, prompt: str, question: str, images: list[bytes], schema: dict,
+             max_output_tokens: int, deadline: float) -> dict:
+        """One question about up to 3 pictures (JPEG bytes), numbered in the order given. The answer
+        is JSON; JSON mode is the one Groq offers with pictures, so the shape is checked here against
+        the schema. Raises ModelError."""
+        if not 1 <= len(images) <= MOST_IMAGES_PER_REQUEST:
+            raise ValueError(f"a request holds 1 to {MOST_IMAGES_PER_REQUEST} pictures")
+        content: list[dict] = [{"type": "text", "text": question}]
+        for number, picture in enumerate(images, start=1):
+            content.append({"type": "text", "text": f"Picture {number}:"})
+            content.append({"type": "image_url", "image_url": {
+                "url": "data:image/jpeg;base64," + base64.b64encode(picture).decode("ascii")}})
+        body = json.dumps({
+            "model": self.model, "temperature": 0, "max_completion_tokens": max_output_tokens,
+            "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": content}],
+            "response_format": {"type": "json_object"}, **_thinking_options(self.model),
+        }, ensure_ascii=False).encode("utf-8")
+        return self._read(task, self._send_until(task, body, deadline), schema)
 
     def turn(self, task: str, messages: list[dict], tools: list[dict], max_output_tokens: int,
              deadline: float, before_send: Callable[[], None]) -> Turn:
@@ -249,6 +275,15 @@ def for_translator() -> ModelClient:
     return ModelClient(
         key_from_parameter_store(os.environ.get("MODEL_KEY_PARAMETER", DEFAULT_KEY_PARAMETER)),
         model=os.environ.get("TRANSLATOR_MODEL", DEFAULT_TRANSLATOR_MODEL),
+        provider=os.environ.get("MODEL_PROVIDER", DEFAULT_PROVIDER).strip().lower(),
+    )
+
+
+def for_vision() -> ModelClient:
+    """Looks at frames (frame_tools.py). Its own setting, so it can be changed alone."""
+    return ModelClient(
+        key_from_parameter_store(os.environ.get("MODEL_KEY_PARAMETER", DEFAULT_KEY_PARAMETER)),
+        model=os.environ.get("VISION_MODEL", DEFAULT_VISION_MODEL),
         provider=os.environ.get("MODEL_PROVIDER", DEFAULT_PROVIDER).strip().lower(),
     )
 

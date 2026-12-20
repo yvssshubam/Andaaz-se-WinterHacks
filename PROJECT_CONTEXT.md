@@ -2,18 +2,18 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step". Details: `docs/reference.md`.
 
-**Last updated:** end of S12b backend (partial), 2026-12-20: the API has the review list, names box and publish. Screens not built. Before: S12d, the English recipe works by code (`Translator=rules`, issue 52).
+**Last updated:** end of S13 (partial), 2026-12-20: clips and loops Lambdas, picture tools, picking, "aise", evidence ladder, all tested locally, none run on a real video. Before: S12b backend, S12d (`Translator=rules`, issue 52).
 **Current phase:** S10 and S11 built locally, not deployed (page tested against a fake server only). S09 is live (runs 1 and 2 passed). The model provider is Groq, off by default.
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00, S02, S03, S04, S07, S08 | S01 (deploy), S05 (user's Hindi review), S06 (eval with a model, plain page, CLAUDE.md trim), S09 (split test, P5 phone checks), S10 (built locally, nothing deployed), S11 (live runs), S17 (gate 1 of 3, paused until P7), S15 (gates 1 to 3 built, waits for P6), S12a (built; phone run and AR button left), S12d (built; a real model's pass rate left), S12b (backend done; screens and CLAUDE.md trim left) | **S13 (Sonnet, medium)**. User: review S12d, P6, deploy, P7 |
+| S00, S02, S03, S04, S07, S08 | S01 (deploy), S05 (user's Hindi review), S06 (eval with a model, plain page, CLAUDE.md trim), S09 (split test, P5 phone checks), S10 (built locally, nothing deployed), S11 (live runs), S17 (gate 1 of 3, paused until P7), S15 (gates 1 to 3 built, waits for P6), S12a (built; phone run and AR button left), S12d (built; a real model's pass rate left), S12b (backend done; screens and CLAUDE.md trim left), S13 (built locally; real clip run and 5-cue score left) | **S16 (Sonnet, medium)**. User: review S12d, P6, deploy, P7 |
 
 ## Exact next step
 
-0. **Next: S13** (Sonnet, medium), then **S16**, S14, S18. The S12b screens (`web/review`, Publish button) and the CLAUDE.md trim are left in `tasks/S12.md`; the user decides when. **User: P6** (`docs/p6-checklist.md`), send `local/p6/report.txt`; a short Opus session then closes S15.
+0. **Next: S16** (Sonnet, medium), then S14, S18. S13 is partial: its Left list is in `tasks/S13.md` (a real clip run, the 5-cue score, her clip at a sensitive pinch, a rebuild after pan votes). The S16 card reads `out/{id}/recipe.json` key `pictures` (each look cue: `evidence`, `card_words`, `done_frame`, `start_frame`, `visit_frames`, `clip`), `PICTURES` and `CLIP#` items, and `texture.texture_on_card`. The S12b screens (`web/review`, Publish button) and the CLAUDE.md trim are left in `tasks/S12.md`; the user decides when. **User: P6** (`docs/p6-checklist.md`), send `local/p6/report.txt`; a short Opus session then closes S15.
 1. **User: deploy**, `docs/deploy-runbook.md` steps 0 to 4 (free; nothing in it has been run yet). Add `AlertEmail` to `samconfig.toml` first. Step 2 begins with `scripts/fetch_strands_layer.py`, which must print `good: ... Linux x86_64`. Keep `Agent=rules` and `Translator=rules`.
 2. **User: P7** on the phone (`docs/p7-checklist.md`), and send the results.
 3. **S17 (Opus, high) is paused at gate 1 until P7.** Then gate 2, the WebXR page, on the geometry core in `web/setup/ar/`. If P7 test 1 or 3 failed or raw camera access was false, stop and ask about the live part.
@@ -24,10 +24,7 @@ Updated at the end of every session. A fresh session reads this after `CLAUDE.md
 
 1. Deploy by `docs/deploy-runbook.md`. New since the last deploy: 4 Lambdas, the Strands layer, the finish state machine, the Translate function, 9 parameters. `sam validate` has not been run on the template.
 2. `/andaaz-se/groq-api-key` must use the default `aws/ssm` key. With a customer key the Lambdas also need `kms:Decrypt`.
-3. **Model comparison** (12 Groq requests, for `ModelName` and `Labeller=rules_plus_model`): `python scripts/record_model_answers.py --yes`, then `python tests/eval/model_compare.py`.
-4. Split test: about 12 minutes as one file (about $0.07). What to expect: in the reference.
-5. A 2-part recording, a failing one, and `DELETE`: in the reference.
-6. Site and phone checks from S09: the list is in the reference.
+3. Model comparison, the split test, a 2-part recording, site and phone checks: the lists are in `docs/reference.md`.
 
 Deploy command and stack outputs: `docs/reference.md`, "Deploy".
 
@@ -37,9 +34,9 @@ Never deleted: each stays listed until it is built.
 
 - **Visual design of the website** (user, 2026-12-19): deferred; the pages are unstyled on purpose. Never delete the privacy notice.
 - **Transfers in the rule labeller** (S07, D5): "tadka dal mein daal do" stays unplaced. `vessels.py` handles transfer labels; the model may not suggest them yet.
-- **"Aise" picture and 2 s clip from her video** (S08): a task in `tasks/S13.md`. Until then a question.
-- **Video and position pan signals** (S07): "unavailable" until S13.
-- **Limits of `look_at_frame` and `compare_frames`** (S11): come with the tools, S13. Details in `tasks/S11.md`.
+- **Her clip at a sensitive pinch** (S13): frames are cut, the 3 s clip is not.
+- **Pan video votes take effect only at the next rebuild** (S13): the draft is not rebuilt right after the vote.
+- **Position pan signal** (S07): still unavailable; it only ever pre-fills a tie.
 - **Narrow her palm ratio over time** (user, 2026-12-20): combine sightings of a katori from more of her videos, so identification improves.
 - **S12b screens** (user, 2026-12-20): `web/review`, the which-utensil and context cards, the Publish button, saving `Draft.utensils`, the CLAUDE.md trim. The API for them is built.
 - **Recover her cook token** (user, 2026-12-20): losing it loses her kitchen set. A way back is not built.
@@ -50,8 +47,8 @@ Never deleted: each stays listed until it is built.
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
-| S12b backend | 2026-12-20 | Sonnet 5.5 | built, partial | `GET /review`, `POST /names`, `POST /publish`, agent `publish` job, `out/{id}/recipe.json`. No AWS, no Groq |
-| S12d gates 1 and 2 | 2026-12-20 | Sonnet 5.5, then Opus 5.5 | built, partial | Tables, checker, Translate step, English title. Two Groq runs on live run 1, the checker tightened after each. No AWS |
+| S13 | 2026-12-20 | Sonnet 5.5 | built, partial | `andaaz/frames.py`, `pictures.py`, `picture_tools.py`, `vision.py`, `loops.py`, `pan_video.py`; `functions/clips`, `functions/loops`; states `Clips` (part) and `Loops` (finish). No AWS, no Groq |
+| S12b backend, S12d | 2026-12-20 | Sonnet, Opus | built, partial | Review API, names box, publish; English tables, translation checker. Details: reference |
 | Earlier | 2026-12-16 to 20 | Opus, Sonnet | | S00 to S11, S12a, S12c (English site), S15, S17 gate 1, live runs 1 and 2: `docs/reference.md`, "Live checks, session log" and "Moved from PROJECT_CONTEXT" |
 
 ## User prerequisites status
@@ -86,12 +83,13 @@ In full, with reasons: `docs/reference.md`, the "Decisions ..." sections. All st
 | S10 page, runbook | Page API fields, DEV BUILD banner, the answer key file, Remove, tapped servings, unplaced lines: in the reference, "Moved from PROJECT_CONTEXT, 2026-12-20" |
 | S11 | **The agent is off by default** (`Agent=rules`). Code chooses first, the model may only replace the whole choice; at most 6 questions; the model never gets `publish` |
 | S11 | **Question order** (user, 2026-12-20): safety, unclear amounts of main ingredients, the rest. At most 6; 20 tool calls a run, 6 agent requests a recipe. In the reference |
-| S11 | **Own setting `AgentModel`**, default `openai/gpt-oss-120b`; the labeller's placeholder is `qwen/qwen3.8-27b`, so they do not share a limit. Vision tools raise "not built yet" until S13 and S14 |
+| S11 | **Own setting `AgentModel`**, default `openai/gpt-oss-120b`; the labeller's placeholder is `qwen/qwen3.8-27b`, so they do not share a limit. The picture tools are built (S13); `measure_frame` raises "not built yet" until S14 |
+| S13 | **`Vision` and `VisionModel` are their own settings**, off by default; default model `qwen/qwen3.8-27b` (Groq's vision page, 2026-12-20: images, 3 a request, JSON mode). Code picks the sharpest usable frame inside her confirmed moment when it is off, and says so. At most 2 comparison calls a cue, 3 frames a call; a failed or unsure model is "No picture", never a failed recipe. The clips step runs before the checker; frames are copied from `frames/` to `clips/` by the pictures step (Loops state, last before review). Her "aise" clip counts only with a clear frame; otherwise the question stays |
 | S12a | **Cook token** for her kitchen and dictionary routes, handed out once, only its hash kept. Any measure may be weighed, level only. An AR range under a 1.2 spread is refused |
 | Language | **English site and recipe** (user, 2026-12-20): decisions A to F in `docs/english-plan.md` section 5. Translator on by default once its pass rate is seen; no list is widened before that. Order: S12b, S13, S16, S14, S18 |
 | S12d | **The proof strikes out what is proved**: every word must be hers or a glue word, nothing she said dropped. Unclear meanings stay in her words. Build saves the code's English first |
 | S12d | **Rules from the real runs** (user, 2026-12-20): "again", "more", "also" only where she said it; her qualifiers and condition kept; one name per thing. In full: reference, "Moved from PROJECT_CONTEXT, after the translation runs" |
-| S12b | **Publish is a job of the agent Lambda**, not the API: the API saves `publish_requested` (only when every answer is applied and no run is at work) and starts it. The job holds the review lease, builds from saved answers, and refuses on a failed check or a blocking question she was asked and left open. Skipped or never asked questions are published in her words, listed as `unconfirmed`. **Names box** saves to her dictionary through the recipe token and bumps the answers version (no answer, not a question), so the apply run builds the English again |
+| S12b | **Publish is a job of the agent Lambda**: refuses on a failed check or a blocking question she left open; skipped or never asked questions are published in her words as `unconfirmed`. Details: reference |
 | S12d | **"Add" without a verb** (user): only for a line marked `verb_elided` with event add. **`TranslatorModel` is the agent's model** (user), so they share 100 requests a day |
 | S15 | **Palm decisions**: a sure match links but never gives grams; MediaPipe 0.10.21 (reference) |
 | S15 | The katori is identified by palm ratio; she is asked only to confirm when it is not sure. S17 gate 2 waits for P7 |
@@ -114,7 +112,6 @@ Every number in full: `docs/reference.md`, "Open issues 1 to 35, in full". Numbe
 - 38. Which Groq model is better is not known: no recorded answers. The answer key (`tests/eval/live_run1_key.json`) needs the user's eye.
 
 **Limits and risks**
-- 2, 5, 12, 13, 18, 24: small, still open, only in the reference.
 - 3, 4. Assumptions to weigh in S18: heap factors, weighed width, weight bands. The 15 percent katori threshold is gone: each reading has its own range (S15).
 - 7. Digit words get almost no time in Transcribe: clips must start before the gap (S13).
 - 9. The checker cannot catch a plausible but wrong label. True for model suggestions too.
@@ -123,13 +120,15 @@ Every number in full: `docs/reference.md`, "Open issues 1 to 35, in full". Numbe
 - 14, 15b, 19, 33. Rule labeller limits (107 of 156 lines of live run 1 unplaced): in the reference.
 - 17. Assumed pans may put an item in the wrong pan until she changes it; grams never use them.
 - 27. An amount she types gives no grams yet.
-- 29. `raw/` is deleted after 7 days: S13 must cut clips into `clips/` before that.
+- 29. `raw/` is deleted after 7 days: the clips step now cuts her clips into `clips/` and the pictures step copies chosen frames there. `frames/` and `stages/` also expire, so the picture tools say "no pictures" for a recipe answered after a week; the kept copies stay.
 - 31. Transcribe turns some fractions into whole numbers: a wrong but normal number is still unseen.
 - 35. S10 step 1 fixes not run live.
 - 39. Several dishes in one recording share one cooker, so one pan and one phase (reference).
 - 40. **Groq's daily limit** (100 requests, per model, whole organisation): about 16 parts of 6 minutes a day, then rules only.
 - 43. **`rules_only` means every model step that was asked fell back to rules.** Limits in the reference.
-- 44. **The frame-comparison model must be decided with the user before S13** (agent part closed 2026-12-20, see the decision log). Groq has not been checked for a vision model. Nothing in S13 may assume Nova.
+- 44. **Closed in S13:** the frame model is its own setting (`Vision`, `VisionModel`), off by default, default `qwen/qwen3.8-27b`.
+- 54. **Privacy:** with `Vision=model`, her frames (stills of her kitchen, never sound) leave AWS Sydney for Groq. CLAUDE.md section 8 and the site notice say "never audio or video", so the notice and that line need the user's decision before `Vision` is turned on. Off, nothing leaves.
+- 55. **The 5-cue score** (the agent's frame against the user's own pick) and a real portrait and HEVC clip run are not done: no ffmpeg on the dev machine. A frame with no steam, hand or ladle is judged by sharpness only when no model is on.
 - 51. The English of `questionPeople` ("How many people is it for?") was not in the approved table; the user to read it.
 - 52. **Translator stays `rules`.** Run 2: 28 of 30 passed. Left: the user runs the third (`python scripts/record_translations.py --yes`, at most 6 requests), reads the sentences, then decides. The request and checker changed after run 2 and are not tried on the real model.
 - 53. **The checker cannot see** a true sentence in the wrong order, a verb on the wrong ingredient (except an "add" she did not say), bad grammar, or a left out pan or "more".
@@ -140,6 +139,7 @@ Every number in full: `docs/reference.md`, "Open issues 1 to 35, in full". Numbe
 
 ## Test results
 
+- **S13, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **3144 passed, 5 xfailed** (about 60 new; the unbuilt-picture xfail is gone). `ruff check backend tests/unit`: clean. Web tests not run (no web change). `sam validate` not run. No real ffmpeg, AWS or Groq.
 - **S12b backend, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **3083 passed, 6 xfailed** (18 new). `ruff`: clean. Web tests not run (no web change).
 - **S12d, 2026-12-20:** 3065 Python tests, 135 of 135 web tests. Planted translation errors: 100 of 100, 44 true sentences pass. `python tests/eval/translation_pass_rate.py` (no model, a ceiling): 51 of 55 saved steps.
 

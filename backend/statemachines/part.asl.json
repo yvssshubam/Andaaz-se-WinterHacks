@@ -1,5 +1,5 @@
 {
-  "Comment": "One uploaded part: audio (a long whole upload is cut into pieces), then per piece Transcribe (hi-IN), segments, labeller, checker. A part tried again starts from its saved audio. Then, if she tapped Finish and this was the last part, the finish run starts. Clips come in S13. Every retry stops after 2.",
+  "Comment": "One uploaded part: audio (a long whole upload is cut into pieces), then per piece Transcribe (hi-IN), segments, labeller, clips (frames and her short clips), checker. A part tried again starts from its saved audio. Then, if she tapped Finish and this was the last part, the finish run starts. Every retry stops after 2.",
   "StartAt": "IsTriedAgain",
   "States": {
     "IsTriedAgain": {
@@ -296,6 +296,42 @@
                 "Next": "MarkPieceFailed"
               }
             ],
+            "Next": "Clips"
+          },
+          "Clips": {
+            "Type": "Task",
+            "Comment": "Candidate frames and her own short clips, cut while the recording still exists. Pictures never stop a recipe: a failure is saved on the part (pictures_status) and the piece goes on to the checker.",
+            "Resource": "${ClipsFunctionArn}",
+            "Parameters": {
+              "part.$": "$.part",
+              "audio.$": "$.audio",
+              "segment.$": "$.segment",
+              "label.$": "$.label"
+            },
+            "ResultPath": "$.pictures",
+            "TimeoutSeconds": 630,
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "Lambda.ServiceException",
+                  "Lambda.AWSLambdaException",
+                  "Lambda.SdkClientException",
+                  "Lambda.TooManyRequestsException"
+                ],
+                "IntervalSeconds": 5,
+                "MaxAttempts": 2,
+                "BackoffRate": 2.0
+              }
+            ],
+            "Catch": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "ResultPath": "$.pictures",
+                "Next": "Check"
+              }
+            ],
             "Next": "Check"
           },
           "Check": {
@@ -330,11 +366,11 @@
                 "Next": "MarkPieceFailed"
               }
             ],
-            "Next": "ClipsNotBuiltYet"
+            "Next": "PieceDone"
           },
-          "ClipsNotBuiltYet": {
+          "PieceDone": {
             "Type": "Succeed",
-            "Comment": "S13 adds the clips step here, then mark the piece done."
+            "Comment": "The piece is done: its pictures are cut and its words are checked."
           },
           "MarkPieceFailed": {
             "Type": "Task",

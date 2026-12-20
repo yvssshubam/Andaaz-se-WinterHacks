@@ -37,6 +37,10 @@ class SavedRecipe:
     missing_parts: list[int] = field(default_factory=list)
     relabelled: list[int] = field(default_factory=list)
     join_model_status: str = "not_asked"  # not_asked, ok, unavailable (model_use.in_use reads it)
+    # Lines where she says "aise" and her clip was cut with at least one clear frame (S13). Only then
+    # is the aise question not asked
+    her_clips: list[str] = field(default_factory=list)
+    pan_votes: dict[str, str] = field(default_factory=dict)  # the video signal for pans (S13)
 
 
 def read_part(s3, bucket: str, item: dict) -> tuple[LabelledPart, list[str], list[str], bool]:
@@ -68,7 +72,7 @@ def to_saved(recipe: SavedRecipe) -> dict:
         "times": to_plain(recipe.times),
         **{name: getattr(recipe, name) for name in
            ("held_back", "ask_about", "opinions", "links", "missing_parts", "relabelled",
-            "join_model_status")},
+            "join_model_status", "her_clips", "pan_votes")},
     }
 
 
@@ -82,8 +86,11 @@ def from_saved(saved: dict) -> SavedRecipe:
         **{name: saved[name] for name in
            ("held_back", "ask_about", "opinions", "links", "missing_parts", "relabelled")},
         join_model_status=saved.get("join_model_status", "not_asked"),  # older files have none
+        her_clips=list(saved.get("her_clips", [])),
+        pan_votes=dict(saved.get("pan_votes", {})),
     )
 
 
 def settings_for(recipe: SavedRecipe) -> CheckSettings:
-    return CheckSettings(ask_about=frozenset(recipe.ask_about), second_opinions=dict(recipe.opinions))
+    return CheckSettings(ask_about=frozenset(recipe.ask_about), second_opinions=dict(recipe.opinions),
+                         aise_clips=frozenset(recipe.her_clips), pan_votes=dict(recipe.pan_votes))

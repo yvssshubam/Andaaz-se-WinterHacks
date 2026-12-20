@@ -2,7 +2,7 @@
 
 The model is offered two of them in its first run (get_segment, ask_cook) and one in a reply run
 (match_replies). Everything else is called by our own code: each call by the model costs a request,
-and the free limit is 100 a day. The picture tools raise "not built yet" until S13 and S14.
+and the free limit is 100 a day. The picture tools (S13) work on the frames the clips step cut; measure_frame raises "not built yet" until S14.
 
 No tool gives the model a number to pass on, and none lets it answer for her: ask_cook picks question
 numbers, match_replies only suggests, and publish needs her tap.
@@ -26,10 +26,12 @@ from andaaz.kitchen_set import (
 )
 from andaaz.model_client import BACKEND, shape_problem
 from andaaz.palm import PalmRatio, Range
+from andaaz.picture_tools import PictureBox, PictureRefused
 from andaaz.question_plan import PlanRefused, QuestionPlan
 from andaaz.saved_parts import SavedRecipe
 from andaaz.sensitive import dish_context
 from andaaz.sizes import size_text
+from andaaz.state import work_out
 from andaaz.utensil_links import Held
 
 FIRST_RUN, REPLY_RUN, CODE, LATER = "first_run", "reply_run", "code", "later"
@@ -99,8 +101,9 @@ def _ratio(row: Mapping) -> PalmRatio:
 
 class Toolbox:
     def __init__(self, now: RecipeNow, draft: Draft | None = None,
-                 publisher: Callable[[Draft], None] | None = None):
+                 publisher: Callable[[Draft], None] | None = None, pictures: PictureBox | None = None):
         self.now = now
+        self.pictures = pictures  # the frames the clips step cut. None for audio only or no pictures
         self.draft = draft or now.build()
         self.publisher = publisher  # saves the published recipe. None until it is wired up
         self.plan: QuestionPlan | None = None  # set when ask_cook is accepted
@@ -206,6 +209,32 @@ class Toolbox:
         for a match by palm ratio, however sure."""
         return {"utensil": link.vessel.vessel_id if link.vessel else None, "link": link.state.value,
                 "counts_for_grams": link.confirmed and link.state is not LinkState.ASSUMED}
+
+    # Pictures (S13)
+
+    def _picture_box(self) -> PictureBox:
+        if self.pictures is None:
+            raise ToolRefused("no pictures were cut for this recipe (audio only, or not cut)")
+        return self.pictures
+
+    def find_frames(self, line: str, seconds_before: float, seconds_after: float, most: int) -> dict:
+        try:
+            return self._picture_box().find_frames(self.draft.view, line, seconds_before, seconds_after, most)
+        except PictureRefused as error:
+            raise ToolRefused(str(error)) from None
+
+    def look_at_frame(self, frame: str) -> dict:
+        try:
+            return self._picture_box().look_at_frame(frame)
+        except PictureRefused as error:
+            raise ToolRefused(str(error)) from None
+
+    def compare_frames(self, cue_line: str, frames: list[str]) -> dict:
+        try:
+            return self._picture_box().compare_frames(
+                self.draft.view, work_out(self.draft.view).done_moments, cue_line, frames)
+        except PictureRefused as error:
+            raise ToolRefused(str(error)) from None
 
     # Asking
 

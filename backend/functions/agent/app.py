@@ -19,16 +19,19 @@ import os
 from datetime import UTC, datetime
 
 import boto3
-from andaaz import cook_memory, review_store, stages, store, translate
+from andaaz import cook_memory, pictures, review_store, stages, store, translate, vision
 from andaaz.agent import run
 from andaaz.agent.tools import RecipeNow, Toolbox, ToolRefused
 from andaaz.answers import TIP_KINDS, learned_from
 from andaaz.draft import Draft, to_saved
-from andaaz.model_client import for_agent
+from andaaz.finishing import read_parts
+from andaaz.model_client import for_agent, for_vision
+from andaaz.picture_tools import PictureBox
 from andaaz.question_plan import BY_MODEL
 from andaaz.recipe_items import RecipeSaver, read_current_meta
 from andaaz.review_store import SavedAnswer
 from andaaz.saved_parts import from_saved
+from andaaz.state import work_out
 from andaaz.utensil_links import taught
 from botocore.exceptions import ClientError
 
@@ -38,6 +41,18 @@ log.setLevel(logging.INFO)
 SAVE_SECONDS = 80  # of the function's 180, with up to 60 for the model
 TRANSLATE_SECONDS = 30  # after everything is saved: whatever does not fit is asked after her next answer
 MOST_ROUNDS = 5  # she goes on answering while a run works: after this many, the next run takes over
+
+
+def _plain(value):
+    """DynamoDB numbers and lists back to plain data."""
+    from decimal import Decimal
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, dict):
+        return {name: _plain(item) for name, item in value.items()}
+    if isinstance(value, list):
+        return [_plain(item) for item in value]
+    return value
 
 
 def model_from_setting():
@@ -69,13 +84,33 @@ class AgentRuns:
         if self.client is None:
             return {"status": run.RULES}
         meta = read_current_meta(self.table, recipe_id, attempt)
-        toolbox = Toolbox(self._recipe(recipe_id, meta))
+        toolbox = Toolbox(self._recipe(recipe_id, meta), pictures=self._pictures(recipe_id))
         outcome = run.choose_questions(toolbox, self.client,
                                        review_store.request_counter(self.table, recipe_id))
         raised = (*toolbox.draft.questions, *toolbox.draft.tips)
         new = review_store.next_plan(outcome.plan, raised) if outcome.plan.chosen_by == BY_MODEL else None
         review_store.save_better_plan(self.table, recipe_id, attempt, outcome.status, new)
         return {"status": outcome.status, "requests": outcome.requests, "chosen_by": outcome.plan.chosen_by}
+
+    def _pictures(self, recipe_id: str) -> PictureBox | None:
+        """The frames the clips step cut, for the picture tools. None when there are none (audio only,
+        or cleared after 7 days): the tools then say so. The picture model only with VISION=model."""
+        try:
+            saved = [stages.read_json(self.s3, self.bucket, item["frames_key"])
+                     for item in read_parts(self.table, recipe_id) if item.get("pictures_status") == "ok"]
+            if not saved:
+                return None
+            client = for_vision() if vision.setting() == vision.ON else None
+
+            def read(key: str) -> bytes:
+                return self.s3.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+
+            return PictureBox(pictures.shelf_from_saved(saved),
+                              vision.chooser(client, read) if client else None,
+                              (lambda picture: vision.look(client, picture)) if client else None, read)
+        except Exception:  # noqa: BLE001 - pictures never stop the agent
+            log.warning("the picture tools are not available for this run")
+            return None
 
     def _recipe(self, recipe_id: str, meta: dict) -> RecipeNow:
         tapped = meta.get("servings_answer")
@@ -170,6 +205,12 @@ class AgentRuns:
         finally:
             review_store.let_go(self.table, recipe_id, owner)
 
+    def _pictures_to_publish(self, recipe_id: str, draft: Draft) -> dict:
+        """The picture of each look cue and its evidence level, checked again. Only kept copies (clips/)
+        are named, so they still exist when the card is read."""
+        item = self.table.get_item(Key={"pk": store.recipe_pk(recipe_id), "sk": store.PICTURES_SK}).get("Item")
+        return pictures.for_publishing(draft.view, work_out(draft.view).done_moments, _plain(item))
+
     def _publisher(self, recipe_id: str, meta: dict, version: int, owner: str):
         def save(draft: Draft) -> None:
             english, _ = translate.translate_draft(draft, None, translate.read_english(self.table, recipe_id))
@@ -178,7 +219,8 @@ class AgentRuns:
                       "unconfirmed": [{"key": question.key, "kind": question.kind,
                                        "segment_id": question.segment_id, "about": question.about}
                                       for question in draft.questions],
-                      "cooks_tips": draft.cooks_tips, "published_at": published_at}
+                      "cooks_tips": draft.cooks_tips, "published_at": published_at,
+                      "pictures": self._pictures_to_publish(recipe_id, draft)}
             key = store.published_key(recipe_id)
             stages.write_json(self.s3, self.bucket, key, recipe)
             try:

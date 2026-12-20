@@ -149,8 +149,7 @@
     },
     {
       "name": "find_frames",
-      "offered": "later",
-      "built_in": "S13",
+      "offered": "code",
       "description": "Frames from a time window around a line.",
       "parameters": {
         "type": "object",
@@ -178,8 +177,7 @@
     },
     {
       "name": "look_at_frame",
-      "offered": "later",
-      "built_in": "S13",
+      "offered": "code",
       "description": "What a vision model sees in one frame. Only when measurements disagree.",
       "parameters": {
         "type": "object",
@@ -190,8 +188,7 @@
     },
     {
       "name": "compare_frames",
-      "offered": "later",
-      "built_in": "S13",
+      "offered": "code",
       "description": "The clearest of several frames for one cue, with a one-line reason. At most twice for a cue.",
       "parameters": {
         "type": "object",

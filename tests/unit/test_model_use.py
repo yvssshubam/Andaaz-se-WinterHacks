@@ -19,7 +19,7 @@ from finish_helpers import (
 from moto import mock_aws
 
 OFF_ENV = {"LABELLER": "rules", "JOINER": "rules", "SECOND_OPINION": "unsure", "AGENT": "rules",
-           "TRANSLATOR": "rules"}
+           "TRANSLATOR": "rules", "VISION": "off"}
 
 
 # ---- the setting, for the notice before a recipe exists ----
@@ -30,7 +30,7 @@ def test_with_everything_on_rules_the_model_is_off():
 
 @pytest.mark.parametrize("name, value", [("LABELLER", "rules_plus_model"), ("JOINER", "model"),
                                          ("SECOND_OPINION", "model"), ("AGENT", "model"),
-                                         ("TRANSLATOR", "model")])
+                                         ("TRANSLATOR", "model"), ("VISION", "model")])
 def test_any_one_setting_that_uses_a_model_makes_it_on(name, value):
     assert setting_from({**OFF_ENV, name: value}) == "on"
     assert setting_from({**OFF_ENV, name: f" {value.upper()} "}) == "on"

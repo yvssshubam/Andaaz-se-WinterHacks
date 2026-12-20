@@ -31,8 +31,9 @@ def texture(view: RecipeView) -> Iterable[Issue]:
             yield view.issue("texture_family_fits", Level.FAILED, full_id,
                              f"texture_family is {label.texture_family.value}, but her words say "
                              f"{' or '.join(sorted(hers))}. Use that, or unsure.", target)
-        elif is_bare_aise(view, full_id, label) and full_id not in view.settings.texture_answers:
-            # S13 adds her picture and clip from this moment. Until then, always her answer.
+        elif is_bare_aise(view, full_id, label) and full_id not in view.settings.texture_answers \
+                and full_id not in view.settings.aise_clips:
+            # Her clip from this moment (S13) answers it. With no clip, always her answer.
             yield view.issue("aise_needs_an_answer", Level.QUESTION, full_id,
                              "You said 'aisa hona chahiye'. What should it be like?", target,
                              nearby_texture_words(view, full_id), choices=AISE_CHOICES,

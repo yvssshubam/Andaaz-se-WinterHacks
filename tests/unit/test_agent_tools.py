@@ -58,8 +58,8 @@ def test_the_model_is_offered_only_what_it_needs():
     assert {"publish", "apply_answer", "run_checker"} <= {spec["name"] for spec in offered_in(CODE)}
 
 
-@pytest.mark.parametrize("name", ["find_frames", "measure_frame", "look_at_frame", "compare_frames"])
-def test_the_picture_tools_say_they_are_not_built(name):
+def test_measure_frame_waits_for_s14():
+    name = "measure_frame"
     with pytest.raises(NotBuiltYet, match="not built yet"):
         toolbox().call(name, example_arguments(specs()[name]))
 
