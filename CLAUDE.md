@@ -145,7 +145,7 @@ docs/design/             the two design docs (read by section only)
 - Unit tests never call AWS. They use fixtures. Live AWS checks go in `scripts/` and are run on purpose.
 - No AWS keys in the browser. One IAM role per Lambda with least privilege.
 - UI copy for the cook is short, in Hindi or Hinglish where the design shows it, and never shows a number she did not give unless it is marked approximate.
-- Whenever a model is on, the site tells her before she records or uploads that her transcribed words (never her audio) are sent to Groq outside AWS Sydney. This notice is never removed.
+- Whenever a model is on, the site tells her before she records or uploads that her spoken and typed words (never her audio or video) are sent to Groq outside AWS Sydney. This notice is never removed.
 
 ## 9. Using Claude Code efficiently (Claude Pro plan)
 

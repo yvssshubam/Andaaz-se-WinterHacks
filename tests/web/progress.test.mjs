@@ -52,7 +52,7 @@ test("the notice is there whenever a model is on, and says what leaves and what 
   assert.equal(modelNoticeFor("on"), S.modelNotice);
   assert.equal(modelNoticeFor("off"), null);
   for (const unsure of [null, undefined, "", "maybe", "ON", 1]) assert.equal(modelNoticeFor(unsure), S.modelNotice, String(unsure));
-  for (const word of ["Groq", "सिडनी", "आवाज़", "वीडियो", "कभी नहीं"]) assert.ok(S.modelNotice.includes(word), word);
+  for (const word of ["बोली हुई", "लिखी हुई", "Groq", "सिडनी", "आवाज़", "वीडियो", "कभी नहीं"]) assert.ok(S.modelNotice.includes(word), word);
 });
 
 test("a new recording or upload cannot start without the notice in front of it", async () => {

@@ -85,8 +85,9 @@ export const S = {
   errorGeneric: "भेजा नहीं जा सका।",
 
   // The model notice. Shown before recording or uploading whenever the site is built with a model on.
+  // Wording approved by the user, 2026-12-20: spoken and typed words.
   modelNotice:
-    "इस रेसिपी को समझने के लिए आपके बोले हुए शब्द (लिखे हुए रूप में) Groq को भेजे जा सकते हैं। Groq AWS सिडनी के बाहर है। आपकी आवाज़ या वीडियो कभी नहीं भेजा जाता।",
+    "इस रेसिपी को समझने के लिए आपकी बोली हुई और यहाँ लिखी हुई बातें Groq को भेजी जा सकती हैं, जो AWS सिडनी से बाहर है। आपकी आवाज़ या वीडियो कभी नहीं भेजा जाता।",
 
   // After Finish. Proposed wording: the approved Hindi of these screens was not in the repository.
   workingOnParts: "हिस्सों पर काम चल रहा है।",

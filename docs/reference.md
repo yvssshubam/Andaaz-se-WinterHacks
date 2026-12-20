@@ -528,3 +528,33 @@ Question priorities: 1 safety, 2 main amount, 3 blocking, 4 normal, 5 optional (
 - **Before S17, 2026-12-19:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **2351 passed, 6 xfailed** (5 live-run-1 rule gaps, 1 pictures test for S13). `node --test tests/web/*.test.mjs`: **83 of 83**. Planted errors 189 of 189. Rules eval: 27 right, 0 wrong, 0 invented. `ruff check backend tests scripts`: clean. P7 pages: desktop Chrome with a fake WebXR session only. Earlier: `docs/reference.md`.
 - | Runbook | `tests/eval/live_run1_key.json` is local only (gitignored); its tests skip when it is missing, and step 8 waits for the user to review it | User, 2026-12-19 |
 - | Runbook | The dev build carries a red DEV BUILD banner on every screen and must be swapped back for the normal build after steps 6, 7 and 10 of `docs/deploy-runbook.md` (required STOP: SWAP) | User, 2026-12-19 |
+
+- **S17 gate 1, 2026-12-19:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **2367 passed, 6 xfailed**. `node --test tests/web/*.test.mjs`: **117 of 117** (34 new in `ar.test.mjs`). `ruff`: clean.
+
+## S15 gate 1: the palm ratio (2026-12-20, Opus 5.5)
+
+| Path | What it is |
+| --- | --- |
+| `docs/palm-input.md` | What S14 must hand over. Its example is read by a test |
+| `backend/andaaz/palm_input.py` | The same as code: `frame_from_plain` refuses anything else, also a size in cm |
+| `backend/andaaz/palm_geometry.py` | Rim from the cone of its oval (exact at any angle), palm from three points, turned-hand correction |
+| `backend/andaaz/palm.py` | `learn_shape`, `read_clip`, `width_from_known`, every limit and allowance at the top |
+| `tests/unit/palm_synthetic.py`, `palm_cases.py` | Made-up hands, katoris and phones. The drawing imports nothing of ours |
+| `tests/eval/palm_synthetic_run.py` | The report: sized, refused, missed |
+
+- **Her palm is never stored in cm.** What is learned is "her katori of known width is so many of her palms". No known katori of hers, no size. The 3D points of the hand model are made for a typical hand: only their directions are read (tested).
+- **Her hand is nearer to the phone than the rim,** so it looks too big, up to about 15 percent at 25 cm. Taken out with how far the fingertips on the rim are behind the knuckles, when the usual grip shows. When it does not (thumb hidden, katori resting in her palm): a wider ratio, and never a width.
+- **Changed from the design:** her face-on shape comes from the flattest frames by the 3D points, not from the largest width over length, which came out about 2 percent too large on average, up to 7.
+- **Allowances, provisional:** points and rim 3 percent, her palm's shape 2 percent plus the tilt left over (3D points wrong by 10 degrees), knuckles against the rim 0.3 palm widths (1.0 without the usual grip), focal length 0.65 to 1.05 of the longer side when the file does not say. Inside a clip they add up; between two clips the separate ones meet as the root of their squares. No ratio past 20 percent each way, no width past 25.
+- **Two faults found by made-up cases that missed, fixed at the cause:** points the hand model makes up outside the picture, and her palm's shape learned for one focal length only. After them, errors of the shape were added to the range.
+- **Result, 3600 new cases:** 980 sized, 2620 refused, 0 missed. Hands turned past 60, tipped past 35 or never face-on: all 1200 refused. With the hand model twice as wrong as assumed: still 0 of 800 missed; three times: 5 of 800. These mistakes are Claude's guess at MediaPipe's, so only P6 says how good it is.
+
+## Moved from PROJECT_CONTEXT in S15 (2026-12-20, all still apply)
+
+- 45. **S17 core limits:** wide shallow vessels (plate, flared bowl) and round bowls above about 40 degrees hide their wall: refused (`wall_hidden`). Spoons: range about 6 times wide. Assumed, to check on the phone: AR's level within 1.1 degrees, focus from 15 cm. About 40 ms a frame on the laptop, so the phone needs a worker.
+- Done: P3 (Lambda limit 10, so no reserved concurrency and no more than 10 in parallel), P4 (`hi-IN` Transcribe, mean confidence 0.853). Not recorded as done: P1 CLI tools, P5 ten minute recording, P6 palm photos, P7 AR phone tests (`docs/p7-checklist.md`; **results not received**: the S17 opening message of 2026-12-19 had every P7 field blank, so neither a pass nor a fail is recorded. S17 gate 1 needs no phone; gate 2, the live capture, waits for them), P8 real clips and demo recipe. P2 (Nova) is not needed while Groq is used.
+- 6. Site and phone checks from S09: build with `scripts/build_web.py --api-url <ApiUrl>`, upload `dist/web`, set `SiteOrigin`. Wake lock, screen lock and background mid-upload, a 10 minute part (P5), slow uplink, airplane mode mid-chunk and a reload, picking the same file again, `ETag` readable from CloudFront.
+- 46. **S11:** how well the real model chooses is not known (hand-written answers only). Strands has not run on Lambda. `prep_never_added` and `promise_kept` answers stay a note and do not move the ingredient.
+- 39. **Several dishes in one recording:** the same cooker used for rice, dal and chana stays one pan and one phase, because she never says it was emptied (live run 1). Order and amounts are right, the split is not.
+- 43. **`rules_only` means every model step that was asked fell back to rules** (a part with `model_partly` still counts as `on`). A model second opinion that fails is not recorded, so it never shows as `rules_only`.
+- 14, 15b, 19, 33. Rule labeller limits: 107 of 156 lines of live run 1 unplaced; no pan letter for "इसमें"; some size lines, participles and forgot phrasings.
