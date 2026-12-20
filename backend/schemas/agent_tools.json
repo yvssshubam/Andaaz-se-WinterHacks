@@ -41,12 +41,23 @@
     {
       "name": "compare_to_kitchen_set",
       "offered": "code",
-      "description": "Which of her utensils a name means, and how sure that is. A palm ratio is not built yet (S15).",
+      "description": "Which of her utensils a name means, and how sure that is: by her words, her hand in the video, and one more palm ratio if given. A match by palm ratio never counts for grams.",
       "parameters": {
         "type": "object",
         "properties": {
           "name": { "type": "string", "description": "Her words for the utensil, as in this recipe." },
-          "palm_ratio": { "type": ["number", "null"] }
+          "palm_ratio": {
+            "type": ["object", "null"],
+            "description": "One clip of it, from palm.read_clip: how many of her palms wide, as a range.",
+            "properties": {
+              "low": { "type": "number" },
+              "high": { "type": "number" },
+              "shape_doubt": { "type": "number" },
+              "usual_grip": { "type": "boolean" }
+            },
+            "required": ["low", "high", "shape_doubt", "usual_grip"],
+            "additionalProperties": false
+          }
         },
         "required": ["name", "palm_ratio"],
         "additionalProperties": false
@@ -156,7 +167,7 @@
     {
       "name": "measure_frame",
       "offered": "later",
-      "built_in": "S15",
+      "built_in": "S14",
       "description": "Rim width, knuckle width, palm length, turning angle, ratio and quality flags of one frame.",
       "parameters": {
         "type": "object",
@@ -168,7 +179,7 @@
     {
       "name": "look_at_frame",
       "offered": "later",
-      "built_in": "S15",
+      "built_in": "S13",
       "description": "What a vision model sees in one frame. Only when measurements disagree.",
       "parameters": {
         "type": "object",

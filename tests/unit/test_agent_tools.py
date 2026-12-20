@@ -120,8 +120,10 @@ def test_utensils_are_grouped_and_matched_by_her_words():
     (group,) = use(box, "group_vessels_in_recipe")["groups"]
     assert group["lines"] == [1001, 1002] and group["link"] == "ask" and not group["counts_for_grams"]
     assert use(box, "compare_to_kitchen_set", name="कटोरी", palm_ratio=None)["link"] == "ask"
-    with pytest.raises(NotBuiltYet, match="S15"):
-        use(box, "compare_to_kitchen_set", name="कटोरी", palm_ratio=1.5)
+    for made_up in (1.5, {"low": 1.5, "high": 1.5, "shape_doubt": 0.0, "usual_grip": True},
+                    {"low": 1.4, "high": 1.6, "shape_doubt": 0.5, "usual_grip": True}):
+        with pytest.raises(ToolRefused):  # a ratio is a range, with its doubts
+            use(box, "compare_to_kitchen_set", name="कटोरी", palm_ratio=made_up)
     with pytest.raises(ToolRefused):
         use(box, "compare_to_kitchen_set", name="glass", palm_ratio=None)
 

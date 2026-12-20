@@ -2,7 +2,7 @@
 
 The model is offered two of them in its first run (get_segment, ask_cook) and one in a reply run
 (match_replies). Everything else is called by our own code: each call by the model costs a request,
-and the free limit is 100 a day. The picture tools raise "not built yet" until S13 and S15.
+and the free limit is 100 a day. The picture tools raise "not built yet" until S13 and S14.
 
 No tool gives the model a number to pass on, and none lets it answer for her: ask_cook picks question
 numbers, match_replies only suggests, and publish needs her tap.
@@ -22,14 +22,15 @@ from andaaz.kitchen_set import (
     KitchenVessel,
     LinkState,
     VesselLink,
-    link_vessel,
     name_key,
 )
 from andaaz.model_client import BACKEND, shape_problem
+from andaaz.palm import PalmRatio, Range
 from andaaz.question_plan import PlanRefused, QuestionPlan
 from andaaz.saved_parts import SavedRecipe
 from andaaz.sensitive import dish_context
 from andaaz.sizes import size_text
+from andaaz.utensil_links import Held
 
 FIRST_RUN, REPLY_RUN, CODE, LATER = "first_run", "reply_run", "code", "later"
 MOST_LINES_AT_ONCE = 10
@@ -72,10 +73,11 @@ class RecipeNow:
     cards: tuple[tuple[str, ...], ...] = ()  # every card she was shown: the question keys on it
     tips_asked: tuple[str, ...] = ()
     left_out: frozenset[str] = frozenset()  # questions she was not asked, so they count as skipped
+    held: tuple[Held, ...] = ()  # her utensils measured against her hand. Empty until S14
 
     def build(self) -> Draft:
         return build_draft(self.recipe, self.edited, self.tapped_servings, self.answers.values(),
-                           self.memory, self.recipe_id)
+                           self.memory, self.recipe_id, self.held)
 
     @property
     def closed(self) -> set[str]:
@@ -83,6 +85,16 @@ class RecipeNow:
         a question once it is settled, and goes on after "nahi", until she says the amount."""
         return {key for key, given in self.answers.items()
                 if given.skipped or given.kind in her.TIP_KINDS} | self.left_out
+
+
+def _ratio(row: Mapping) -> PalmRatio:
+    try:
+        ratio = PalmRatio(Range(row["low"], row["high"]), row["shape_doubt"], row["usual_grip"])
+    except ValueError:
+        raise ToolRefused("a palm ratio is a range, low and high, never one number") from None
+    if not 0 <= ratio.shape_doubt < ratio.error:
+        raise ToolRefused("the part from her palm's shape is inside the range")
+    return ratio
 
 
 class Toolbox:
@@ -174,21 +186,24 @@ class Toolbox:
                             **self._link(group.link)} for group in self.draft.utensils],
                 "by": "her words"}
 
-    def compare_to_kitchen_set(self, name: str, palm_ratio: float | None) -> dict:
-        if palm_ratio is not None:
-            raise NotBuiltYet("matching by palm ratio is not built yet (session S15)")
+    def compare_to_kitchen_set(self, name: str, palm_ratio: Mapping | None) -> dict:
+        """palm_ratio: one more clip of it, as a range. Without it, what the recipe knows already."""
         group = next((group for group in self.draft.utensils
                       if name_key(group.name) == name_key(name)), None)
         if group is None:
             raise ToolRefused("no line of this recipe names such a utensil")
-        return self._link(link_vessel(
-            self.draft.view, self.now.recipe_id, name, group.unit, self.now.memory.kitchen,
-            [*(tap for row in self.now.memory.earlier(self.now.recipe_id) for tap in row.utensils),
-             *her.confirmations(self.now.answers.values(), self.now.recipe_id)]))
+        if palm_ratio is not None:
+            held = (*self.now.held, Held(group.line_numbers[0], _ratio(palm_ratio)))
+            group = next(one for one in replace(self.now, held=held).build().utensils
+                         if one.line_numbers == group.line_numbers)
+        hand = group.palm
+        return {**self._link(group.link), "her_hand": hand.result.value if hand else None,
+                "could_be": list(hand.could_be) if hand else []}
 
     @staticmethod
     def _link(link: VesselLink) -> dict:
-        """counts_for_grams is true only after her confirmation or with a name that is its own."""
+        """counts_for_grams is true only after her confirmation or with a name that is its own. Never
+        for a match by palm ratio, however sure."""
         return {"utensil": link.vessel.vessel_id if link.vessel else None, "link": link.state.value,
                 "counts_for_grams": link.confirmed and link.state is not LinkState.ASSUMED}
 

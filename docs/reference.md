@@ -558,3 +558,41 @@ Question priorities: 1 safety, 2 main amount, 3 blocking, 4 normal, 5 optional (
 - 39. **Several dishes in one recording:** the same cooker used for rice, dal and chana stays one pan and one phase, because she never says it was emptied (live run 1). Order and amounts are right, the split is not.
 - 43. **`rules_only` means every model step that was asked fell back to rules** (a part with `model_partly` still counts as `on`). A model second opinion that fails is not recorded, so it never shows as `rules_only`.
 - 14, 15b, 19, 33. Rule labeller limits: 107 of 156 lines of live run 1 unplaced; no pan letter for "इसमें"; some size lines, participles and forgot phrasings.
+- 5. **S16:** lines through `lines.lines_for_card`, amounts through `lines.amount_for_card`, scaling through `servings.scaled`, textures through `texture.texture_for_card`; show `Line.only_if` next to the add.
+- 42. **The Hindi of the finish screens is mine, not approved (review skipped by the user for now):** the approved wording was not in the repository (`web/js/strings.js`, "After Finish"; `modelNotice` is approved). The user to read it. `watchAudioCheck` in `web/js/watch.js` is no longer used by the page (kept with its tests).
+- 31. Transcribe turns some fractions into whole numbers. A wrong number that looks normal is still unseen.
+- 4. Split test: about 12 minutes as one file, ख़त्म after the split (about $0.07). Expect 2 `PART#` items, both `checked`, then `status` `processing` and after it `review`, with `PHASE#`, `STEP#`, `QUESTION#` items and `drafts/<recipe>/draft.json`.
+- | S11 | **Question order** (user, 2026-12-20): safety, unclear amounts of main ingredients, the rest; unclear amounts may fill up to 6. The model's plan is refused over 6, or without a must-ask question. 20 tool calls a run, 6 agent requests a recipe |
+
+## S15 gate 2: which katori is it? (2026-12-20, Opus 5.5)
+
+| Path | What it is |
+| --- | --- |
+| `backend/andaaz/palm_match.py` | `match`: sure, unsure or no_match. `guess_by_order` for her first video |
+| `backend/andaaz/kitchen_set.py` | `with_palm` joins that with the link by her words (table at the top of the file). New states `by_palm`, `another`; `KitchenVessel.width_cm` |
+| `backend/andaaz/utensil_links.py` | `Held` (a reading for one line), `group(..., held, learned)`, the question and why it is asked, `taught` |
+| `backend/andaaz/cook_memory.py` | `Learned.palms` under `PROFILE.learned`: replaced as a whole when she changes an answer, so a mis-tap is forgotten |
+| `backend/andaaz/agent/tools.py` | `compare_to_kitchen_set` takes a ratio as a range with its doubts, never one number; `RecipeNow.held` |
+| `tests/unit/palm_kitchens.py`, `tests/eval/palm_identify_run.py` | Made-up cooks, kitchens and videos, and the report |
+
+- **Sure** needs every other katori of that kind ruled out, and the reading well inside the error allowed (`FITS_WELL`, half of it). One never seen in her hand and without an AR width cannot be ruled out, so it is never sure then.
+- **A name her hand contradicts** ("badi katori", but as wide as choti) is asked with a neutral text, nothing pre-filled, and gives no grams until she taps.
+- **Nothing reaches the cook yet:** `held` is empty until S14 measures frames, and her kitchen set until S12a.
+- **Result** (share of 900 videos each, one in six with the katori resting in her palm):
+
+| Katoris | Right | Wrong | Unsure | No reading | With AR sizes and one seen: right, wrong |
+| --- | --- | --- | --- | --- | --- |
+| 30 percent apart | 57 | 0 | 10 | 32 | 32, 0 |
+| 20 percent | 36 | 0 | 30 | 33 | 13, 0 |
+| 10 percent | 2 | 0 | 68 | 31 | 0, 0 |
+| 5 percent | 0 | 0 | 67 | 33 | 0, 0 |
+
+- Resting in her palm: 81 to 87 percent gave no reading, 0 wrong. Hand model twice as wrong: 0 of 900 wrong.
+- A katori that was never set up: 0, 11, 77 and 4 of 900 taken for one of hers at 30, 20, 10 and 5 percent from the others; 51 of 75 when just as wide as one of hers.
+
+## Moved from PROJECT_CONTEXT, S15 gate 2 (all still apply)
+
+- 5. A 2-part recording, and a failing one (a non-audio file): retry, go on without it, Finish. `DELETE /recipes/{id}` must leave nothing in S3 or DynamoDB.
+- 11, 28, 30. Slow uplink not tried for real; minutes are the browser's claim until measured; resuming needs the same phone and browser.
+- 35. S10 step 1 fixes not run live. A run with a failed piece ends green: look at the `PART#` item.
+- **S11 gate 2, 2026-12-20:** the pytest command below: **2580 passed, 6 xfailed**. `ruff`: clean. Strands layer check: 41 packages, Linux x86_64, no problems. `node --test`: 117 of 117. `sam validate` not run (the user's step).

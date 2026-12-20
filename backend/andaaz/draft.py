@@ -5,7 +5,7 @@ Plain code, no model. A label that fails a whole-recipe check is taken out and i
 DraftFailedItsCheck and the recipe is marked finish_failed: it is never shown half right.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 
 from andaaz import answers as her
@@ -55,8 +55,9 @@ class Draft:
 
 def build_draft(recipe: SavedRecipe, edited: bool = False, tapped_servings: int | None = None,
                 answers: Iterable[her.HerAnswer] = (), memory: CookMemory = EMPTY,
-                recipe_id: str = "") -> Draft:
-    """answers: hers in this recipe. memory: her utensils, words and earlier answers."""
+                recipe_id: str = "", held: Sequence[utensil_links.Held] = ()) -> Draft:
+    """answers: hers in this recipe. memory: her utensils, words and earlier answers. held: her
+    utensils measured against her hand in this recording. None before S14."""
     answers = tuple(answers)
     settings = her.with_answers(her.with_memory(
         replace(settings_for(recipe), tapped_servings=tapped_servings), memory, recipe_id), answers)
@@ -70,7 +71,7 @@ def build_draft(recipe: SavedRecipe, edited: bool = False, tapped_servings: int 
     phase_of = {number: step.phase for step in the_plan.steps for number in step.line_numbers}
     utensils = utensil_links.group(view, lines, recipe_id, memory.kitchen, [
         *(tap for row in memory.earlier(recipe_id) for tap in row.utensils),
-        *her.confirmations(answers, recipe_id)])
+        *her.confirmations(answers, recipe_id)], held, memory.palms(recipe_id))
     which_utensil = list(utensil_links.questions(view, lines, utensils, memory.kitchen))
     questions = tuple(_questions(report, which_utensil))
     tips = _numbered(cooks_tips.candidates(view, {question.segment_id for question in questions}),

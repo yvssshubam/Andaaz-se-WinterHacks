@@ -82,6 +82,24 @@ class Range:
 
 
 @dataclass(frozen=True)
+class PalmRatio:
+    """What one clip says about the katori she held, and all that is kept of it."""
+
+    palms: Range  # the rim's width in her palm widths
+    shape_doubt: float  # the part of that range, each way, that comes from her palm's shape
+    usual_grip: bool  # in every frame used. Without it: which katori, but never its width
+
+    @property
+    def middle(self) -> float:
+        """For comparing two readings only, never shown or stored as a size."""
+        return math.sqrt(self.palms.low * self.palms.high)
+
+    @property
+    def error(self) -> float:
+        return math.log(self.palms.high / self.palms.low) / 2
+
+
+@dataclass(frozen=True)
 class HerShape:
     # For the shortest and the longest focal length the phone may have. Near the edge of a picture
     # that changes the shape, so the same one must be used when a clip is read
@@ -91,12 +109,18 @@ class HerShape:
 
 @dataclass(frozen=True)
 class ClipReading:
-    palms: Range | None = None  # the rim's width in her palm widths
-    shape_doubt: float = 0.0  # the part of that range, each way, that comes from her palm's shape
-    usual_grip: bool = False  # in every frame used. Without it: which katori, but never its width
+    ratio: PalmRatio | None = None
     problem: str | None = None  # why there is no range
     used: tuple[str, ...] = ()  # frame names
     skipped: Mapping[str, str] = field(default_factory=dict)  # frame name -> why
+
+    @property
+    def palms(self) -> Range | None:
+        return self.ratio.palms if self.ratio else None
+
+    @property
+    def usual_grip(self) -> bool:
+        return bool(self.ratio and self.ratio.usual_grip)
 
 
 def learn_shape(frames: Iterable[Frame]) -> HerShape | None:
@@ -143,25 +167,30 @@ def read_clip(frames: Sequence[Frame], her: HerShape | None) -> ClipReading:
     if _too_wide(palms, WIDEST_RATIO):
         return ClipReading(problem="not_sure_enough", used=used, skipped=skipped)
     grip = all(_grip_shows(frame, lean_of(frame.hand)) for frame in kept)
-    return ClipReading(palms, her.doubt, grip, used=used, skipped=skipped)
+    return ClipReading(PalmRatio(palms, her.doubt, grip), used=used, skipped=skipped)
 
 
 def width_from_known(known_cm: Range, known: ClipReading, other: ClipReading) -> Range | None:
     """The width in cm of the other katori. known: the clip of a katori of hers that is known_cm wide,
     held in the same hand. None when that is not sure enough, or when either was not held in the usual
     grip: her hand may then be on the near or the far side of the rim, the same way in every frame.
-    The two clips and her palm's shape go wrong separately, so here their errors meet as the root of
-    their squares. What is not known about the known katori is kept in full."""
+    What is not known about the known katori is kept in full."""
     if not (known.usual_grip and other.usual_grip):
         return None
-    errors = []
-    for reading in (known, other):
-        whole = math.log(reading.palms.high / reading.palms.low) / 2
-        errors += [whole - reading.shape_doubt, reading.shape_doubt]
-    error = math.exp(math.hypot(*errors))
-    times = math.sqrt(other.palms.low * other.palms.high / (known.palms.low * known.palms.high))
+    error = math.exp(error_between(known.ratio, other.ratio))
+    times = other.ratio.middle / known.ratio.middle
     width = Range(known_cm.low * times / error, known_cm.high * times * error)
     return None if _too_wide(width, WIDEST_WIDTH) else width
+
+
+def error_between(one: PalmRatio, other: PalmRatio) -> float:
+    """How far two readings of one katori may be apart, as a logarithm. Two clips and her palm's shape go
+    wrong separately, so their errors meet as the root of their squares. Without the usual grip her
+    hand is on the near or the far side of the rim in every frame: that error is kept in full."""
+    if not (one.usual_grip and other.usual_grip):
+        return one.error + other.error
+    return math.hypot(*(part for ratio in (one, other)
+                        for part in (ratio.error - ratio.shape_doubt, ratio.shape_doubt)))
 
 
 def _too_wide(found: Range, most: float) -> bool:

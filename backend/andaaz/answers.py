@@ -25,6 +25,7 @@ from andaaz.cook_memory import CookMemory, Learned
 from andaaz.fill_habit import CHOICES as FILLS
 from andaaz.grams import FILL_NOT_SAID, SAME_FILL
 from andaaz.kitchen_set import Confirmation
+from andaaz.palm import PalmRatio
 from andaaz.recipe_info import SERVINGS_NOT_CLEAR, TITLE_NOT_CLEAR
 from andaaz.sensitive import NOT_A_YES
 from andaaz.servings import answered_servings
@@ -144,8 +145,9 @@ def cooks_tips(answers: Iterable[HerAnswer]) -> dict[str, str]:
 
 
 def learned_from(answers: Iterable[HerAnswer], recipe_id: str, dish_kind: str,
-                 lines: Iterable[Line]) -> Learned:
-    """What her answers here say about her other recipes. Only taps: typed words stay here."""
+                 lines: Iterable[Line], palms: tuple[tuple[str, PalmRatio], ...] = ()) -> Learned:
+    """What her answers here say about her other recipes. Only taps: typed words stay here.
+    palms: from utensil_links.taught."""
     answers = [given for given in answers if given.given]
     amounts = {(line.segment_id, line.ingredient): line.amount_text for line in lines}
     return Learned(
@@ -155,7 +157,7 @@ def learned_from(answers: Iterable[HerAnswer], recipe_id: str, dish_kind: str,
             and given.value not in NOT_A_YES and amounts.get((given.place, given.about))),
         fills=tuple(FillPick(recipe_id, given.about, Fill(given.value)) for given in answers
                     if given.kind == FILL_NOT_SAID and given.value in FILLS),
-        utensils=tuple(confirmations(answers, recipe_id)))
+        utensils=tuple(confirmations(answers, recipe_id)), palms=palms)
 
 
 def to_saved(answers: Mapping[str, HerAnswer]) -> dict:

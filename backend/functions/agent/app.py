@@ -24,6 +24,7 @@ from andaaz.question_plan import BY_MODEL
 from andaaz.recipe_items import RecipeSaver, read_current_meta
 from andaaz.review_store import SavedAnswer
 from andaaz.saved_parts import from_saved
+from andaaz.utensil_links import taught
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -130,7 +131,8 @@ class AgentRuns:
         raised = (*draft.questions, *draft.tips)
         start = review_store.SavedPlan(plan, now.cards, now.tips_asked, tuple(sorted(now.left_out)))
         stages.write_json(self.s3, self.bucket, store.draft_key(recipe_id), to_saved(draft))
-        learned = learned_from(now.answers.values(), recipe_id, toolbox.dish_kind, draft.lines)
+        learned = learned_from(now.answers.values(), recipe_id, toolbox.dish_kind, draft.lines,
+                               taught(draft.utensils, now.held))
         if learned != now.memory.learned.get(recipe_id, cook_memory.Learned()):
             cook_memory.learn(self.table, meta["cook_id"], recipe_id, learned, self._now().isoformat())
         self._make_saver().save_answered(
