@@ -35,6 +35,19 @@ export class Api {
   finish(recipeId) { return this._call("POST", `/recipes/${recipeId}/finish`); }
   retryPart(recipeId, number) { return this._call("POST", `/recipes/${recipeId}/parts/${number}/retry`); }
   leaveOutPart(recipeId, number) { return this._call("POST", `/recipes/${recipeId}/parts/${number}/leave-out`); }
+  // Her kitchen (S12a). Every one of these but claimCook needs the cook token as this Api's token.
+  claimCook(cookId) { return this._call("POST", `/cooks/${cookId}/claim`); }
+  kitchen(cookId) { return this._call("GET", `/cooks/${cookId}/utensils`); }
+  addUtensil(cookId, body) { return this._call("POST", `/cooks/${cookId}/utensils`, body); }
+  changeUtensil(cookId, id, body) { return this._call("POST", `/cooks/${cookId}/utensils/${id}`, body); }
+  removeUtensil(cookId, id) { return this._call("DELETE", `/cooks/${cookId}/utensils/${id}`); }
+  sendSize(cookId, id, result) { return this._call("POST", `/cooks/${cookId}/utensils/${id}/size`, result); }
+  weigh(cookId, id, body) { return this._call("POST", `/cooks/${cookId}/utensils/${id}/weighed`, body); }
+  photoLink(cookId, id) { return this._call("POST", `/cooks/${cookId}/utensils/${id}/photo`); }
+  photoDone(cookId, id, key) { return this._call("POST", `/cooks/${cookId}/utensils/${id}/photo/done`, { key }); }
+  dictionary(cookId) { return this._call("GET", `/cooks/${cookId}/dictionary`); }
+  saveWord(cookId, word, means) { return this._call("POST", `/cooks/${cookId}/dictionary`, { word, means }); }
+  forgetWord(cookId, word) { return this._call("POST", `/cooks/${cookId}/dictionary/forget`, { word }); }
   takeBackFinish(recipeId) { return this._call("DELETE", `/recipes/${recipeId}/finish`); }
 }
 

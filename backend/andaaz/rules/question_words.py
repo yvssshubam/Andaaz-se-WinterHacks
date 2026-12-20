@@ -111,8 +111,8 @@ WORDING = {
     # Which of her utensils, when her kitchen set has several of that kind (approved 2026-12-20)
     "which_utensil": (
         '"{amount}": यह किस बर्तन से नापा था?', '"{amount}": yeh kis bartan se naapa tha?'),
-    # The same, when her hand was measured in the video but left a doubt. WAITING FOR APPROVAL
-    # (S15 gate 2): no recipe has such a measurement before S14, so she cannot see these yet
+    # The same, when her hand was measured in the video but left a doubt. Approved
+    # 2026-12-20. No recipe has such a measurement before S14
     "which_utensil/nearest": (
         '"{amount}": वीडियो में यह बर्तन "{guess}" जितना बड़ा लग रहा है, पर पक्का नहीं। किससे नापा था?',
         ('"{amount}": video mein yeh bartan "{guess}" jitna bada lag raha hai, par pakka '
@@ -155,7 +155,7 @@ BUTTONS = {
     "smooth": ("मुलायम (बिना गाँठ)", "Mulayam (bina gaanth)"),
     "skip": ("छोड़ें", "Chhodein"),
 }
-# The last button when her hand was measured. WAITING FOR APPROVAL, with the three texts above
+# The last button when her hand was measured. Approved 2026-12-20
 ANOTHER_UTENSIL = ("कोई और बर्तन", "Koi aur bartan")
 # "Yahin theek hai": only where the question is whether a step is in the right place
 RIGHT_HERE = ("यहीं ठीक है", "Yahin theek hai")

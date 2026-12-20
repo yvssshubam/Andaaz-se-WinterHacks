@@ -46,6 +46,7 @@ function allStrings() {
   const found = [];
   for (const value of Object.values(S)) {
     if (typeof value === "function") found.push(value(3), value("a.mp4"), value(12), value({ part_number: 2 }.part_number));
+    else if (typeof value === "object") found.push(...Object.values(value));
     else found.push(value);
   }
   return found;
@@ -62,7 +63,6 @@ test("no Hindi string has a double space, a stray space at the ends or an em das
 
 test("the texts the user approved word for word are unchanged", () => {
   assert.equal(S.gateButton, "बर्तन सेट करें");
-  assert.equal(S.gateNote, "बर्तन सेट करना अभी बना नहीं है");
   assert.equal(S.sending, "भेज रहे हैं…");
   assert.equal(S.partNotSent(3), "हिस्सा 3 भेजा नहीं गया");
   assert.equal(S.discardPart(3), "हिस्सा 3 अभी भेजा नहीं गया है। इसे हटाने पर यह रिकॉर्डिंग मिट जाएगी। पहले भेजे गए हिस्से सुरक्षित रहेंगे। हटाया हुआ वापस नहीं आ सकता।");

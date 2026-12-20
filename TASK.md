@@ -35,7 +35,7 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | S09 | Recording in parts and uploads | Sonnet | medium | partial | Built and deployed; live runs 1 and 2 passed 2026-12-19. Left: the 12 minute split run and the phone checks (P5) |
 | S10 | Finish pipeline, join pass, phases and steps | Sonnet | medium | partial | Built on Opus 5.5. Steps 1 to 5 of 6 done locally (finish trigger, join, phases and steps, build and save; Groq behind settings, off by default). Not deployed. Step 6 done locally: the page calls the real API with the two new fields (`model`, `no_speech`, `model_setting`), but has never run against the deployed stack (tested against a fake server only). Left: deploy, a live run to `review`, the model comparison (you run it). Next: `docs/deploy-runbook.md`, then P7, then S17 |
 | S11 | The agent: prompt, tools, guardrails, question flow | Opus | medium | partial | Both gates approved 2026-12-20. Built: prompt, tools, guardrails, agent Lambda, answer route; off by default (`Agent=rules`). Left, all live: agent Lambda on AWS (runbook 2), one answer (6b), the real model (9, when the user turns it on) |
-| S15 | Palm-ratio maths and kitchen-set matching | Opus | high | partial | Gate 1 of 3 (maths on made-up hands) approved 2026-12-20. Gate 2 (matching and the agent tool) built, waiting for review. Gate 3: `docs/p6-checklist.md` and the photo harness, then your photos |
+| S15 | Palm-ratio maths and kitchen-set matching | Opus | high | partial | **Waits for your P6 photos: skip this row.** Gate 1 of 3 (maths on made-up hands) approved 2026-12-20. Gate 2 (matching and the agent tool) and gate 3 (`docs/p6-checklist.md` and the photo harness) approved the same day. All on synthetic data. Left: your P6 photos (send `report.txt`), then the allowances and tipped hands |
 | S17 | AR utensil capture (WebXR and OpenCV.js) | Opus | high | partial | **Paused until P7: skip this row.** Then gate 2. Gate 1 of 3: geometry core built, tested on made-up katoris only, waiting for review. Live capture not started; needs the P7 results. Sends nothing to the API until S12a |
 | S12a | Utensil setup, kitchen set, dictionary (storage and API) | Sonnet | medium | todo | Split from S12 on 2026-12-19. Takes the AR result from S17 |
 | S12b | Review screen, question card, publish, CLAUDE.md trim | Sonnet | medium | todo | Split from S12 on 2026-12-19 |
@@ -75,7 +75,7 @@ These come from A: "Build order and fallbacks" and the M: "Test plan" phone test
 - [ ] P3. **Do now.** Run `aws lambda get-account-settings --region ap-southeast-2` and note the concurrency limit. Ask for an increase if it is low. *(Before S01 deploys.)*
 - [ ] P4. **Do now.** One `hi-IN` Transcribe batch job by hand in Sydney on a 1 to 2 minute clip. *(Before S01 deploys.)*
 - [ ] P5. Phone test: a 10-minute recording in Chrome with the screen kept on. *(Before S09.)*
-- [ ] P6. Phone tests for palm-ratio photos: 3 katoris, the usual grip. *(After S15 gate 3, which writes the checklist. The S15 code does not wait for it.)*
+- [ ] P6. Phone tests for palm-ratio photos: 3 katoris, the usual grip. *(`docs/p6-checklist.md`: 55 photos, then mark and score them on the laptop. Send `local/p6/report.txt`.)*
 - [ ] P7. AR phone tests (step by step: `docs/p7-checklist.md`; S17 gate 2 is paused until P7 is done):
   - **Results not received yet** (2026-12-19: every field of the S17 message was blank). Needed before S17 gate 2.
   - Google Play Services for AR installs.

@@ -1,0 +1,4 @@
+# Only for tests/eval/p6_photos.py, in an environment of its own (docs/p6-checklist.md).
+# Keep mediapipe at 0.10.21: 0.10.35 and all 1.x versions looked at send usage numbers to Google.
+mediapipe==0.10.21
+pillow==13.0.0

@@ -596,3 +596,21 @@ Question priorities: 1 safety, 2 main amount, 3 blocking, 4 normal, 5 optional (
 - 11, 28, 30. Slow uplink not tried for real; minutes are the browser's claim until measured; resuming needs the same phone and browser.
 - 35. S10 step 1 fixes not run live. A run with a failed piece ends green: look at the `PART#` item.
 - **S11 gate 2, 2026-12-20:** the pytest command below: **2580 passed, 6 xfailed**. `ruff`: clean. Strands layer check: 41 packages, Linux x86_64, no problems. `node --test`: 117 of 117. `sam validate` not run (the user's step).
+
+## S15 gate 3: the P6 photo harness (2026-12-20, Opus 5.5)
+
+| Path | What it is |
+| --- | --- |
+| `docs/p6-checklist.md` | For the user: katoris, pen dots, 55 photos, names, marking, pass and fail |
+| `tests/eval/p6_photos.py` | `mark` (a window), `score` (MediaPipe, then `report.txt`), `drawn` (a trial without photos) |
+| `tests/eval/p6_score.py` | Pure Python: what is true, MediaPipe's errors, the report. Tested by `tests/unit/test_p6_score.py` |
+| `tests/eval/p6_drawn.py` | Draws hands that MediaPipe can find, with the truth |
+| `local/p6/` (ignored by git) | Its own environment, the hand model, photos, `hand.toml`, `marks.json`, `report.txt` |
+
+- **Why pen dots:** the file name gives the rim only. Three dots and a ruler give, for each photo, the palm's true width in the picture, its true angles and its true height above the rim, so each allowance is tested by itself.
+- **Three answers, not two:** within, OVER, or "not clear" when the ruler (1 mm) and the marks (0.5 percent of a palm) are not exact enough. A nearly flat hand is mostly "not clear" for angles, so the turned sets matter most.
+- **An offset that is the same in every photo is taken out** (pen dot on the skin, MediaPipe's point in the joint): it cancels in the app too.
+- **EXCEEDED** gives single photos and whole sets. Only a whole set breaks an allowance, because `palm.py` takes the middle of a set.
+- At least 8 rim marks: with 6, one wrong click moved the width by 8 percent unnoticed; with 8 and the 1 percent check, at most 0.3.
+- **MediaPipe versions** (Windows wheels searched for the reporting address): 0.10.21 and 0.10.30 have none, 0.10.35 and 1.5.0 do. 0.10.30 does not load on Windows. With 0.10.21 no network connection was seen while it ran.
+- The errors in the `drawn` report are about drawn sausages and say nothing about a hand.

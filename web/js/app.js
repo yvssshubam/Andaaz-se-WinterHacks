@@ -92,7 +92,7 @@ async function gate() {
   }
   if (count > 0) return home();
   const card = [h("h1", {}, S.gateTitle), h("p", {}, S.gateBody),
-    h("button", { type: "button", disabled: true }, S.gateButton), h("p", { class: "note" }, S.gateNote)];
+    h("a", { class: "button", href: "setup/index.html" }, S.gateButton)];
   // DEV-ONLY-BEGIN
   if (DEV_SKIP_KITCHEN) {
     const { addSkipLink } = await import("../dev/skip-kitchen.js");

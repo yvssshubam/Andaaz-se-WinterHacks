@@ -237,6 +237,10 @@ Resources:
                 - !Sub ${MediaBucket.Arn}/clips/*
                 - !Sub ${MediaBucket.Arn}/out/*
                 - !Sub ${MediaBucket.Arn}/drafts/*
+                - !Sub ${MediaBucket.Arn}/utensils/*  # her utensil pictures (S12a)
+            - Effect: Allow
+              Action: s3:GetObject  # only to see that a utensil picture arrived and how big it is
+              Resource: !Sub ${MediaBucket.Arn}/utensils/*
             - Effect: Allow
               Action: [s3:ListBucket, s3:ListBucketMultipartUploads]
               Resource: !GetAtt MediaBucket.Arn

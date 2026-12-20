@@ -1,7 +1,7 @@
 // Just enough of a browser to run web/js/app.js: a page, storage, a server and S3. No network.
 // Where it matters it is as strict as a real one: replaceChildren(null) writes the word "null".
 
-class FakeElement {
+export class FakeElement {
   constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.attributes = {}; }
   addEventListener(name, listener) { (this.listeners[name] ??= []).push(listener); }
   setAttribute(name, value) { this.attributes[name] = value; }

@@ -15,6 +15,21 @@ Routes (every one except the first and the kitchen-set count needs the edit toke
   POST   /recipes/{id}/answers             one answer on the review page: a tap, a typed answer or a skip
   GET    /cooks/{id}/kitchen-set           how many utensils she has set up (a count, nothing else)
 
+Her kitchen and dictionary (S12a). They come before her first recipe, so they use a cook token of
+her own: POST /cooks/{id}/claim hands it out once, and every route below needs it in x-edit-token.
+  POST   /cooks/{id}/claim                       the cook token, shown once
+  GET    /cooks/{id}/utensils                    her utensils, with every size in its state, and her links
+  POST   /cooks/{id}/utensils                    add one: kind, her names
+  POST   /cooks/{id}/utensils/{uid}              change its names (or its kind, while it has no size)
+  DELETE /cooks/{id}/utensils/{uid}              remove it
+  POST   /cooks/{id}/utensils/{uid}/size         the AR capture's result: becomes Approximate, a range
+  POST   /cooks/{id}/utensils/{uid}/weighed      one katori filled level, weighed (food, grams)
+  POST   /cooks/{id}/utensils/{uid}/photo        a link to PUT its picture to
+  POST   /cooks/{id}/utensils/{uid}/photo/done   the picture has arrived
+  GET    /cooks/{id}/dictionary                  her words for ingredients
+  POST   /cooks/{id}/dictionary                  save one: word, means
+  POST   /cooks/{id}/dictionary/forget           remove one: word
+
 Security notes:
   - The function URL has no IAM auth. The edit token is the access control.
   - Only the token's SHA-256 hash is stored. Tokens, hashes, upload ids and presigned
@@ -31,7 +46,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import boto3
-from andaaz import answers, auth, model_use, review_store, store
+from andaaz import answers, auth, kitchen_api, model_use, review_store, store
+from andaaz.cook_memory import read_memory
 from andaaz.finishing import (
     FinishNotStarted,
     FinishStarter,
@@ -111,6 +127,9 @@ def _iso_time(value) -> str:
 
 def _route_name(path: str) -> str:
     """Only the kind of route goes in the log: the path holds recipe and cook ids."""
+    if path.startswith("/cooks/"):
+        return next((word for word in ("kitchen-set", "claim", "dictionary", "forget", "size", "weighed",
+                                       "done", "photo", "utensils") if word in path.split("/")), "other")
     for word in ("kitchen-set", "resume", "complete", "last", "retry", "leave-out", "finish", "answers", "parts"):
         if path.endswith(word):
             return word
@@ -155,6 +174,8 @@ class Api:
         match = re.fullmatch(r"/cooks/([^/]+)/kitchen-set", path)
         if match and method == "GET":
             return self.kitchen_set(match.group(1))
+        if path.startswith("/cooks/"):
+            return self._cook_route(method, path, token, event)
         match = re.fullmatch(r"/recipes/([^/]+)", path)
         if match and method == "GET":
             return self.recipe_state(match.group(1), token)
@@ -185,6 +206,65 @@ class Api:
         if match and method == "POST":
             return self.answer(match.group(1), token, _read_json(event))
         raise ApiError(404, "not_found")
+
+    def _cook_route(self, method: str, path: str, token: str | None, event: dict) -> dict:
+        match = re.fullmatch(r"/cooks/([^/]+)/(claim|utensils|dictionary|dictionary/forget)", path)
+        match_one = re.fullmatch(r"/cooks/([^/]+)/utensils/([^/]+)(?:/(size|weighed|photo|photo/done))?", path)
+        if not (match or match_one):
+            raise ApiError(404, "not_found")
+        cook_id = (match or match_one).group(1)
+        if not COOK_ID_PATTERN.match(cook_id):
+            raise ApiError(400, "invalid_cook_id")
+        try:
+            if match and match.group(2) == "claim" and method == "POST":
+                return _response(201, {"cook_token": kitchen_api.claim_cook(self.table, cook_id, self._now().isoformat())})
+            kitchen_api.require_cook(self.table, cook_id, token)
+            if match:
+                return self._kitchen_and_words(method, match.group(2), cook_id, event)
+            return self._one_utensil(method, cook_id, match_one.group(2), match_one.group(3), event)
+        except kitchen_api.Refused as refused:
+            raise ApiError(refused.status, refused.code) from refused
+
+    def _kitchen_and_words(self, method: str, what: str, cook_id: str, event: dict) -> dict:
+        now = self._now().isoformat()
+        if what == "utensils" and method == "GET":
+            memory = read_memory(self.table, cook_id)
+            return _response(200, {"utensils": [kitchen_api.utensil_to_plain(u)
+                                                for u in kitchen_api.list_utensils(self.table, cook_id)],
+                                   "links": kitchen_api.link_states(memory)})
+        if what == "utensils" and method == "POST":
+            made = kitchen_api.add_utensil(self.table, cook_id, _read_json(event), now)
+            return _response(201, kitchen_api.utensil_to_plain(made))
+        if what == "dictionary" and method == "GET":
+            return _response(200, {"words": kitchen_api.list_dictionary(self.table, cook_id)})
+        if what == "dictionary" and method == "POST":
+            return _response(200, kitchen_api.save_word(self.table, cook_id, _read_json(event), now))
+        if what == "dictionary/forget" and method == "POST":
+            kitchen_api.forget_word(self.table, cook_id, _read_json(event).get("word"))
+            return _response(200, {"forgotten": True})
+        raise ApiError(404, "not_found")
+
+    def _one_utensil(self, method: str, cook_id: str, utensil_id: str, part: str | None, event: dict) -> dict:
+        table, bucket = self.table, self.settings.media_bucket
+        if part is None and method == "DELETE":
+            photo = kitchen_api.remove_utensil(table, cook_id, utensil_id)
+            if photo:
+                self.s3.delete_object(Bucket=bucket, Key=photo)
+            return _response(200, {"removed": True})
+        if method != "POST":
+            raise ApiError(404, "not_found")
+        body = _read_json(event)
+        if part is None:
+            done = kitchen_api.change_utensil(table, cook_id, utensil_id, body)
+        elif part == "size":
+            done = kitchen_api.set_ar_size(table, cook_id, utensil_id, body)
+        elif part == "weighed":
+            done = kitchen_api.weigh_one(table, cook_id, utensil_id, body)
+        elif part == "photo":
+            return _response(200, kitchen_api.photo_upload(table, self.s3, bucket, cook_id, utensil_id))
+        else:
+            done = kitchen_api.photo_done(table, self.s3, bucket, cook_id, utensil_id, body.get("key"))
+        return _response(200, kitchen_api.utensil_to_plain(done))
 
     def create_recipe(self, body: dict) -> dict:
         cook_id = body.get("cook_id") or secrets.token_hex(16)

@@ -4,6 +4,8 @@
 
 const COOK_KEY = "andaaz.cook";
 const RECIPE_KEY = "andaaz.recipe";
+const COOK_TOKEN_KEY = "andaaz.cook_token"; // her own secret for her kitchen set; handed out once
+const SETUP_WISH_KEY = "andaaz.setup_wish"; // a kind of utensil the review page asked her to set up
 const EARLIER_KEY = "andaaz.earlier"; // finished recordings, with the edit tokens nobody else has
 
 function randomHex(bytes) {
@@ -28,6 +30,15 @@ export class Session {
       this.storage.setItem(COOK_KEY, id);
     }
     return id;
+  }
+  cookToken() { return this.storage.getItem(COOK_TOKEN_KEY); }
+  saveCookToken(token) { this.storage.setItem(COOK_TOKEN_KEY, token); }
+  // The review page leaves this when she taps "another one"; the setup page reads it once.
+  askToSetUp(kind) { this.storage.setItem(SETUP_WISH_KEY, kind); }
+  takeSetupWish() {
+    const kind = this.storage.getItem(SETUP_WISH_KEY);
+    this.storage.removeItem(SETUP_WISH_KEY);
+    return kind;
   }
   recipe() {
     const raw = this.storage.getItem(RECIPE_KEY);
