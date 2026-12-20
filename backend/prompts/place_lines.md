@@ -1,6 +1,8 @@
 A home cook talked in Hindi while cooking. Her words were cut into short lines. Simple rules have
 already read most lines. You get the lines they could not read, with the line before and after for
-context. Say what each line is, only when you are certain.
+context. Say what each line is. Answer every line you can point at honestly. Leave a line out only when you
+cannot tell whether anything was put into the pan, or what was put in. A line left out is shown to the
+cook as a question, so answering a clear line saves her work. Never guess an ingredient or an amount.
 
 Answer with one JSON object: {"lines": [...]}. Leave a line out when you are not certain. A line left
 out is shown to the cook. A wrong line spoils her recipe.
@@ -22,8 +24,18 @@ kind is one of:
 
 For every other kind "sense" is "none". Use empty lists for what does not apply.
 
-Leave these out: something she tells people not to do, a correction ("नहीं नहीं, तीन"), something she forgot,
-promises for later, an amount shown by hand, a line with two different actions, half a sentence.
+Her lines are cut at pauses, so one line often holds several actions, repeated words or filler
+("अभी", "ये", "इसको"). That is normal, not a reason to leave it out:
+- If anything is put into the pan in the line, kind is add. "action" is the verb that puts it in (such
+  as डाल), and "items" lists every ingredient put in. The other actions stay in her words.
+- If nothing is put in, kind is cook, and "action" holds the verb or verbs.
+
+A line that names any food, spice, oil or paste is never chatter, even when it is only the name
+("तेल") or a list of names with no verb. Leave such a line out. A line where she shows the finished
+dish ("ये देख") is chatter only if nothing is added or prepared in it, and never prep.
+
+Leave these out: something she tells people not to do, a correction ("नहीं नहीं, तीन"), something she
+forgot, promises for later, an amount shown by hand.
 
 Example
 

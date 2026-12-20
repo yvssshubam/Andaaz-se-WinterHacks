@@ -14,6 +14,8 @@ Updated at the end of every session. A fresh session reads this after `CLAUDE.md
 - Tests: 3290 passed, 5 xfailed; node web tests pass.
 - S12b review screen and Publish button built (`web/js/review.js`), uploaded; **live run passed** (publish refused with required questions open, published after answering; test data deleted). Left: her clips on questions, which-utensil and context cards, `Draft.utensils`, CLAUDE.md trim, phone checks. Live-run issues: duplicate ingredient lines from her recap, stray empty quotes beside amount-less ingredients, unknown-ingredient naming not exercised live. The earlier '0 questions' for the smoke test was a script misread. Recipe 563fda34... (first smoke test, in review) is still stored. Tests now 3291 passed, 5 xfailed; 154 node tests.
 
+- 2026-12-20 late: user's live recording got mostly questions; both models returned nothing with the old `place_lines` prompt. New prompt and `ModelName=openai/gpt-oss-120b` deployed (3 of 9 lines placed on their saved segments, was 0). It now shares the agent's Groq limit. Long run-on segments are still asked. Also fixed by hand: a broken `UTENSIL#test1` record on cook `testcook0001` crashed the build step.
+
 ## Status at a glance
 
 | Done | Partial | Next up |
