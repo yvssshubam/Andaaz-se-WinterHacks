@@ -145,7 +145,7 @@ class Toolbox:
             "number": question.question_number, "type": question.kind, "line": question.segment_id,
             "asks": question.text, "must_be_asked": question.key in self.must_ask,
             "choices": list(question.choices), "guess": question.prefilled,
-            "buttons": [button.hindi for button in question.buttons],
+            "buttons": [button.text for button in question.buttons],
         }
 
     def get_segment(self, lines: list[str]) -> dict:

@@ -220,7 +220,7 @@ def _one_name(keys: list[str], food: tuple[int, ...]) -> bool:
 def water_guess(said: SaidSize) -> str:
     """Pre-fills "which food?" for a size in grams alone: 200 gram of water is 200 ml.
     Only her tap makes it ml."""
-    return f"{plain_number(said.stated)} ml पानी?"
+    return f"{plain_number(said.stated)} ml water?"
 
 
 def said_sizes(view: RecipeView) -> list[SaidSize]:

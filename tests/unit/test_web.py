@@ -125,7 +125,7 @@ def test_the_notice_is_in_every_way_into_recording_and_it_is_never_built_out(tmp
     for screen in ("function questions(", "function resumeCard(", "function finishedCard("):
         body = app.split(screen)[1].split("\nfunction ")[0].split("\nasync function ")[0]
         assert "modelCard()" in body, screen
-    assert "Groq" in files["js/strings.js"] and "सिडनी" in files["js/strings.js"]
+    assert "Groq" in files["js/strings.js"] and "AWS Sydney" in files["js/strings.js"]
     assert "modelNoticeFor" in files["js/notice.js"]
 
 

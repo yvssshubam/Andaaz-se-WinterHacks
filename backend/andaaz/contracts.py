@@ -376,8 +376,7 @@ class Button:
     """One answer she can tap. The value is for code only and is never shown."""
 
     value: str
-    hindi: str
-    hinglish: str
+    text: str
 
 
 def question_key(kind: str, place: str | None, about: str | None = None) -> str:
@@ -391,7 +390,7 @@ class Question:
     question_number: int
     kind: str
     segment_id: str | None
-    text: str  # Hindi, shown by default
+    text: str  # English, as she reads it
     choices: tuple[str, ...] = ()
     prefilled: str | None = None  # a guess, shown as one
     blocking: bool = False
@@ -400,7 +399,6 @@ class Question:
     skipped: bool = False
     # 1 safety, 2 blocking, 3 normal, 4 optional (view.Priority). S11 asks in this order.
     priority: int | None = None
-    hinglish: str | None = None
     buttons: tuple[Button, ...] = ()  # the choices, in words for her. With none, she types
     answer_to: str | None = None  # her answer is saved under this key (view.Issue)
     log_detail: str | None = None  # why it is asked, for logs only. Never shown
@@ -472,6 +470,18 @@ def to_plain(value):
     if isinstance(value, Fraction):
         return str(value)
     return value
+
+
+def current_question_shape(saved: dict) -> dict:
+    """A saved question or button from before the site became English: the Hindi text becomes
+    `text` and the Hinglish copy is dropped. New items are returned as they are."""
+    upgraded = dict(saved)
+    upgraded.pop("hinglish", None)
+    if "hindi" in upgraded:
+        upgraded["text"] = upgraded.pop("hindi")
+    if "buttons" in upgraded:
+        upgraded["buttons"] = [current_question_shape(button) for button in upgraded["buttons"]]
+    return upgraded
 
 
 def from_plain(shape, data):

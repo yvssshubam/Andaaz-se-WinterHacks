@@ -88,7 +88,7 @@ def test_open_issues_are_the_checkers_questions():
     first = found["questions"][0]
     assert first["type"] == "sensitive_amount" and first["must_be_asked"] and first["line"] == "P1S4"
     assert first["choices"] == ["chhoti chutki (a few grains)", "poori chutki"]
-    assert first["buttons"] == ["छोटी चुटकी (बस कुछ दाने)", "पूरी चुटकी"]
+    assert first["buttons"] == ["Small pinch (just a few grains)", "Full pinch"]
     assert [tip["type"] for tip in found["tips"]] == ["tip_how_long", "tip_how_much"]
 
 

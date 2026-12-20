@@ -196,7 +196,7 @@ def test_only_whole_words_match_and_man_is_not_maan():
 def test_grams_alone_pre_fill_water_and_give_no_grams():
     sentences = ("एक कटोरी मतलब 200 ग्राम", COOK_RICE)
     question, _ = check_recipe(labelled_recipe(*sentences)).questions  # and level or heaped
-    assert (question.rule, question.suggested_words) == ("size_needs_a_food", "200 ml पानी?")
+    assert (question.rule, question.suggested_words) == ("size_needs_a_food", "200 ml water?")
     assert rice_grams(*sentences) == NoGrams(Why.UTENSIL)
 
 
@@ -239,7 +239,7 @@ def test_rice_in_her_katori_counts_for_rice_only():
 ])
 def test_grams_with_no_food_are_never_quietly_ml(sentence):
     question, _ = check_recipe(labelled_recipe(sentence, COOK_RICE)).questions  # and level or heaped
-    assert (question.rule, question.suggested_words) == ("size_needs_a_food", "200 ml पानी?")
+    assert (question.rule, question.suggested_words) == ("size_needs_a_food", "200 ml water?")
     (said,) = said_sizes(RecipeView(labelled_recipe(sentence)))
     assert (said.size.measure, said.food) == ("gram", None)
     assert rice_grams(sentence, COOK_RICE) == NoGrams(Why.UTENSIL)
@@ -306,7 +306,7 @@ def test_anything_else_goes_to_her(sentence):
 def test_the_fourth_shape_in_grams_alone_is_still_a_question():
     sentence = "एक कटोरी 200 ग्राम की होती है"
     question, _ = check_recipe(labelled_recipe(sentence, COOK_RICE)).questions
-    assert (question.rule, question.suggested_words) == ("size_needs_a_food", "200 ml पानी?")
+    assert (question.rule, question.suggested_words) == ("size_needs_a_food", "200 ml water?")
     assert rice_grams(sentence, COOK_RICE) == NoGrams(Why.UTENSIL)
 
 

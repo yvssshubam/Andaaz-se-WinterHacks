@@ -1,11 +1,11 @@
-"""Every question has Hindi and Hinglish wording, and none shows an internal name (issue 23)."""
+"""Every question has one English wording, and none shows an internal name (issue 23)."""
 
 import ast
 import re
 from pathlib import Path
 
 import pytest
-from andaaz import amount_answers, contracts, fill_habit, sensitive, texture
+from andaaz import amount_answers, answers, contracts, fill_habit, sensitive, texture
 from andaaz.checker import check_recipe
 from andaaz.checker.report import _from_finding, recipe_state_issues
 from andaaz.checker.view import Level
@@ -15,6 +15,7 @@ from andaaz.lines import build_lines
 from andaaz.rules.fill_factors import SHAPE_OF_UNIT
 from andaaz.rules.number_words import UNITS
 from andaaz.rules.question_words import (
+    ANOTHER_UTENSIL,
     BUTTONS,
     RIGHT_HERE,
     UTENSILS,
@@ -33,7 +34,7 @@ BACKEND = Path(__file__).parents[2] / "backend" / "andaaz"
 NAMED = {"FILL_NOT_SAID": "fill_not_said", "SAME_FILL": "same_fill_as_her_size",
          "TITLE_NOT_CLEAR": "title_not_clear", "SERVINGS_NOT_CLEAR": "servings_not_clear",
          "WHICH_UTENSIL": "which_utensil"}
-LATIN = re.compile(r"[A-Za-z]")
+DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 INTERNAL = re.compile(r"P\d+S\d+|\b\w+_\w+\b|\bPan [A-Z]\b|\{|\}")
 
 
@@ -74,34 +75,28 @@ def test_a_question_type_without_wording_cannot_be_asked():
 
 
 @pytest.mark.parametrize("key", WORDING)
-def test_the_hindi_is_hindi_and_the_hinglish_is_latin(key):
-    hindi, hinglish = WORDING[key]
-    fields = re.compile(r"\{\w+\}")
-    assert hindi and hinglish
-    assert not LATIN.search(fields.sub("", hindi))
-    assert not re.search(r"[\u0900-\u097F]", fields.sub("", hinglish))
-    assert sorted(fields.findall(hindi)) == sorted(fields.findall(hinglish))
+def test_the_wording_is_english_and_only_her_words_fill_the_gaps(key):
+    assert WORDING[key] and not DEVANAGARI.search(WORDING[key])
+    assert "\u2014" not in WORDING[key] and "  " not in WORDING[key]
 
 
 def test_every_fixed_choice_has_a_button():
     choices = {*texture.AISE_CHOICES, *fill_habit.CHOICES, sensitive.YES, sensitive.CHANGE_IT,
                *amount_answers.DID_YOU_SAY_THIS, "haan", "nahi", "yes", "no", "chhoti chutki (a few grains)", "poori chutki"}
     assert choices == set(BUTTONS)
-    for hindi, hinglish in BUTTONS.values():
-        assert hindi and not LATIN.search(hindi)
-        assert hinglish and not re.search(r"[\u0900-\u097F]", hinglish)
+    for text in BUTTONS.values():
+        assert text and not DEVANAGARI.search(text)
 
 
 def test_the_approved_buttons():
-    assert [BUTTONS[c][0] for c in texture.AISE_CHOICES] == [
-        "नरम", "कुरकुरा", "गाढ़ा", "पतला", "मुलायम (बिना गाँठ)", "छोड़ें"]
-    assert [BUTTONS[c][0] for c in fill_habit.CHOICES] == ["किनारे तक बराबर", "ऊपर तक ढेर लगाकर"]
+    assert [BUTTONS[c] for c in texture.AISE_CHOICES] == [
+        "Soft", "Crisp", "Thick", "Thin", "Smooth (no lumps)", "Skip"]
+    assert [BUTTONS[c] for c in fill_habit.CHOICES] == ["Level with the rim", "Heaped up high"]
 
 
 def test_soft_and_smooth_are_two_buttons():
-    assert BUTTONS["soft"] == ("नरम", "Naram")
-    assert BUTTONS["smooth"] == ("मुलायम (बिना गाँठ)", "Mulayam (bina gaanth)")
-    assert "स्मूद" not in str([*BUTTONS.values(), *WORDING.values()])
+    assert BUTTONS["soft"] == "Soft"
+    assert BUTTONS["smooth"] == "Smooth (no lumps)"
 
 
 def test_her_spoken_mulayam_is_still_soft():
@@ -114,35 +109,25 @@ def test_her_spoken_mulayam_is_still_soft():
     assert part.labels[0].texture_family.value == "soft"
 
 
-BLAME = re.compile(r"ग़?गलत|गलती|ग़लत|भूल|galat|galti|bhool|mistake|wrong", re.IGNORECASE)
+BLAME = re.compile(r"mistake|wrong|error|your fault|incorrect", re.IGNORECASE)
 
 
 def test_no_wording_says_she_made_a_mistake():
-    for pair in [*WORDING.values(), *BUTTONS.values()]:
-        assert not any(BLAME.search(text) for text in pair), pair
+    for text in [*WORDING.values(), *BUTTONS.values()]:
+        assert not BLAME.search(text), text
 
 
 # Her utensils, with the grammar of each
 
-@pytest.mark.parametrize("said, this, inside", [
-    ("गिलास", "आपका यह गिलास?", "आपके इसी गिलास में"),
-    ("कटोरी", "आपकी यह कटोरी?", "आपकी इसी कटोरी में"),
-    ("कप", "आपका यह कप?", "आपके इसी कप में"),
-    ("चम्मच", "आपका यह चम्मच?", "आपके इसी चम्मच में"),
-    ("कटोरियां", "आपकी यह कटोरी?", "आपकी इसी कटोरी में"),  # "do katoriyan", one of them
-    ("कटोरा", "आपका यह कटोरा?", "आपके इसी कटोरे में"),
-    ("चमचे", "आपका यह चमचा?", "आपके इसी चमचे में"),
-    ("कलछी", "आपकी यह कलछी?", "आपकी इसी कलछी में"),
+@pytest.mark.parametrize("said, name", [
+    ("गिलास", "glass"), ("कटोरी", "katori"), ("कप", "cup"), ("चम्मच", "spoon (chammach)"),
+    ("कटोरियां", "katori"),  # "do katoriyan", one of them
+    ("कटोरा", "katora (large bowl)"), ("चमचे", "spoon (chamcha)"), ("कलछी", "ladle (karchi)"),
+    ("glass", "glass"), ("katori", "katori"),
 ])
-def test_her_utensil_has_the_right_grammar(said, this, inside):
-    assert (this_utensil(said)[0], in_this_utensil(said)[0]) == (this, inside)
-
-
-def test_the_utensils_in_hinglish():
-    assert (this_utensil("glass")[1], in_this_utensil("glass")[1]) == (
-        "Aapka yeh gilaas?", "Aapke isi gilaas mein")
-    assert (this_utensil("katori")[1], in_this_utensil("katori")[1]) == (
-        "Aapki yeh katori?", "Aapki isi katori mein")
+def test_her_utensil_is_named_in_english(said, name):
+    assert this_utensil(said) == f"Is this your {name}?"
+    assert in_this_utensil(said) == f"in your {name}"
 
 
 def test_every_utensil_word_has_its_grammar():
@@ -154,8 +139,7 @@ def test_every_utensil_word_has_its_grammar():
 def shown_words(question):
     """All she can see of one question. A pre-fill that matches a button shows its words."""
     buttons = {button.value: button for button in question.buttons}
-    texts = [question.message, question.hinglish]
-    texts += [text for button in question.buttons for text in (button.hindi, button.hinglish)]
+    texts = [question.message, *(button.text for button in question.buttons)]
     if question.suggested_words and question.suggested_words not in buttons:
         texts.append(question.suggested_words)
     return texts
@@ -190,15 +174,14 @@ ASKS = {
 
 
 @pytest.mark.parametrize("kind", ASKS)
-def test_a_real_question_is_plain_hindi_with_no_internal_name(kind):
+def test_a_real_question_is_plain_english_with_no_internal_name(kind):
     questions = questions_of(*ASKS[kind])
     assert kind in {q.rule for q in questions}
     for question in questions:
         for text in shown_words(question):
             assert text and not INTERNAL.search(text), text
             assert question.rule not in text
-        assert not LATIN.search(question.message), question.message
-        assert all(not LATIN.search(button.hindi) for button in question.buttons)
+        assert not DEVANAGARI.search(WORDING[question.rule]), question.rule
         assert [button.value for button in question.buttons] == list(question.choices)
         assert question.log_detail  # the reason is kept, in its own field
 
@@ -226,9 +209,7 @@ def test_an_unnamed_pan_left_over_has_no_letter():
     parts = labelled_recipe("काजू डालो", "कुकर में दाल डालो", "कुकर में नमक डालो", "कुकर में पानी डालो")
     (question,) = [q for q in check_recipe(parts).questions if q.rule == "pan_left_over"]
     assert question.message == \
-        'आपने "काजू डालो" कहा। उस बर्तन में जो था (काजू), उसका क्या किया?'
-    assert question.hinglish == \
-        'Aapne "काजू डालो" kaha. Us bartan mein jo tha (काजू), uska kya kiya?'
+        'You said "काजू डालो". What did you do with what was in that pan (काजू)?'
 
 
 def which_pan(video, *sentences_and_labels):
@@ -250,9 +231,9 @@ COOKER = add("कुकर में दाल डालो", 3, vessel_words=[1
 
 def test_a_pan_she_never_named_is_shown_by_her_own_sentence():
     question = which_pan({"P1S3": "A"}, add("काजू डालो", 1), COOKER, add("नमक डालो", 1))
-    assert question.message == "नमक: इसे किस बर्तन में डाला था?"
-    assert {b.value: (b.hindi, b.hinglish) for b in question.buttons} == {
-        "A": ('"काजू डालो" (काजू)',) * 2, "B": ("कुकर (दाल)",) * 2}
+    assert question.message == "नमक: which pan was this added to?"
+    assert {b.value: b.text for b in question.buttons} == {
+        "A": '"काजू डालो" (काजू)', "B": "कुकर (दाल)"}
 
 
 def test_contents_that_are_only_assumed_are_not_shown():
@@ -262,7 +243,7 @@ def test_contents_that_are_only_assumed_are_not_shown():
     view = RecipeView([part_of(add("काजू डालो", 1), COOKER, add("लहसुन डालो", 1))])
     kitchen = work_out(view).kitchen
     assert (kitchen.assignments["P1S3"].assumed, kitchen.contents("B")) == (True, ["दाल", "लहसुन"])
-    shown = {b.value: b.hindi for b in question.buttons}
+    shown = {b.value: b.text for b in question.buttons}
     assert shown == {"A": '"काजू डालो" (काजू)', "B": "कुकर (दाल)"}  # no लहसुन
 
 
@@ -278,7 +259,7 @@ def test_pans_that_read_the_same_have_no_buttons_so_she_types():
     tracker.state.assignments["P1S2"] = Assignment("P1S2", "B", ("thread",), assumed=True)
     assert tracker._pan_buttons(("B",)) == ()  # no sentence that is surely about it
     tracker.pans["B"].her_words = "तवा"
-    assert [b.hindi for b in tracker._pan_buttons(("A", "B"))] == ['"काजू डालो"', "तवा"]
+    assert [b.text for b in tracker._pan_buttons(("A", "B"))] == ['"काजू डालो"', "तवा"]
 
 
 def test_an_unnamed_garnish_pan_is_shown_by_her_own_sentence():
@@ -288,53 +269,47 @@ def test_an_unnamed_garnish_pan_is_shown_by_her_own_sentence():
         add("दाल को दस मिनट पकाओ", 1, vessel_event="none", action_words=[5]))])
     (question,) = [i for i in recipe_state_issues(view, work_out(view)) if i.rule == "role_mismatch"]
     assert question.message == \
-        '"काजू भून लो गार्निश के लिए": यह गार्निश के लिए है, या पकाते समय डालना है?'
+        '"काजू भून लो गार्निश के लिए": is this a garnish, or added while cooking?'
 
 
-ORDER_WORDS = re.compile(r"पहला|पहले बर्तन|दूसरा|दूसरे|तीसर|pehla|pehle bartan|doosr|teesr")
+ORDER_WORDS = re.compile(r"first pan|second pan|third pan|fourth pan|pehla|doosr|teesr", re.IGNORECASE)
 
 
 def test_no_wording_names_or_numbers_a_pan_for_her():
-    for pair in [*WORDING.values(), *BUTTONS.values()]:
-        assert not any(ORDER_WORDS.search(text) for text in pair), pair
+    for text in [*WORDING.values(), *BUTTONS.values()]:
+        assert not ORDER_WORDS.search(text), text
 
 
 def test_right_here_is_only_for_is_this_step_placed_right():
     view = RecipeView(labelled_recipe("कुकर में घी डालो", "प्याज डालो", "जीरा डालो"))
     for kind, words in WORDING.items():
-        assert ("यहीं ठीक है" in words[0]) == (kind == "move_needs_answer/after_step")
+        assert ("fine where it is" in words) == (kind == "move_needs_answer/after_step")
     for kind in ("move_needs_answer", "forgot_where", "when_added", "recap_only", "prep_never_added"):
         issue = _from_finding(view, ask(kind, "P1S3", "why", ingredient="जीरा",
                                         choices=("P1S1", "P1S3")))
         first, last = issue.buttons
-        assert (first.hindi, last.value) == ("कुकर में घी डालो", "P1S3")
-        shown = (last.hindi, last.hinglish)
-        assert shown == (RIGHT_HERE if kind == "move_needs_answer" else ("जीरा डालो",) * 2)
+        assert (first.text, last.value) == ("कुकर में घी डालो", "P1S3")
+        assert last.text == (RIGHT_HERE if kind == "move_needs_answer" else "जीरा डालो")
 
 
 def test_the_approved_text_of_the_pulao_questions():
     parts = parts_from("labels_part01", raw_labels("labels_part01"))
-    asked = {q.rule: (q.message, q.hinglish) for q in check_recipe(parts).questions}
-    assert asked["move_needs_answer"] == (
-        'जीरा: इसे "घी गरम होने दो" के बाद डालना था, या यहीं ठीक है?',
-        'जीरा: ise "घी गरम होने दो" ke baad daalna tha, ya yahin theek hai?')
-    assert asked["misheard_amount"][0] == \
-        'ठीक से सुनाई नहीं दिया। क्या आपने "साढ़े तीन कटोरी" कहा था?'
-    assert asked["recap_only"] == ("मटर: इसे कब डाला था?", "मटर: ise kab daala tha?")
+    asked = {q.rule: q.message for q in check_recipe(parts).questions}
+    assert asked["move_needs_answer"] == \
+        'जीरा: should this be added after "घी गरम होने दो", or is it fine where it is?'
+    assert asked["misheard_amount"] == 'We could not hear this clearly. Did you say "साढ़े तीन कटोरी"?'
+    assert asked["recap_only"] == "मटर: when was this added?"
 
 
 def test_forgetting_without_a_place_uses_the_approved_wording():
-    assert wording("forgot_where", thing="जीरा") == (
-        "जीरा: इसे कब डालना था?", "जीरा: ise kab daalna tha?")
+    assert wording("forgot_where", thing="जीरा") == "जीरा: when should this have been added?"
 
 
-def test_a_masculine_utensil_keeps_the_grammar():
+def test_a_masculine_utensil_keeps_its_name():
     (question,) = [q for q in questions_of("एक गिलास चावल मतलब 200 ग्राम", "कुकर में दो गिलास चावल डालो")
                    if q.rule == "same_fill_as_her_size"]
     assert question.message == \
-        '"दो गिलास": आपके इसी गिलास में, उतना ही भरकर जितने में 200 ग्राम आता है?'
-    assert question.hinglish == \
-        '"दो गिलास": Aapke isi gilaas mein, utna hi bharkar jitne mein 200 gram aata hai?'
+        '"दो गिलास": in your glass, filled the same as when it held 200 g?'
 
 
 def test_a_misheard_pinch_is_asked_with_the_likely_word():
@@ -343,14 +318,38 @@ def test_a_misheard_pinch_is_asked_with_the_likely_word():
     assert '"एक चुटकी"' in question.message
 
 
-def test_both_languages_and_the_log_detail_are_stored():
+def test_one_text_and_the_log_detail_are_stored():
     (question,) = [q for q in questions_of("कुकर गरम करो", "35 कटोरी पानी डालो")
                    if q.rule == "misheard_amount"]
     stored = to_plain(question)
-    assert stored["message"] and stored["hinglish"]
+    assert stored["message"] and "hinglish" not in stored
     assert "likely_misheard_half" in stored["log_detail"]
-    assert stored["buttons"][0] == {"value": "haan, yahi kaha tha", "hindi": "हाँ, यही कहा था",
-                                    "hinglish": "Haan, yahi kaha tha"}
+    assert stored["buttons"][0] == {"value": "haan, yahi kaha tha", "text": "Yes, that is what I said"}
     assert stored["answer_to"] == "P1S2/1"
     fields = {field.name for field in contracts.dataclasses.fields(contracts.Question)}
-    assert {"text", "hinglish", "buttons", "log_detail", "answer_to"} <= fields
+    assert {"text", "buttons", "log_detail", "answer_to"} <= fields and "hinglish" not in fields
+    assert {f.name for f in contracts.dataclasses.fields(contracts.Button)} == {"value", "text"}
+
+
+def test_an_old_saved_question_is_read_as_one_text():
+    old = {"text": "कितनी मात्रा थी?", "hinglish": "kitni matra thi?",
+           "buttons": [{"value": "haan", "hindi": "हाँ", "hinglish": "Haan"}]}
+    assert contracts.current_question_shape(old) == {
+        "text": "कितनी मात्रा थी?", "buttons": [{"value": "haan", "text": "हाँ"}]}
+    new = {"text": "Yes", "buttons": [{"value": "haan", "text": "Yes"}]}
+    assert contracts.current_question_shape(new) == new
+
+
+@pytest.mark.parametrize("word", ["haan", "हाँ", "yes", "nahi", "नहीं", "no"])
+def test_hindi_hinglish_and_english_yes_and_no_are_still_understood(word):
+    from andaaz.text import match_key
+    assert match_key(word) in amount_answers.YES_NO_WORDS
+    question = contracts.Question(1, "promise_kept", "P1S2", "", choices=("haan", "nahi"))
+    given = answers.answer(question, typed=word)
+    assert (given.value, given.typed) == (word, True)
+
+
+def test_nothing_she_is_shown_holds_devanagari_except_her_own_words():
+    for text in [*WORDING.values(), *BUTTONS.values(), RIGHT_HERE, ANOTHER_UTENSIL,
+                 *(this_utensil(word) for word in ("katori", "glass")), in_this_utensil("katori")]:
+        assert not DEVANAGARI.search(text), text

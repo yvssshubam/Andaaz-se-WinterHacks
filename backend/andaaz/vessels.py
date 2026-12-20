@@ -609,7 +609,7 @@ class _Tracker:
             shown[letter] = name + self._known_contents(letter)
         if len(set(shown.values())) < len(shown):
             return ()
-        return tuple(Button(letter, text, text) for letter, text in shown.items())
+        return tuple(Button(letter, text) for letter, text in shown.items())
 
     def _last_line(self, letter: str) -> str:
         lines = [full_id for full_id, assignment in self.state.assignments.items()

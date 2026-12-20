@@ -22,7 +22,7 @@ def people(*sentences, **settings):
 
 
 def choices(question):
-    return [button.hindi for button in question.buttons]
+    return [button.text for button in question.buttons]
 
 
 def label_type(sentence):
@@ -251,7 +251,7 @@ def test_nothing_is_made_up_when_she_names_no_dish(sentence):
     assert found.title is None
     question = found.title_question
     assert (question.suggested_words, question.choices, question.segment_id) == (None, (), None)
-    assert question.message == "इस रेसिपी का नाम क्या रखें?"
+    assert question.message == "What should this recipe be called?"
 
 
 def test_she_can_type_a_title():

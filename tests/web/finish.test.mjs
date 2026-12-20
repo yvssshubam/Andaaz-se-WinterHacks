@@ -102,7 +102,7 @@ test("a finished recording is not called unfinished, and a new one can be starte
   const phone = await uploaded();
   await phone.tap(S.finish);
   await phone.visit();
-  assert.ok(!phone.text.includes("अधूरी"), phone.text);
+  assert.ok(!phone.text.includes("unfinished"), phone.text);
   await phone.tap(S.homeUpload);
   await phone.tap(S.next);
   const earlier = JSON.parse(phone.saved.get("andaaz.earlier"));

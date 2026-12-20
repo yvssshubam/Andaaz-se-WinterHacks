@@ -331,8 +331,8 @@ def test_an_ingredient_added_twice_without_a_transfer_is_caught():
 
 # The pan count is shown only when every pan is named in her words
 
-COUNT = "इस रेसिपी में 4 बर्तन हैं। क्या हर स्टेप सही बर्तन में है?"
-NO_COUNT = "क्या हर स्टेप सही बर्तन में है?"
+COUNT = "This recipe has 4 pans. Is every step in the right pan?"
+NO_COUNT = "Is every step in the right pan?"
 
 
 def count_question(*steps):
@@ -357,9 +357,8 @@ def test_every_pan_named_shows_the_count():
 
 def test_one_unnamed_pan_shows_no_count():
     question = count_question(step("kaju daalo", items=[[1]]), *FOUR_NAMED[:3])
-    assert (question.message, question.hinglish) == (
-        NO_COUNT, "Kya har step sahi bartan mein hai?")
-    assert not any(ch.isdigit() for ch in question.message + question.hinglish)
+    assert question.message == NO_COUNT == "Is every step in the right pan?"
+    assert not any(ch.isdigit() for ch in question.message)
 
 
 def test_an_assumed_pan_identity_shows_no_count():

@@ -24,7 +24,7 @@ Permanent instructions for every Claude Code session on this repo. Keep this fil
 
 ## 2. What Andaaz Se is
 
-A website (Android Chrome first, nothing to install) that turns a home cook's Hindi or Hinglish cooking recording into a recipe card another person can cook. Her amounts are kept exactly in her own units ("paune do katori"). Grams are an optional, always-approximate upgrade, shown only where the utensil's size is known: from an AR capture at utensil setup, from her own words, from her answer to a question, or from her hand in her videos measured against a katori whose size is already known.
+A website in English (Android Chrome first, nothing to install) that turns a home cook's Hindi or Hinglish cooking recording into an English recipe card another person can cook. Only the recording is in Hindi or Hinglish: every screen, question and button, and the recipe the app writes, is in English. Her own words stay exactly as she said them (quoted amounts, the her-words toggle, her clips). Her amounts are kept in her own units ("paune do katori" is shown as "1 3/4 katori", with her words beside it). Grams are an optional, always-approximate upgrade, shown only where the utensil's size is known: from an AR capture at utensil setup, from her own words, from her answer to a question, or from her hand in her videos measured against a katori whose size is already known.
 
 Design sources (do not read whole; see protocol step 3):
 - `docs/design/measuring-design.md`: wins on product logic.
@@ -144,7 +144,8 @@ docs/design/             the two design docs (read by section only)
 - Every rule from section 5 gets at least one unit test. Checker changes need the planted-error suite to stay at 100%.
 - Unit tests never call AWS. They use fixtures. Live AWS checks go in `scripts/` and are run on purpose.
 - No AWS keys in the browser. One IAM role per Lambda with least privilege.
-- UI copy for the cook is short, in Hindi or Hinglish where the design shows it, and never shows a number she did not give unless it is marked approximate.
+- All text the cook sees is plain English, short, and lives in one place per side (`web/js/strings.js`, `backend/andaaz/rules/question_words.py`). It never shows a number she did not give unless it is marked approximate. Her own words are quoted, never translated. The tables in `rules/` that recognise her speech stay in Hindi and Hinglish.
+- The English of a recipe comes from code first (tables for ingredients, units, numbers and cues). A model may only write the step sentences, and the checker must prove the sentence added no ingredient, amount, action, time or condition (rule 3). If the model fails or the proof fails, the step shows English ingredients and amounts with her sentence quoted. A recipe never fails because of the translation.
 - Whenever a model is on, the site tells her before she records or uploads that her spoken and typed words (never her audio or video) are sent to Groq outside AWS Sydney. This notice is never removed.
 
 ## 9. Using Claude Code efficiently (Claude Pro plan)

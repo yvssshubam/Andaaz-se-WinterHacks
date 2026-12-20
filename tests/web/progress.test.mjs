@@ -52,7 +52,7 @@ test("the notice is there whenever a model is on, and says what leaves and what 
   assert.equal(modelNoticeFor("on"), S.modelNotice);
   assert.equal(modelNoticeFor("off"), null);
   for (const unsure of [null, undefined, "", "maybe", "ON", 1]) assert.equal(modelNoticeFor(unsure), S.modelNotice, String(unsure));
-  for (const word of ["बोली हुई", "लिखी हुई", "Groq", "सिडनी", "आवाज़", "वीडियो", "कभी नहीं"]) assert.ok(S.modelNotice.includes(word), word);
+  for (const word of ["spoken and typed words", "Groq", "outside AWS Sydney", "voice and video", "never sent"]) assert.ok(S.modelNotice.includes(word), word);
 });
 
 test("a new recording or upload cannot start without the notice in front of it", async () => {
@@ -90,7 +90,7 @@ test("going on with an unfinished recording shows it too", async () => {
   assert.ok(await phone.until(() => phone.recipe.parts[0]?.upload_complete));
   phone.recipe.whole = false;
   await phone.visit();
-  assert.ok(phone.text.includes("अधूरी") && phone.text.includes(S.modelNotice), phone.text);
+  assert.ok(phone.text.includes("unfinished") && phone.text.includes(S.modelNotice), phone.text);
 });
 
 // ---- after Finish ----
@@ -208,7 +208,7 @@ for (const [index, parts] of failedStates.entries()) {
     const phone = await finished({ status: "recording" }, parts);
     assert.equal(phone.button(S.remove), null, phone.text);
     assert.ok(phone.button(S.removeAll));
-    assert.ok(S.removeAll.includes("पूरी रिकॉर्डिंग"));
+    assert.ok(S.removeAll.includes("whole recording"));
     const failedCard = phone.root.find((e) => e.attributes?.class === "card" && e.textContent.includes(S.partFailed(1)));
     assert.equal(failedCard.find((e) => e.tag === "button" && [S.remove, S.removeAll].includes(e.textContent)), null);
   });
@@ -218,7 +218,7 @@ test("the button that removes the whole recording asks first and says it cannot 
   const phone = await finished({ status: "recording" }, failedStates[0]);
   await phone.tap(S.removeAll);
   assert.equal(phone.count("DELETE /recipes/ID"), 0); // nothing yet
-  assert.ok(phone.text.includes(S.discardAllTitle) && phone.text.includes("सारे हिस्से") && phone.text.includes("वापस नहीं आ सकता"), phone.text);
+  assert.ok(phone.text.includes(S.discardAllTitle) && phone.text.includes("Every part") && phone.text.includes("cannot be undone"), phone.text);
   assert.ok(phone.button(S.keep));
   await phone.tap(S.keep);
   assert.equal(phone.count("DELETE /recipes/ID"), 0);

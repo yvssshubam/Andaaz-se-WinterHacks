@@ -133,11 +133,11 @@ def questions(view: RecipeView, lines: Sequence[Line], groups: Iterable[Group],
         if not vessels or None in names or len(set(names)) < len(names):
             continue
         first = by_number[one.line_numbers[0]]
-        buttons = [Button(vessel.vessel_id, name, name)
+        buttons = [Button(vessel.vessel_id, name)
                    for vessel, name in zip(vessels, names, strict=True)]
         variant, words = _why_asked(one)
         if one.palm:
-            buttons.append(Button(ANOTHER_ONE, *ANOTHER_UTENSIL))
+            buttons.append(Button(ANOTHER_ONE, ANOTHER_UTENSIL))
         issue = view.issue(
             WHICH_UTENSIL, Level.QUESTION, first.segment_id, f"which of her {one.unit}s?",
             first.amount.positions, one.link.vessel.vessel_id if one.link.vessel else None,

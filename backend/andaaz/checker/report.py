@@ -221,9 +221,8 @@ def _buttons(view: RecipeView, finding: Finding) -> tuple[Button, ...]:
     if finding.buttons or not set(finding.choices) <= set(view.segments):
         return finding.buttons
     return tuple(
-        Button(step, *(RIGHT_HERE if step == finding.segment_id
-                       and finding.kind in ASKS_IF_PLACED_RIGHT
-                       else (view.segments[step].text,) * 2))
+        Button(step, RIGHT_HERE if step == finding.segment_id
+               and finding.kind in ASKS_IF_PLACED_RIGHT else view.segments[step].text)
         for step in finding.choices)
 
 

@@ -14,8 +14,7 @@ from andaaz.state import work_out
 from andaaz.view import Priority, RecipeView
 from checker_helpers import labelled_recipe, part_of
 
-YES_NO_BUTTONS = [("हाँ, यही कहा था", "Haan, yahi kaha tha"),
-                  ("नहीं, कुछ और कहा था", "Nahi, kuchh aur kaha tha")]
+YES_NO_BUTTONS = ["Yes, that is what I said", "No, I said something else"]
 WATER = ("कुकर गरम करो", "35 कटोरी पानी डालो")
 
 
@@ -64,7 +63,7 @@ def test_did_you_say_this_has_the_two_approved_buttons(parts, key, segment_id):
     (question,) = about_the_amount(parts)
     assert question.answer_to == key
     assert question.choices == (SAID_IT, NOT_THIS)
-    assert [(b.hindi, b.hinglish) for b in question.buttons] == YES_NO_BUTTONS
+    assert [b.text for b in question.buttons] == YES_NO_BUTTONS
     assert question.blocking
 
 
@@ -72,7 +71,7 @@ def test_did_you_say_this_has_the_two_approved_buttons(parts, key, segment_id):
 def test_a_no_asks_for_the_real_amount_with_her_clip(parts, key, segment_id):
     """Never a line with no amount and no open question."""
     (question,) = about_the_amount(parts, amount_answers={key: NOT_THIS})
-    assert "कितनी मात्रा थी?" in question.message
+    assert "how much was it?" in question.message
     assert (question.choices, question.buttons) == ((), ())  # she types
     assert question.suggested_words is None  # the guess she said no to is not offered again
     assert (question.answer_to, question.segment_id, question.blocking) == (key, segment_id, True)
@@ -111,7 +110,7 @@ def test_yes_to_the_heard_amount_keeps_it():
 def test_yes_to_a_pinch_still_asks_which_pinch():
     """Hearing it right does not say how big the pinch is."""
     (question,) = about_the_amount(HING_PINCH, amount_answers={"P1S1/1": SAID_IT})
-    assert question.message == 'छोटी बात, पर ज़रूरी। "एक चुटकी हींग": छोटी चुटकी या पूरी चुटकी?'
+    assert question.message == 'Small but important. "एक चुटकी हींग": a small pinch or a full pinch?'
     assert question.blocking and question.priority == Priority.SAFETY
     assert about_the_amount(HING_PINCH, amount_answers={"P1S1/1": SAID_IT},
                             sensitive_answers={"हींग": "poori chutki"}) == []
@@ -119,7 +118,7 @@ def test_yes_to_a_pinch_still_asks_which_pinch():
 
 def test_a_typed_pinch_still_asks_which_pinch():
     (question,) = about_the_amount(HING_SPOON, amount_answers={"P1S1/1": "एक चुटकी"})
-    assert question.message == 'छोटी बात, पर ज़रूरी। "एक चुटकी हींग": छोटी चुटकी या पूरी चुटकी?'
+    assert question.message == 'Small but important. "एक चुटकी हींग": a small pinch or a full pinch?'
 
 
 def test_yes_to_a_spoon_of_hing_settles_it():
@@ -133,7 +132,7 @@ def test_yes_to_a_spoon_of_hing_settles_it():
 def test_change_it_and_a_missing_amount_let_her_say_how_much(kitchen, change_it):
     parts = labelled_recipe(*kitchen)
     (question,) = about_the_amount(parts, sensitive_answers={"हींग": CHANGE_IT})
-    assert question.message == "छोटी बात, पर ज़रूरी। हींग: कितनी मात्रा?"
+    assert question.message == "Small but important. हींग: how much?"
     assert (question.choices, question.answer_to) == ((), change_it)
     typed = {change_it: "आधा चम्मच"}
     assert about_the_amount(parts, sensitive_answers={"हींग": CHANGE_IT}, amount_answers=typed) == []

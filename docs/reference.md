@@ -614,3 +614,16 @@ Question priorities: 1 safety, 2 main amount, 3 blocking, 4 normal, 5 optional (
 - At least 8 rim marks: with 6, one wrong click moved the width by 8 percent unnoticed; with 8 and the 1 percent check, at most 0.3.
 - **MediaPipe versions** (Windows wheels searched for the reporting address): 0.10.21 and 0.10.30 have none, 0.10.35 and 1.5.0 do. 0.10.30 does not load on Windows. With 0.10.21 no network connection was seen while it ran.
 - The errors in the `drawn` report are about drawn sausages and say nothing about a hand.
+
+
+## Moved from PROJECT_CONTEXT, S12a (2026-12-20)
+
+| S11 | 2026-12-20 | Opus 5.5 | approved | Gate 1: prompts, tools, answers, Strands layer. Gate 2: guardrails, order, agent Lambda, answer route. No git, no AWS, no model calls |
+| S17 gate 1 | 2026-12-19 | Opus 5.5 | review | AR geometry core and tests. P7 results not received. No phone, no git, no AWS |
+- **S15 gate 3, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **2715 passed, 6 xfailed**. `ruff`: clean. `p6_photos.py drawn`: real MediaPipe on 35 drawn pictures, report written. Not run on any photo.
+- Gate 2, `palm_identify_run.py 150`: **0 wrong picks** in 3600 made-up videos. Gate 1, `palm_synthetic_run.py 400`: 0 of 3600 ranges missed.
+
+| S15 | **Her palm's shape comes from the flattest frames** by the 3D points, not from the design's largest width over length: that came out about 2 percent too large on average, up to 7 (approved 2026-12-20) |
+| S15 | **Allowances in `palm.py` approved as provisional until P6** (2026-12-20). Hands tipped over 25 degrees stay skipped, to be decided after P6 |
+| S15 | **A sure match by palm ratio links without asking and never gives grams:** that takes her tap or her own name for it, also for a katori she weighed (approved 2026-12-20). It teaches nothing. In her first video the order of sizes only pre-fills the question. Her tap always wins over her hand |
+| S15 | **MediaPipe stays at 0.10.21:** newer versions send usage numbers to Google (not pictures). The P6 harness refuses them, S14 must do the same |

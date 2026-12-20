@@ -295,7 +295,7 @@ def _title(view: RecipeView) -> tuple[str | None, Issue | None]:
     return None, view.issue(
         TITLE_NOT_CLEAR, Level.QUESTION, readings[0][0], "no single clear dish name in her words",
         suggested_words=prefilled, choices=choices,
-        buttons=tuple(Button(name, name, name) for name in choices))
+        buttons=tuple(Button(name, name) for name in choices))
 
 
 def _title_lines(view: RecipeView) -> list[tuple[str, TitleReading]]:
@@ -318,8 +318,8 @@ def _title_lines(view: RecipeView) -> list[tuple[str, TitleReading]]:
 
 def _empty_title() -> Issue:
     """She named no dish. The field stays empty, with nothing pre-filled."""
-    hindi, hinglish = question_words.wording(TITLE_NOT_CLEAR)
-    return Issue(TITLE_NOT_CLEAR, Level.QUESTION, hindi, hinglish=hinglish,
+    text = question_words.wording(TITLE_NOT_CLEAR)
+    return Issue(TITLE_NOT_CLEAR, Level.QUESTION, text,
                  log_detail="she named no dish")
 
 
@@ -339,5 +339,5 @@ def _servings(view: RecipeView) -> tuple[Servings | None, Issue | None]:
         SERVINGS_NOT_CLEAR, Level.QUESTION, first.segment_id,
         f"servings not set: {', '.join(said.doubt or 'clear' for said in stated)}",
         suggested_words=first.prefilled if agreed else None, choices=choices,
-        buttons=tuple(Button(choice, choice, choice) for choice in choices),
+        buttons=tuple(Button(choice, choice) for choice in choices),
         words={"her_words": " ".join(view.words(first.segment_id))})

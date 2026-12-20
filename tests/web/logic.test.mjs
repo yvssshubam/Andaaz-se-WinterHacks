@@ -52,7 +52,7 @@ function allStrings() {
   return found;
 }
 
-test("no Hindi string has a double space, a stray space at the ends or an em dash", () => {
+test("no string has a double space, a stray space at the ends or an em dash", () => {
   for (const text of allStrings()) {
     assert.equal(typeof text, "string");
     assert.ok(!text.includes("  "), `double space in: ${text}`);
@@ -62,11 +62,24 @@ test("no Hindi string has a double space, a stray space at the ends or an em das
 });
 
 test("the texts the user approved word for word are unchanged", () => {
-  assert.equal(S.gateButton, "बर्तन सेट करें");
-  assert.equal(S.sending, "भेज रहे हैं…");
-  assert.equal(S.partNotSent(3), "हिस्सा 3 भेजा नहीं गया");
-  assert.equal(S.discardPart(3), "हिस्सा 3 अभी भेजा नहीं गया है। इसे हटाने पर यह रिकॉर्डिंग मिट जाएगी। पहले भेजे गए हिस्से सुरक्षित रहेंगे। हटाया हुआ वापस नहीं आ सकता।");
-  assert.equal(S.resend, "फिर से भेजें");
-  assert.equal(S.partStarted(3), "हिस्सा 3 शुरू हुआ");
-  assert.equal(S.resumeTitle(12), "आपकी एक अधूरी रिकॉर्डिंग है (12 मिनट)");
+  assert.equal(S.gateButton, "Set up utensils");
+  assert.equal(S.sending, "Sending...");
+  assert.equal(S.partNotSent(3), "Part 3 was not sent");
+  assert.equal(S.discardPart(3), "Part 3 has not been sent yet. If you remove it, this recording is lost. Parts already sent stay safe. A removed part cannot come back.");
+  assert.equal(S.resend, "Send again");
+  assert.equal(S.partStarted(3), "Part 3 started");
+  assert.equal(S.resumeTitle(12), "You have an unfinished recording (12 minutes)");
+});
+
+test("the privacy notice is the exact approved sentence", () => {
+  assert.equal(
+    S.modelNotice,
+    "To understand this recipe, your spoken and typed words (as text) may be sent to Groq, a service outside AWS Sydney. Your voice and video are never sent.",
+  );
+});
+
+test("no string holds Devanagari, and the two removed keys are gone", () => {
+  for (const text of allStrings()) assert.ok(!/[\u0900-\u097F]/.test(text), `Devanagari in: ${text}`);
+  assert.equal(S.addAnotherName, undefined);
+  assert.equal(S.photoSaved, undefined);
 });

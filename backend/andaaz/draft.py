@@ -156,7 +156,7 @@ def _numbered(issues: Iterable[Issue], first: int = 1) -> Iterable[Question]:
         yield Question(
             question_number=number, kind=issue.rule, segment_id=issue.segment_id, text=issue.message,
             choices=issue.choices, prefilled=issue.suggested_words, blocking=issue.blocking,
-            priority=issue.priority or int(Priority.OPTIONAL), hinglish=issue.hinglish,
+            priority=issue.priority or int(Priority.OPTIONAL),
             buttons=issue.buttons, answer_to=issue.answer_to, log_detail=issue.log_detail,
             clip_start=issue.clip_start, clip_end=issue.clip_end, about=issue.about,
         )

@@ -140,10 +140,7 @@ def test_an_unsure_word_joins_the_same_question():
         confidence=0.2)]
     (question,) = check_recipe(parts).questions
     assert question.rule == "sensitive_amount"
-    assert question.message == \
-        "एक बात फिर से पूछनी है। 'ek chutki hing': क्या आपने इतना ही कहा था?"
-    assert question.hinglish == \
-        "Ek baat phir se poochhni hai. 'ek chutki hing': kya aapne itna hi kaha tha?"
+    assert question.message == 'One more check. "ek chutki hing": is this what you said?'
     assert question.positions == (1, 2)
 
 
@@ -276,9 +273,8 @@ def test_the_unsure_question_names_her_amount_and_her_ingredient():
         "items": [{"ingredient_words": [3], "amount_words": [1, 2], "prep_words": []}]}),
         confidence=0.2)]
     (question,) = check_recipe(parts).questions
-    assert question.message == \
-        "एक बात फिर से पूछनी है। 'एक चुटकी हींग': क्या आपने इतना ही कहा था?"
-    assert [b.hindi for b in question.buttons] == ["हाँ, यही कहा था", "नहीं, कुछ और कहा था"]
+    assert question.message == 'One more check. "एक चुटकी हींग": is this what you said?'
+    assert [b.text for b in question.buttons] == ["Yes, that is what I said", "No, I said something else"]
     assert question.blocking
 
 

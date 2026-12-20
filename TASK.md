@@ -37,14 +37,16 @@ Each session file ends with a "Progress notes" block that the session fills in b
 | S11 | The agent: prompt, tools, guardrails, question flow | Opus | medium | partial | Both gates approved 2026-12-20. Built: prompt, tools, guardrails, agent Lambda, answer route; off by default (`Agent=rules`). Left, all live: agent Lambda on AWS (runbook 2), one answer (6b), the real model (9, when the user turns it on) |
 | S15 | Palm-ratio maths and kitchen-set matching | Opus | high | partial | **Waits for your P6 photos: skip this row.** Gate 1 of 3 (maths on made-up hands) approved 2026-12-20. Gate 2 (matching and the agent tool) and gate 3 (`docs/p6-checklist.md` and the photo harness) approved the same day. All on synthetic data. Left: your P6 photos (send `report.txt`), then the allowances and tipped hands |
 | S17 | AR utensil capture (WebXR and OpenCV.js) | Opus | high | partial | **Paused until P7: skip this row.** Then gate 2. Gate 1 of 3: geometry core built, tested on made-up katoris only, waiting for review. Live capture not started; needs the P7 results. Sends nothing to the API until S12a |
-| S12a | Utensil setup, kitchen set, dictionary (storage and API) | Sonnet | medium | todo | Split from S12 on 2026-12-19. Takes the AR result from S17 |
-| S12b | Review screen, question card, publish, CLAUDE.md trim | Sonnet | medium | todo | Split from S12 on 2026-12-19 |
+| S12a | Utensil setup, kitchen set, dictionary (storage and API) | Sonnet | medium | partial | Gates 1 and 2 approved 2026-12-20: cook-token API, utensils, AR result route, weighing, pictures, dictionary, setup page, real gate. Left: a phone run, the AR button (needs S17 gate 2 `ar/capture.js`). Its Hindi strings are replaced by S12c |
+| S12c | English website: strings, questions, notice | Sonnet | medium | done | 2026-12-20. CLAUDE.md sections 2 and 8 edited; `strings.js`, `question_words.py`, `Button` and `Question` now one `text`; 2816 Python and 135 web tests pass. Plan: `tasks/S12c.md` |
+| S12d | English recipe: tables, translation checker, Groq step sentences | Opus then Sonnet | high then medium | todo | Approved 2026-12-20, plan in `tasks/S12d.md`. Right after S12c, before S12b (it does not need the review screen) |
+| S12b | Review screen, question card, publish, CLAUDE.md trim | Sonnet | medium | todo | Split from S12 on 2026-12-19. Built in English, after S12d |
 | S13 | Frames, clips, phase loops, frame picking | Sonnet | medium | todo | |
-| S14 | MediaPipe container and raw hand and rim measurement | Sonnet | medium | todo | |
 | S16 | Recipe card, learner view, cook mode, publish | Sonnet | medium | todo | |
+| S14 | MediaPipe container and raw hand and rim measurement | Sonnet | medium | todo | |
 | S18 | Full test plan, budget audit, demo and write-up | Sonnet | medium | todo | |
 
-**Build order** (user, 2026-12-20, second change): S10, S11, **S15**, S12a, S12b, S13, S14, S16, S18. The table is in this order. S17 gate 2 is paused and runs once the P7 results are in.
+**Build order** (user, 2026-12-20, third change, approved): S10, S11, S15, S12a, **S12c**, **S12d**, S12b, S13, **S16**, S14, S18. S16 goes before S14 because it depends on S13 and S15 only; it cannot go before S13 (its loops, pictures and clips come from S13). Before that it was: S10, S11, S15, S12a, S12b, S13, S14, S16, S18. The table is in this order. S17 gate 2 is paused and runs once the P7 results are in.
 - S15 runs before S14: it needs neither frames nor the container, because gate 1 writes down what S14 must hand over (`docs/palm-input.md`) and tests the maths on made-up hands. Its real test is your P6 photos (gate 3), through a local harness. S14 still builds the container.
 - S11 ran first because P7 could not be done yet, and is built. The deploy (runbook steps 0 to 4) and P7 are still the user's. The points below are the reasons for the 2026-12-19 order, and still hold apart from the places of S11, S15 and S17 in it.
 - AR utensil measurement moves up because it needs only the page and API skeleton from S09 and S10 and the size logic from S08. It does not need the agent (S11), frames (S13) or the hand (S14, S15).

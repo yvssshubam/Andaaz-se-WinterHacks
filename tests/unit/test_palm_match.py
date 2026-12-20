@@ -173,7 +173,7 @@ def test_a_name_her_hand_contradicts_is_asked_and_never_called_a_mistake():
     assert link_of(agrees).state is link_of(unsure).state is LinkState.AUTOMATIC and agrees.draft.grams
     (question,) = asked(differs)
     assert differs.draft.grams == {} and question.prefilled is None
-    assert question.text.startswith("एक बात पक्की करनी है।")
+    assert question.text.startswith("One thing to make sure of.")
 
 
 def test_her_tap_here_always_wins():
@@ -194,7 +194,7 @@ def test_nothing_changes_without_a_kitchen_set_or_a_measurement():
     assert link_of(recipe(1.6, memory=CookMemory())).state is LinkState.ASK
     assert asked(recipe(1.6, memory=CookMemory())) == []
     (question,) = asked(recipe(None))
-    assert question.choices == ("V1", "V2") and question.text == '"दो कटोरी": यह किस बर्तन से नापा था?'
+    assert question.choices == ("V1", "V2") and question.text == '"दो कटोरी": which utensil did you measure with?'
 
 
 def test_the_tool_takes_one_more_clip_for_a_name_of_this_recipe():

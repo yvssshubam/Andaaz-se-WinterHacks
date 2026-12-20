@@ -19,7 +19,7 @@ test("when the audio check never answers in time she gets a calm message, not an
   const result = await run();
   assert.deepEqual(result, { kind: "timeout", notice: S.stillWorking });
   assert.equal(sleeps.length, WATCH_ATTEMPTS);
-  assert.equal(S.stillWorking, "रिकॉर्डिंग पर काम चल रहा है, थोड़ी देर बाद देखें");
+  assert.equal(S.stillWorking, "Your recording is being worked on. Check back in a little while.");
 });
 
 test("the timeout message is not the error text and carries no failure", async () => {

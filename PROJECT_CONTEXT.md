@@ -2,18 +2,18 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step". Details, file lists and older results are in `docs/reference.md`.
 
-**Last updated:** end of S15, 2026-12-20: gates 1 to 3 approved, tested on made-up data only. **Partial: waiting for the user's P6 photos.**
+**Last updated:** end of S12c, 2026-12-20: the site and every question and button are English (`docs/english-plan.md`); CLAUDE.md sections 2 and 8 edited. S12a is still partial (a phone run and the AR button remain). The English recipe (tables, translation) is S12d.
 **Current phase:** S10 and S11 built locally, not deployed (page tested against a fake server only). S09 is live (runs 1 and 2 passed). The model provider is Groq, off by default.
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00, S02, S03, S04, S07, S08 | S01 (deploy), S05 (user's Hindi review), S06 (eval with a model, plain page, CLAUDE.md trim), S09 (split test, P5 phone checks), S10 (built locally, nothing deployed), S11 (live runs), S17 (gate 1 of 3, paused until P7), S15 (gates 1 to 3 built, waits for P6) | **S12a (Sonnet, medium)**. User: P6, deploy, P7 |
+| S00, S02, S03, S04, S07, S08 | S01 (deploy), S05 (user's Hindi review), S06 (eval with a model, plain page, CLAUDE.md trim), S09 (split test, P5 phone checks), S10 (built locally, nothing deployed), S11 (live runs), S17 (gate 1 of 3, paused until P7), S15 (gates 1 to 3 built, waits for P6), S12a (built; phone run and AR button left) | **S12d (Opus high, then Sonnet)**, then S12b. User: P6, deploy, P7 |
 
 ## Exact next step
 
-0. **Next session: S12a (Sonnet, medium)**, `tasks/S12.md`. Then S12b, S13, S14, S16, S18. **User: P6** (`docs/p6-checklist.md`), and send the text of `local/p6/report.txt`. Then a short Opus session closes S15: new allowances in `palm.py` if any was exceeded, and tipped hands, both decided by the user.
+0. **Next: S12d** (`tasks/S12d.md`, gate 1 Opus high, gate 2 Sonnet), then S12b, S13, **S16**, S14, S18. **User: P6** (`docs/p6-checklist.md`), send `local/p6/report.txt`; a short Opus session then closes S15.
 1. **User: deploy**, `docs/deploy-runbook.md` steps 0 to 4 (free; nothing in it has been run yet). Add `AlertEmail` to `samconfig.toml` first. Step 2 begins with `scripts/fetch_strands_layer.py`, which must print `good: ... Linux x86_64`. Keep `Agent=rules`.
 2. **User: P7** on the phone (`docs/p7-checklist.md`), and send the results.
 3. **S17 (Opus, high) is paused at gate 1 until P7.** Then gate 2, the WebXR page, on the geometry core in `web/setup/ar/`. If P7 test 1 or 3 failed or raw camera access was false, stop and ask about the live part.
@@ -41,6 +41,7 @@ Never deleted: each stays listed until it is built.
 - **Video and position pan signals** (S07): "unavailable" until S13.
 - **Limits of `look_at_frame` and `compare_frames`** (S11): come with the tools, S13. Details in `tasks/S11.md`.
 - **Narrow her palm ratio over time** (user, 2026-12-20): combine sightings of a katori from more of her videos, so identification improves.
+- **English recipe text** (user, 2026-12-20): the site and questions are English (S12c, done). The recipe in English (ingredient tables, `{thing}` as "hing (हींग)", translation step) is S12d.
 - **Recover her cook token** (user, 2026-12-20): losing it (cleared browser storage, a new phone) loses her kitchen set, because only the hash is kept and a second claim is refused. A way back is not built.
 - **Guess the utensil type from her photo** (S12a): the setup page pre-selects "katori" as a plain first pick, with no look at the picture. A real guess needs a vision model (decided with the user before S13).
 - **Join links `forgot`, `promise_kept`, `same_pan`** (S10): a model's answer of these kinds is ignored; the line stays a question.
@@ -49,10 +50,10 @@ Never deleted: each stays listed until it is built.
 
 | Session | Date | Model | Result | Notes |
 | --- | --- | --- | --- | --- |
+| S12c | 2026-12-20 | Sonnet 5.5 | done | CLAUDE.md sections 2 and 8; `strings.js` English; `question_words.py` one `text`; `Button`, `Question`, `Issue` lose the Hindi and Hinglish pair; old saved questions readable; Devanagari tests. No AWS, no Groq |
+| S12a gates 1 and 2 | 2026-12-20 | Sonnet 5.5 | approved, partial | Cook-token API (`kitchen_api.py`), utensils, AR result route, weighing of any measure, pictures, dictionary; setup page `web/setup/`, real gate. Then the English plan (no code). No AWS, no Groq, no phone |
 | S15 gates 1 to 3 | 2026-12-20 | Opus 5.5 | approved, partial | Palm geometry; matching and the agent tool; P6 checklist and harness. No photos, no AWS, no model calls |
-| S11 | 2026-12-20 | Opus 5.5 | approved | Gate 1: prompts, tools, answers, Strands layer. Gate 2: guardrails, order, agent Lambda, answer route. No git, no AWS, no model calls |
-| S17 gate 1 | 2026-12-19 | Opus 5.5 | review | AR geometry core and tests. P7 results not received. No phone, no git, no AWS |
-| Earlier | 2026-12-16 to 19 | Opus, Sonnet | | Runbook, S10, live runs 1 and 2, S00 to S09: `docs/reference.md`, "Live checks, session log" |
+| Earlier | 2026-12-16 to 20 | Opus, Sonnet | | S11 and S17 gate 1 (approved), S15 test results, runbook, S10, live runs 1 and 2, S00 to S09: `docs/reference.md`, "Live checks, session log" and "Moved from PROJECT_CONTEXT, S12a" |
 
 ## User prerequisites status
 
@@ -87,11 +88,10 @@ In full, with reasons: `docs/reference.md`, the "Decisions ..." sections. All st
 | S11 | **The agent is off by default** (`Agent=rules`); on, the privacy notice shows too. Code chooses first, the model may only replace the whole choice. At most 6 questions: extra ones are treated as skipped. The model never gets `publish`, only her tap. Own small Strands model class over `model_client.py`; Strands in its own layer, checked for Linux files (user, 2026-12-20) |
 | S11 | **Question order** (user, 2026-12-20): safety, unclear amounts of main ingredients, the rest. At most 6; 20 tool calls a run, 6 agent requests a recipe. In the reference |
 | S11 | **Agent model is its own setting, `AgentModel`, default `openai/gpt-oss-120b`** (user, 2026-12-20). The labeller's placeholder is now `qwen/qwen3.8-27b`, so the two do not share a limit; if `model_compare.py` picks gpt-oss-120b for the labeller, they do again. The vision tools raise "not built yet" until S13 and S14. |
+| S12a | **Cook token** (user, 2026-12-20): her kitchen and dictionary routes need a token of her own, handed out once at `POST /cooks/{id}/claim`, only its hash kept; the cook id alone gives a count. Any measure (katori, spoon, glass, cup, ladle) may be weighed, level only. A kind changes only while it has no size. An AR range under a 1.2 spread is refused |
+| Language | **English site and recipe** (user, 2026-12-20): only the recording is Hindi or Hinglish. Decisions A to F in `docs/english-plan.md` section 5: Translator on by default once S12d is tested; strict closed word set, pass rate reported before widening; unknown ingredient = her word plus a text box, the model may only point; title in her words plus an optional English one; privacy notice sentence fixed; **order S12c, S12d, S12b, S13, S16, S14, S18** (S16 needs S13, not S14). Recognition tables stay Hindi |
+| S15 | **Palm decisions** (shape from flattest frames, provisional allowances, a sure match links but never gives grams, MediaPipe 0.10.21): all still apply, in the reference, "Moved from PROJECT_CONTEXT, S12a" |
 | S15 | **Order** (user, 2026-12-20): S15 now, then S12a, S12b, S13, S14, S16, S18; S17 gate 2 waits for P7. The katori is identified by palm ratio; she is asked, with context, only to confirm when it is not sure |
-| S15 | **Her palm's shape comes from the flattest frames** by the 3D points, not from the design's largest width over length: that came out about 2 percent too large on average, up to 7 (approved 2026-12-20) |
-| S15 | **Allowances in `palm.py` approved as provisional until P6** (2026-12-20). Hands tipped over 25 degrees stay skipped, to be decided after P6 |
-| S15 | **A sure match by palm ratio links without asking and never gives grams:** that takes her tap or her own name for it, also for a katori she weighed (approved 2026-12-20). It teaches nothing. In her first video the order of sizes only pre-fills the question. Her tap always wins over her hand |
-| S15 | **MediaPipe stays at 0.10.21:** newer versions send usage numbers to Google (not pictures). The P6 harness refuses them, S14 must do the same |
 | S10 | Steps show her sentences; no title or phase name is made up before S11. The save goes on where it stopped, and an older run can never write over a newer one |
 
 ## Open issues and questions for the user
@@ -100,7 +100,7 @@ Every number in full: `docs/reference.md`, "Open issues 1 to 35, in full". Numbe
 
 **For the user to decide**
 - 1. If a separate list of "15 value-integrity requirements" exists, paste it.
-- 8, 16. Hindi needs a native check: all word tables in `backend/andaaz/rules/`, `vocabulary_cases.yaml`, `labeller_sentences.yaml` (30 unchecked), the labeller prompts and their examples (now also `place_lines.md`). "मात्रा" to be tried with real users.
+- 8, 16. Hindi needs a native check, now only for what recognises her speech: the word tables in `backend/andaaz/rules/`, `vocabulary_cases.yaml`, `labeller_sentences.yaml` (30 unchecked), the labeller prompts and their examples (now also `place_lines.md`). "मात्रा" to be tried with real users.
 - 15. **AR error width, provisional:** 5 percent each way on width (`TRACKING_ERROR`, the narrow end of the design), 5 percent on shape, plus the wall (up to 1.5 mm steel, 5 mm cup, an assumption). Consequence: high over low is about 2 to 3, at best 1.7, and the card needs 1.22, so **an AR size alone never shows grams**. The user to decide.
 - 48. **Palm ratio:** a width from the palm has high over low of about 1.5, so a volume of about 3.5: **it never shows grams**. P6 tests the allowances.
 - 49. **A katori she never set up, about as wide as one she did, is taken for that one** (64 to 68 percent of made-up cases within 5 percent of its width). The ratio cannot see it, so such a link gives no grams. Looks (S13) may help.
@@ -127,17 +127,17 @@ Every number in full: `docs/reference.md`, "Open issues 1 to 35, in full". Numbe
 - 40. **Groq's daily limit** (100 requests, per model, whole organisation): about 16 parts of 6 minutes a day, then rules only.
 - 43. **`rules_only` means every model step that was asked fell back to rules.** Limits in the reference.
 - 44. **The frame-comparison model must be decided with the user before S13** (agent part closed 2026-12-20, see the decision log). Groq has not been checked for a vision model. Nothing in S13 may assume Nova.
-- 42. **The Hindi of the finish screens is mine, not approved** (`web/js/strings.js`, "After Finish"; review skipped by the user for now).
+- 51. The English of `questionPeople` ("How many people is it for?") was not in the approved table; the user to read it.
 - 46. **S11:** how well the real model chooses is not known; Strands has not run on Lambda. Rest in the reference.
 - 41. Merging up to 4 ingredients into one step is a guess; an unclear phase boundary is marked, not asked (no approved wording).
 
-**Closed:** 20 to 23 (issues), 25, 26 (wording), 32 (live run 1 fixes, limits in the reference), 47 (notice names typed words), 34 (Finish not sent; S10 step 2 now moves the status).
+**Closed:** 42 (English wording approved, built by S12c), 20 to 23 (issues), 25, 26 (wording), 32 (live run 1 fixes, limits in the reference), 47 (notice names typed words), 34 (Finish not sent; S10 step 2 now moves the status).
 
 ## Test results
 
-- **S15 gate 3, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **2715 passed, 6 xfailed**. `ruff`: clean. `p6_photos.py drawn`: real MediaPipe on 35 drawn pictures, report written. Not run on any photo.
-- Gate 2, `palm_identify_run.py 150`: **0 wrong picks** in 3600 made-up videos. Gate 1, `palm_synthetic_run.py 400`: 0 of 3600 ranges missed.
+- **S12c, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **2816 passed, 6 xfailed**. `node --test tests/web/*.test.mjs`: **135 of 135**. `ruff`: clean.
+- **S12a gate 2, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **2807 passed, 6 xfailed**. `node --test tests/web/*.test.mjs`: **133 of 133** (16 new in `setup.test.mjs`). `ruff`: clean. Gate 1 alone: 2797 passed (89 in `test_kitchen_api.py` after the weighing change).
 
 ## Pending work
 
-S05 Hindi review, S06 remainder (model eval, real P8 clip, CLAUDE.md trim in S12b), S09 checks, S10 and S11 live runs, S15 after P6, S17, S12a, S12b, S13, S14, S16, S18 (`tasks/`), prerequisites (`TASK.md`).
+S05 Hindi review, S06 remainder (model eval, real P8 clip, CLAUDE.md trim in S12b), S09 checks, S10 and S11 live runs, S15 after P6, S17, S12a, S12d, S12b, S13, S14, S16, S18 (`tasks/`), prerequisites (`TASK.md`).

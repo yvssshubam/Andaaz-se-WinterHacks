@@ -37,7 +37,7 @@ class Priority(IntEnum):
 class Issue:
     rule: str
     level: Level
-    message: str  # a question: what she reads, in Hindi. A failure or note: for logs
+    message: str  # a question: what she reads, in English. A failure or note: for logs
     segment_id: str | None = None  # full id, "P1S4"
     positions: tuple[int, ...] = ()
     clip_start: float | None = None
@@ -46,7 +46,6 @@ class Issue:
     blocking: bool = False  # a question publishing waits for (risky lines, corrections, moves)
     choices: tuple[str, ...] = ()  # answers she can tap; never a filled-in amount
     priority: int | None = None  # a Priority, set on every question by the report
-    hinglish: str | None = None  # the same question in Hinglish
     # The choices in words for her; a value is never shown. A question with none lets her type
     buttons: tuple[Button, ...] = ()
     log_detail: str | None = None  # why the question is asked, for logs only
@@ -225,8 +224,7 @@ class RecipeView:
         gap_start = earlier.end if same_part else 0.0
         shown = {"message": message}
         if level is Level.QUESTION:
-            hindi, hinglish = wording(rule, variant, **(words or {}))
-            shown = {"message": hindi, "hinglish": hinglish, "log_detail": message,
+            shown = {"message": wording(rule, variant, **(words or {})), "log_detail": message,
                      "buttons": buttons or buttons_for(choices)}
         return Issue(
             rule=rule, level=level, **shown, segment_id=full_id, positions=positions,

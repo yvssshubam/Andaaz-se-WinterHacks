@@ -225,7 +225,7 @@ test("a phone without AR sees no AR step, and no message about it", async () => 
     const screen = await openSetup({ xr, capture: { runCapture: async () => {} } });
     await aKatori(screen);
     assert.equal(screen.button(S.measureIt), null);
-    assert.ok(!/AR|install|इंस्टॉल/i.test(screen.text), screen.text);
+    assert.ok(!/AR|install/i.test(screen.text), screen.text);
   }
 });
 
@@ -270,5 +270,5 @@ test("a size is always shown with its state, as a range, and unknown stays unkno
   assert.equal(sizeLine({ state: "unknown" }), S.sizeUnknown);
   assert.equal(sizeLine({ state: "shape_known_width_unknown" }), S.sizeUnknown);
   assert.equal(sizeLine({ state: "approximate", low: 150, high: 210 }), S.sizeApproximate(150, 210));
-  assert.ok(sizeLine({ state: "approximate", low: 150, high: 210 }).includes("अंदाज़ा"));
+  assert.ok(sizeLine({ state: "approximate", low: 150, high: 210 }).includes("Approximate"));
 });

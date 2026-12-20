@@ -185,11 +185,11 @@ def test_tips_are_two_fixed_kinds(sentences, tips):
 
 def test_the_approved_wording():
     box = toolbox(*ONION, "दो कटोरी दाल डालो", memory=CookMemory(kitchen=(BIG, SMALL)))
-    assert question(box, "tip_how_long").text == '"सुनहरा होने तक भूनो": इसमें आम तौर पर कितना समय लगता है?'
-    assert question(box, "tip_how_much").text == "नमक: आम तौर पर कितनी मात्रा डालते हैं?"
+    assert question(box, "tip_how_long").text == '"सुनहरा होने तक भूनो": how long does this usually take?'
+    assert question(box, "tip_how_much").text == "नमक: how much do people usually add?"
     asked = question(box, "which_utensil")
-    assert asked.text == '"दो कटोरी": यह किस बर्तन से नापा था?'
-    assert [(b.value, b.hindi) for b in asked.buttons] == [("V1", "badi katori"), ("V2", "choti katori")]
+    assert asked.text == '"दो कटोरी": which utensil did you measure with?'
+    assert [(b.value, b.text) for b in asked.buttons] == [("V1", "badi katori"), ("V2", "choti katori")]
 
 
 # Her utensils
