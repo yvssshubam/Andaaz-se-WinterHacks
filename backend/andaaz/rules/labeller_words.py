@@ -65,12 +65,29 @@ def is_participle(key: str, stems: frozenset[str] = DESCRIBING_STEMS) -> bool:
 # (V) Ingredient names that look like a stem plus an ending ("pista" = pis + ta,
 # because Latin "pees" and "pis" share one key). Never verbs.
 NOT_VERBS = _keys("pista pishta masala masale kutta")
-# Verbs the labeller recognises but does not place (take out, keep, look...)
+# (G) Taking the food out of the pan: "abhi nikaal isko", "utaar lo". A step that adds
+# nothing; placed only when no ingredient is named (which pan it goes to is S07's).
+REMOVE_STEMS = _keys("निकाल उतार nikaal utaar")
+# Verbs the labeller recognises but does not place (keep, look...)
 OTHER_STEMS = (numbers.VERB_STEMS | _keys(
-    "देख रख निकाल बना आ dekh rakh nikaal bana"
-)) - ADD_STEMS - MIX_STEMS - PREP_STEMS - COOK_STEMS - GARNISH_STEMS - SERVE_STEMS - _keys(
+    "देख रख बना आ dekh rakh bana"
+)) - ADD_STEMS - MIX_STEMS - PREP_STEMS - COOK_STEMS - GARNISH_STEMS - SERVE_STEMS - REMOVE_STEMS - _keys(
     "कर दे kar de"
 )
+
+# (G) Entries marked (G) come from the first real informal recording (garlic bread,
+# 2026-12-20, tests/fixtures/garlic_bread), where she speaks to herself in the "tu" form:
+# "डाल", "निकाल इसको", "मसल मसल". A bare stem is the command there, so it is read as one,
+# but only in Devanagari (Latin "dal" may be the lentil) and with the guards below.
+# "Got cooked" stems: their bare form is never said to the cook ("पक" is not "cook it").
+INTRANSITIVE_STEMS = _keys("कट पिस छिल धुल भीग उबल पक भुन गल पिघल")
+# Stems that are also common nouns when bare: "तल" (the bottom), "बेल" (the bael fruit)
+NOUN_LIKE_STEMS = _keys("तल बेल")
+# "Phaila isko", "paka isko": a stem ending in "aa" looks like the past ("phaila" = it
+# spread), so bare it is a command only with "it" right after it
+OBJECT_PRONOUNS = _keys("इसको उसको इसे उसे isko usko ise use")
+# (G) "Fold maar", "cutting maar": like "karo" after an action word
+MAAR = _keys("मार मारो मारें maar maaro")
 
 # "Aane do", "seeti aaye": the Latin spellings are listed whole, because the
 # stem "aa" alone would also match "aata" (flour).
@@ -126,6 +143,9 @@ STATE_ACTIONS = {
     # (V) मैश mash
     **dict.fromkeys(_keys("chop चॉप cut कट grate soak peel wash मैश mash"), "prep"),
     **dict.fromkeys(_keys("fry फ्राई roast boil बॉयल cook stir"), "cook"),
+    # (G) "Fold maar" (fold it over in the pan), "cutting maar" (cut it)
+    **dict.fromkeys(_keys("फोल्ड fold"), "cook"),
+    **dict.fromkeys(_keys("कटिंग cutting"), "prep"),
     # (V) garnish, serve
     **dict.fromkeys(_keys("गार्निश garnish"), "garnish"),
     **dict.fromkeys(_keys("सर्व serve"), "serve"),
@@ -258,12 +278,14 @@ FUNCTION_WORDS = (
         "धीमी तेज़ मीडियम फ्लेम सबसे रातभर रात "
         # (V) how it is cut, and "everything": never part of an ingredient name
         "बारीक लंबा लंबी लंबे गोल कुछ सबको सबकुछ "
+        # (G) an ordinal is never an ingredient name ("पहले" is a time word, below)
+        "पहला पहली "
         # (V) "chali jaaye", "chale jaaye": goes away (in "kachchi khushboo chali jaaye")
         "चली चले "
         "hum main aap tum hume ise use is us yahan wahan apna apni apne sab sara sari sare pura "
         "puri bahut ekdam bilkul achhe achhi lagbhag kareeb sa si saath side der samay time "
         "aanch gas dheemi medium flame low high sabse raatbhar raat "
-        "bareek barik lamba lambi lambe gol kuch kuchh sabko sabkuch chali"
+        "bareek barik lamba lambi lambe gol kuch kuchh sabko sabkuch chali pehla pehli"
     )
     # Time words are never part of an ingredient name ("abhi jeera" is jeera)
     | NOW | TAB | JAB | TAK | LATER_FIRST | EARLIER | TOH | TODAY | FOR | OVERNIGHT | NIGHT

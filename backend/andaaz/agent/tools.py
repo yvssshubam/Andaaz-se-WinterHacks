@@ -2,7 +2,8 @@
 
 The model is offered two of them in its first run (get_segment, ask_cook) and one in a reply run
 (match_replies). Everything else is called by our own code: each call by the model costs a request,
-and the free limit is 100 a day. The picture tools (S13) work on the frames the clips step cut; measure_frame raises "not built yet" until S14.
+and the free limit is 100 a day. The picture tools (S13) work on the frames the clips step cut;
+measure_frame (S14) has the palm container measure one of them again at its original size.
 
 No tool gives the model a number to pass on, and none lets it answer for her: ask_cook picks question
 numbers, match_replies only suggests, and publish needs her tap.
@@ -26,6 +27,8 @@ from andaaz.kitchen_set import (
 )
 from andaaz.model_client import BACKEND, shape_problem
 from andaaz.palm import PalmRatio, Range
+from andaaz.palm_frames import frame_place
+from andaaz.palm_input import NotAFrame, frame_from_plain
 from andaaz.picture_tools import PictureBox, PictureRefused
 from andaaz.question_plan import PlanRefused, QuestionPlan
 from andaaz.saved_parts import SavedRecipe
@@ -75,7 +78,7 @@ class RecipeNow:
     cards: tuple[tuple[str, ...], ...] = ()  # every card she was shown: the question keys on it
     tips_asked: tuple[str, ...] = ()
     left_out: frozenset[str] = frozenset()  # questions she was not asked, so they count as skipped
-    held: tuple[Held, ...] = ()  # her utensils measured against her hand. Empty until S14
+    held: tuple[Held, ...] = ()  # her utensils measured against her hand (the palm step, S14)
 
     def build(self) -> Draft:
         return build_draft(self.recipe, self.edited, self.tapped_servings, self.answers.values(),
@@ -101,8 +104,10 @@ def _ratio(row: Mapping) -> PalmRatio:
 
 class Toolbox:
     def __init__(self, now: RecipeNow, draft: Draft | None = None,
-                 publisher: Callable[[Draft], None] | None = None, pictures: PictureBox | None = None):
+                 publisher: Callable[[Draft], None] | None = None, pictures: PictureBox | None = None,
+                 measurer: Callable[[str], dict] | None = None):
         self.now = now
+        self.measurer = measurer  # the palm container, for this recipe. None where it is not wired up
         self.pictures = pictures  # the frames the clips step cut. None for audio only or no pictures
         self.draft = draft or now.build()
         self.publisher = publisher  # saves the published recipe. None until it is wired up
@@ -235,6 +240,26 @@ class Toolbox:
                 self.draft.view, work_out(self.draft.view).done_moments, cue_line, frames)
         except PictureRefused as error:
             raise ToolRefused(str(error)) from None
+
+    def measure_frame(self, frame: str) -> dict:
+        """Raw positions of one frame, exactly as docs/palm-input.md says: her hand's points and the rim
+        oval, never a width, a ratio or a size. palm.py turns them into a range; nothing else may."""
+        if self.measurer is None:
+            raise ToolRefused("hand measuring is not available for this recipe")
+        try:
+            part, _ = frame_place(frame)
+        except ValueError:
+            raise ToolRefused("there is no such frame") from None
+        if part not in {segment.part_number for segment in self.draft.view.segments.values()}:
+            raise ToolRefused("there is no such frame")
+        try:
+            record = self.measurer(frame)
+            frame_from_plain(record)
+        except NotAFrame:
+            raise ToolRefused("the measurement did not come back as a frame record") from None
+        except ValueError as error:
+            raise ToolRefused(str(error)) from None
+        return record
 
     # Asking
 

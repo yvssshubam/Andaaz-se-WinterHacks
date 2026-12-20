@@ -34,7 +34,7 @@ def strip_dev_blocks(text: str) -> str:
 
 
 def with_dev_banner(html: str) -> str:
-    return html.replace("<body>", "<body>\n" + DEV_BANNER, 1)
+    return re.sub(r"(<body[^>]*>)", lambda found: found.group(1) + "\n" + DEV_BANNER, html, count=1)
 
 
 def config_text(api_url: str, dev_skip_kitchen: bool) -> str:

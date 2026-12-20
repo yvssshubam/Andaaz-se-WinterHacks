@@ -47,7 +47,7 @@ CUE_WORD_CLASSES = frozenset({"content", "ho", "size", "state", "taste", "bare_v
 # Counted events that are cues, not amounts: "teen seeti", "ek ubaal"
 EVENT_SENSES = {"whistle": "sound", "boil": "look"}
 # When one action is joined to another by "ke", the first kind here names the pair
-JOINED_KIND_ORDER = ("other", "take", "add", "garnish", "mix", "prep", "cook", "serve")
+JOINED_KIND_ORDER = ("other", "take", "add", "garnish", "mix", "prep", "cook", "remove", "serve")
 # Kinds of verb that put an ingredient into the dish
 ADDING_KINDS = frozenset({"add", "mix", "garnish"})
 
@@ -186,6 +186,8 @@ class _Sentence:
         if state:
             self.state_kinds[position] = state
             return "state"
+        if key in words.MAAR and self.classes.get(position - 1) == "state":
+            return "kar"  # "fold maar": the helper of the action word before it
         verb = self._verb(key)
         if verb and key in words.LENTIL_OR_ADD and not verb[1] and self._lentil_follows(position):
             return "content"  # "dal ko dho lo", "dal pakao": the lentil
@@ -193,7 +195,9 @@ class _Sentence:
             return "prep"  # "kata hua pyaaz", "pisi hui cheeni": how it was prepared
         if verb:
             self.verb_info[position] = verb
-            return "verb" if verb[1] or self._helper_follows(position) else "bare_verb"
+            if verb[1] or self._helper_follows(position) or self._bare_command(position):
+                return "verb"
+            return "bare_verb"
         if key in numbers.UNITS:
             return "stray_unit"
         if key in numbers.UNIT_SIZES or key in words.SECOND_PAN:
@@ -206,7 +210,7 @@ class _Sentence:
         """The action of a word that is not a verb but names one with the word after it:
         "garam karo", "gas dheemi kar do", "tadka lagao", "paste bana lo", "taiyaar hai"."""
         key, following = self.key(position), self.key(position + 1) or ""
-        makes_it = following in words.KAR | words.HO
+        makes_it = following in words.KAR | words.HO | words.MAAR
         if key in words.HEAT_LEVELS:
             heat_before = self.is_in(position - 1, words.HEAT_SOURCES) or (
                 self.is_in(position - 1, {"को", "ko"})
@@ -305,7 +309,8 @@ class _Sentence:
         stem_tables = (
             (words.ADD_STEMS, "add"), (words.MIX_STEMS, "mix"),
             (words.GARNISH_STEMS, "garnish"), (words.SERVE_STEMS, "serve"),
-            (words.PREP_STEMS, "prep"), (words.COOK_STEMS, "cook"), (words.OTHER_STEMS, "other"),
+            (words.PREP_STEMS, "prep"), (words.COOK_STEMS, "cook"),
+            (words.REMOVE_STEMS, "remove"), (words.OTHER_STEMS, "other"),
         )
         found = [
             (len(stem), kind, key[len(stem):])
@@ -322,6 +327,26 @@ class _Sentence:
     def _helper_follows(self, position: int) -> bool:
         return self.is_in(position + 1, words.AUX | words.KAR | words.CONJUNCTIVE | words.COPULA)
 
+    def _bare_command(self, position: int) -> bool:
+        """ "Daal ek kachcha anda", "abhi nikaal isko", "masal masal": a bare stem said as
+        a command (the informal "tu" form). Only in Devanagari, because Latin "dal" may be
+        the lentil; never a "got cooked" stem or a stem that is also a noun; and not when a
+        verb follows, because then the bare word is a noun ("ubaal aane tak")."""
+        key = self.key(position)
+        if not _is_devanagari(key) or key in words.INTRANSITIVE_STEMS | words.NOUN_LIKE_STEMS:
+            return False
+        after = position + 1
+        while self.key(after) == key:
+            after += 1  # "masal masal masal": the repeat is one command
+        following = self.key(after)
+        if key.endswith("ा") and following not in words.OBJECT_PRONOUNS:
+            return False  # "phaila" alone may be "it spread"; "phaila isko" is the command
+        if following is None:
+            return True
+        helper_or_verb = (words.AUX | words.KAR | words.HO | words.COPULA | words.TAK
+                          | words.COME_WORDS | words.CONJUNCTIVE)
+        return following not in helper_or_verb and self._verb(following) is None
+
     def _verb_groups(self) -> list[_Group]:
         groups: list[_Group] = []
         position = 1
@@ -332,7 +357,20 @@ class _Sentence:
                 continue
             groups.append(group)
             position = group.last + 1
-        return self._join_conjunctive(groups)
+        return self._join_conjunctive(self._join_repeats(groups))
+
+    def _join_repeats(self, groups: list[_Group]) -> list[_Group]:
+        """ "Masal masal masal": the same verb said again at once is one action."""
+        joined: list[_Group] = []
+        for group in groups:
+            previous = joined[-1] if joined else None
+            if (previous and group.positions[0] == previous.last + 1
+                    and len(group.positions) == 1
+                    and all(self.key(p) == self.key(group.main) for p in previous.positions)):
+                previous.positions.extend(group.positions)
+            else:
+                joined.append(group)
+        return joined
 
     def _group_at(self, start: int) -> _Group | None:
         word_class = self.classes[start]
@@ -886,6 +924,12 @@ class _PartLabeller:
             return self.cook_line(sentence, group, tense)
         if self.squeezes_water_out(sentence, group):
             return self.cook_line(sentence, group, tense)
+        if group.kind == "remove":
+            # "Abhi nikaal isko": take the food out. With a name ("jeera nikaal do") it
+            # might take one thing out of the dish, which only she can say
+            if sentence.has("content"):
+                raise Unplaced("remove_names_something")
+            return self.cook_line(sentence, group, tense)
         if group.kind in {"add", "take"}:
             return self.add_line(sentence, group, tense)
         if group.kind == "prep":
@@ -1025,6 +1069,10 @@ class _PartLabeller:
 
 
 # Patterns that need no context from the rest of the part
+
+
+def _is_devanagari(key: str | None) -> bool:
+    return bool(key) and all("\u0900" <= letter <= "\u097f" for letter in key)
 
 
 def _item(ingredient: tuple[int, ...], amount: tuple[int, ...], prep: tuple[int, ...] = ()) -> dict:

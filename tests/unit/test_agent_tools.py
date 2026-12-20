@@ -2,6 +2,7 @@
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 from agent_fakes import HING, HOW_LONG, JEERA, ONION, TITLE, asks, keys, toolbox
@@ -21,6 +22,7 @@ from andaaz.question_plan import read_plan
 from jsonschema import Draft202012Validator
 from test_kitchen_set import BIG, SMALL
 
+ROOT = Path(__file__).resolve().parents[2]
 TASK_LIST = {
     "get_open_issues", "get_segment", "get_kitchen_set", "get_dictionary", "group_vessels_in_recipe",
     "compare_to_kitchen_set", "ask_cook", "apply_answer", "run_checker", "publish",
@@ -58,10 +60,53 @@ def test_the_model_is_offered_only_what_it_needs():
     assert {"publish", "apply_answer", "run_checker"} <= {spec["name"] for spec in offered_in(CODE)}
 
 
-def test_measure_frame_waits_for_s14():
-    name = "measure_frame"
-    with pytest.raises(NotBuiltYet, match="not built yet"):
-        toolbox().call(name, example_arguments(specs()[name]))
+def test_no_tool_waits_for_a_later_session_any_more():
+    assert [name for name, spec in specs().items() if spec["offered"] == LATER] == []
+
+
+# measure_frame (S14)
+
+def palm_example() -> dict:
+    page = (ROOT / "docs" / "palm-input.md").read_text(encoding="utf-8")
+    return json.loads(re.search(r"```json\n(.*?)```", page, re.DOTALL).group(1))
+
+
+def test_measure_frame_returns_the_palm_containers_record_as_it_is():
+    asked = []
+    box = toolbox()
+    box.measurer = lambda frame: asked.append(frame) or {**palm_example(), "name": frame}
+    record = use(box, "measure_frame", frame="F1T12000")
+    assert asked == ["F1T12000"] and record == {**palm_example(), "name": "F1T12000"}
+    assert "measure_frame" not in [spec["name"] for spec in (*offered_in("first_run"), *offered_in("reply_run"))]
+
+
+@pytest.mark.parametrize("frame", ["P1S1", "F1", "F9T1000", "F1T-5"])
+def test_measure_frame_refuses_a_frame_of_no_part_of_this_recipe(frame):
+    box = toolbox()
+    box.measurer = lambda frame: pytest.fail("never measured")
+    with pytest.raises(ToolRefused, match="no such frame"):
+        use(box, "measure_frame", frame=frame)
+
+
+def test_measure_frame_without_the_palm_container_says_so():
+    with pytest.raises(ToolRefused, match="not available"):
+        use(toolbox(), "measure_frame", frame="F1T12000")
+
+
+@pytest.mark.parametrize("sent, says", [
+    ({**palm_example(), "palm_width_px": 120.0}, "did not come back as a frame record"),  # a conclusion
+    (ValueError("the recording is no longer kept"), "no longer kept"),
+])
+def test_measure_frame_passes_on_nothing_that_is_not_a_frame_record(sent, says):
+    def measurer(frame):
+        if isinstance(sent, Exception):
+            raise sent
+        return sent
+
+    box = toolbox()
+    box.measurer = measurer
+    with pytest.raises(ToolRefused, match=says):
+        use(box, "measure_frame", frame="F1T12000")
 
 
 @pytest.mark.parametrize("name, arguments", [

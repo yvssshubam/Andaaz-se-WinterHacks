@@ -35,6 +35,11 @@ export class Api {
   finish(recipeId) { return this._call("POST", `/recipes/${recipeId}/finish`); }
   retryPart(recipeId, number) { return this._call("POST", `/recipes/${recipeId}/parts/${number}/retry`); }
   leaveOutPart(recipeId, number) { return this._call("POST", `/recipes/${recipeId}/parts/${number}/leave-out`); }
+  review(recipeId) { return this._call("GET", `/recipes/${recipeId}/review`); }
+  answer(recipeId, body) { return this._call("POST", `/recipes/${recipeId}/answers`, body); }
+  saveName(recipeId, body) { return this._call("POST", `/recipes/${recipeId}/names`, body); }
+  saveTitle(recipeId, title) { return this._call("POST", `/recipes/${recipeId}/english-title`, { title }); }
+  publish(recipeId) { return this._call("POST", `/recipes/${recipeId}/publish`); }
   // Her kitchen (S12a). Every one of these but claimCook needs the cook token as this Api's token.
   claimCook(cookId) { return this._call("POST", `/cooks/${cookId}/claim`); }
   kitchen(cookId) { return this._call("GET", `/cooks/${cookId}/utensils`); }

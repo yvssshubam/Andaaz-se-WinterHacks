@@ -131,6 +131,11 @@ def recipe_stage_key(recipe_id: str, stage: str) -> str:
     return f"stages/{recipe_id}/recipe.{stage}.json"
 
 
+def palm_key(recipe_id: str) -> str:
+    """The palm step's frame records and readings (S14). Kept 7 days like every stage output."""
+    return f"stages/{recipe_id}/palm.json"
+
+
 def draft_key(recipe_id: str) -> str:
     """The unpublished recipe. A private prefix: CloudFront has no route to drafts/."""
     return f"drafts/{recipe_id}/draft.json"

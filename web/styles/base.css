@@ -1,0 +1,85 @@
+/* Base styles shared by every page. Mobile first; docs/design/ui-spec.md. */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--t-md)/1.5 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { margin: 0; line-height: 1.25; }
+h1 { font-size: var(--t-xl); font-weight: 600; }
+h2 { font-size: var(--t-lg); font-weight: 600; }
+h3 { font-size: var(--t-md); font-weight: 600; }
+p { margin: 0; }
+a { color: var(--accent); text-underline-offset: 2px; }
+img, video, svg { display: block; max-width: 100%; }
+
+/* Her Hindi words */
+.hi, [lang="hi"] { font-family: var(--font-hindi); }
+.display { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.01em; }
+
+/* The app column, as in the mockup */
+.app {
+  max-width: var(--app-width);
+  margin: 0 auto;
+  min-height: 100vh;
+  background: var(--card);
+}
+@media (min-width: 520px) {
+  body.framed { padding: var(--s6) 0; }
+  body.framed .app { border: 1px solid var(--line); border-radius: var(--r-xl); min-height: auto; overflow: clip; }
+}
+
+/* A hidden element stays hidden, whatever display a class gives it */
+[hidden] { display: none !important; }
+
+/* Controls */
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  min-height: 44px; padding: 10px var(--s4);
+  border: 1px solid var(--accent); border-radius: var(--r-md);
+  background: var(--accent); color: var(--on-accent);
+  font-weight: 600; text-decoration: none; text-align: center;
+}
+.btn.quiet { background: transparent; color: var(--accent); }
+.btn.wide { width: 100%; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; padding: 6px var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-pill);
+  background: var(--card); color: var(--ink);
+  font-size: var(--t-sm);
+}
+.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.chip.running { border-color: var(--accent); color: var(--accent); }
+.chip.done { border-color: var(--good); color: var(--good); background: var(--good-soft); }
+
+.icon { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Text roles */
+.muted { color: var(--muted); }
+.small { font-size: var(--t-sm); }
+.xsmall { font-size: var(--t-xs); }
+.approx { color: var(--approx); }
+.warn { color: var(--warn); }
+.section-label { font-size: var(--t-sm); font-weight: 600; color: var(--muted); margin: var(--s5) 0 var(--s2); }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

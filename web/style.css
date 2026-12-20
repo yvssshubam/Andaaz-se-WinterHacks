@@ -1,24 +1,50 @@
-:root { --ink: #1f2933; --soft: #6b7280; --accent: #b45309; --line: #e5e7eb; --bad: #b91c1c; --ok: #166534; }
-* { box-sizing: border-box; }
-body { margin: 0; font: 18px/1.5 system-ui, "Noto Sans Devanagari", sans-serif; color: var(--ink); background: #fffaf2; }
-main { max-width: 32rem; margin: 0 auto; padding: 1rem; min-height: 100vh; display: flex; flex-direction: column; gap: 1rem; }
-h1 { font-size: 1.4rem; margin: 0.5rem 0; }
-p { margin: 0; }
-button, .button, input[type=text], input[type=number] { font: inherit; }
-button, .button { min-height: 3rem; padding: 0.5rem 1rem; border: 2px solid var(--accent); border-radius: 0.75rem; background: var(--accent); color: #fff; text-align: center; cursor: pointer; }
-button.quiet, .button.quiet { background: #fff; color: var(--accent); }
-button.danger { background: #fff; color: var(--bad); border-color: var(--bad); }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
-input[type=number] { min-height: 3rem; width: 100%; padding: 0.25rem 0.75rem; border: 2px solid var(--line); border-radius: 0.75rem; }
-.row { display: flex; gap: 0.75rem; flex-wrap: wrap; }
-.row > * { flex: 1 1 8rem; }
-.note { color: var(--soft); font-size: 0.9rem; }
-.warn { color: var(--bad); }
-.card { border: 2px solid var(--line); border-radius: 0.75rem; padding: 0.75rem; background: #fff; display: flex; flex-direction: column; gap: 0.5rem; }
-.timer { font-size: 4rem; font-variant-numeric: tabular-nums; text-align: center; }
-.timer.over { color: var(--bad); }
-.cue { text-align: center; font-weight: 600; color: var(--accent); }
-video.preview { width: 100%; border-radius: 0.75rem; background: #000; max-height: 40vh; }
-.part-sent { color: var(--ok); }
-.part-failed { color: var(--bad); font-weight: 600; }
-progress { width: 100%; }
+/* The cook's flow (record, upload, resume) and utensil setup. Both mount into #app.
+   Colours come from the tokens only (docs/design/ui-spec.md). */
+@import url("styles/tokens.css");
+@import url("styles/base.css");
+
+body > main#app { max-width: var(--app-width); margin: 0 auto; padding: var(--s4); min-height: 100vh; background: var(--card); }
+#app { display: flex; flex-direction: column; gap: var(--s4); font-size: var(--t-lg); }
+#app h1 { font-size: var(--t-xl); margin: var(--s2) 0 0; }
+
+#app button, #app .button {
+  min-height: 48px; padding: var(--s2) var(--s4);
+  border: 1px solid var(--accent); border-radius: var(--r-md);
+  background: var(--accent); color: var(--on-accent);
+  font-weight: 600; text-align: center; text-decoration: none; cursor: pointer;
+}
+#app button.quiet, #app .button.quiet { background: transparent; color: var(--accent); }
+#app button.danger { background: transparent; color: var(--warn); border-color: var(--warn); }
+#app input[type=text], #app input[type=number] {
+  min-height: 48px; width: 100%; padding: var(--s1) var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+}
+
+#app .row { display: flex; gap: var(--s3); flex-wrap: wrap; }
+#app .row > * { flex: 1 1 8rem; }
+#app .note { color: var(--muted); font-size: var(--t-sm); }
+#app .warn { color: var(--warn); }
+#app .warn:empty { display: none; }
+#app .card { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s3); background: var(--card); display: flex; flex-direction: column; gap: var(--s2); }
+#app .card.notice { border-color: var(--accent); background: var(--accent-soft); font-size: var(--t-md); }
+#app .timer { font-size: 4rem; font-variant-numeric: tabular-nums; text-align: center; }
+#app .timer.over { color: var(--warn); }
+#app .cue { text-align: center; font-weight: 600; color: var(--accent); }
+#app video.preview { width: 100%; border-radius: var(--r-md); background: var(--video); max-height: 40vh; }
+#app .part-sent { color: var(--good); }
+#app .part-failed { color: var(--warn); font-weight: 600; }
+#app progress { width: 100%; height: 10px; accent-color: var(--accent); }
+
+/* AR measuring: the overlay is drawn over the camera picture */
+.ar-overlay { position: fixed; inset: 0; }
+.ar-overlay[hidden] { display: none; }
+.ar-line { position: absolute; top: 25%; bottom: 25%; width: 3px; background: var(--card); }
+.ar-bar { position: absolute; right: 12px; top: 25%; height: 40%; width: 8px; background: var(--card); }
+.ar-dot { position: absolute; left: -4px; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--accent); }
+.ar-line.ok, .ar-dot.ok { background: var(--good); }
+.ar-hint { position: absolute; left: 12px; right: 12px; bottom: 88px; text-align: center; background: var(--card); color: var(--ink); }
+.ar-overlay button { position: absolute; bottom: 16px; left: 12px; }
+.ar-teach { position: relative; height: 120px; }
+.ar-teach-bowl { position: absolute; left: 30%; bottom: 10px; width: 80px; height: 36px; border: 3px solid var(--ink); border-top-width: 1px; border-radius: 0 0 40px 40px; }
+.ar-teach-phone { position: absolute; width: 26px; height: 48px; border: 3px solid var(--accent); border-radius: 5px; transform: rotate(-50deg); animation: ar-back 3s ease-in-out infinite; }
+@keyframes ar-back { 0%, 25% { left: 48%; top: 25px; } 80%, 100% { left: 68%; top: 0; } }

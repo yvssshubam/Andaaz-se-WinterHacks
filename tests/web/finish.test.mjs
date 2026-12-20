@@ -11,9 +11,8 @@ const FINISH = "POST /recipes/ID/finish";
 async function uploaded() {
   const phone = new FakePhone();
   await phone.visit();
-  await phone.tap(S.homeUpload);
-  await phone.tap(S.next);
   await phone.tap(S.uploadAllAtOnce);
+  await phone.tap(S.next);
   await phone.pickFile();
   assert.ok(await phone.until(() => phone.recipe.parts[0]?.upload_complete && phone.text.includes(S.tapFinish)), phone.text);
   return phone;
@@ -103,7 +102,7 @@ test("a finished recording is not called unfinished, and a new one can be starte
   await phone.tap(S.finish);
   await phone.visit();
   assert.ok(!phone.text.includes("unfinished"), phone.text);
-  await phone.tap(S.homeUpload);
+  await phone.tap(S.uploadAllAtOnce);
   await phone.tap(S.next);
   const earlier = JSON.parse(phone.saved.get("andaaz.earlier"));
   assert.deepEqual(earlier.map((r) => r.token), ["token"]); // the finished one is still hers

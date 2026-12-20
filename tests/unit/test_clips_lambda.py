@@ -150,3 +150,18 @@ def test_aise_gets_a_clip_that_the_join_passes_on_so_the_question_is_not_asked(e
     report = check_part(LabelledPart(1, aise.segments, aise.labels), settings_for(recipe))
     assert "aise_needs_an_answer" not in [i.rule for i in report.questions]
     assert finishing  # the join reads aise_clips from the part item (functions/join/app.py)
+
+
+def test_her_clip_is_cut_at_a_sensitive_amount_and_kept_apart_from_the_done_clips(env):
+    table, s3 = env
+    part = part_of(MASALA, CUE, add("ek chutki hing daalo", 3))
+    stages.write_json(s3, BUCKET, "seg.json", stages.segments_to_saved(1, part.segments, 20))
+    stages.write_json(s3, BUCKET, "labels.json", {"labels": to_plain(part.labels)})
+    Clipping(table, s3, BUCKET, FakeFfmpeg(), ffmpeg_path="ff").run(event())
+    item = part_item(table)
+    saved = stages.read_json(s3, BUCKET, item["frames_key"])
+    assert list(saved["amount_clips"]) == ["P1S3"] and "P1S3" not in saved["clips"]
+    assert saved["amount_clips"]["P1S3"].startswith(f"clips/{RECIPE}/her/")  # kept, not frames/
+    assert item["amount_clips"] == ["P1S3"]
+    rows = table.query(KeyConditionExpression=Key("pk").eq(store.recipe_pk(RECIPE)) & Key("sk").begins_with("CLIP#"))["Items"]
+    assert {row["purpose"] for row in rows} >= {"sensitive"}

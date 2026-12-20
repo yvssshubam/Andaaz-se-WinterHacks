@@ -296,3 +296,18 @@ def test_aise_gets_its_frame_and_clip_only_when_a_clear_frame_exists():
     assert found["P1S2"].clip == "clips/r/her/a.mp4" and found["P1S2"].evidence is Evidence.HER_CLIP
     poor = Shelf(shots={1: [shot(inside, FLAT, part=1)]}, moments=[moment], aise_clips={"P1S2": "clips/r/her/a.mp4"})
     assert aise_pictures(view, poor) == {}  # all poor: no clear picture, and the question stays
+
+
+def test_a_sensitive_ingredient_gets_her_own_clip_and_a_plain_one_does_not():
+    part, _, _ = recipe(add("ek chutki hing daalo", 3), add("ab paani daalo", 2))
+    found = {m.segment_id: m for m in frames.moments_in(part, 90.0) if m.why is Why.SENSITIVE}
+    assert set(found) == {"P1S3"}  # hing, not water
+    start, end = found["P1S3"].clip
+    assert 3.0 <= end - start <= frames.SENSITIVE_MOST_S
+    assert end >= found["P1S3"].end  # her whole sentence, with the amount, is inside
+    assert found["P1S3"].frame_times == ()  # a clip only: no frames are cut for it
+
+
+def test_salt_and_chilli_get_a_clip_too_because_a_part_cannot_know_the_dish():
+    part, _, _ = recipe(add("thoda namak daalo", 2), add("ek mirch daalo", 2))
+    assert {m.segment_id for m in frames.moments_in(part, 90.0) if m.why is Why.SENSITIVE} == {"P1S3", "P1S4"}

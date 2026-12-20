@@ -22,11 +22,13 @@
 </style>
 </head>
 <body>
-<!-- Ruler test for P7 (docs/p7-checklist.md, test 3). It uses the same WebXR hit-test path as the AR
-     utensil capture will, under the same conditions as the measuring design (docs/design/measuring-design.md,
-     "Guiding the angle" and the test plan): a distance of 20 to 30 cm and a camera angle of 30 to 45 degrees
-     above the counter. It only checks how accurate the phone is. It is NOT our measuring method, which is S17.
-     It sends nothing anywhere: no network calls, the numbers stay on this screen. -->
+<!-- Ruler test for P7 (docs/p7-checklist.md, test 3). It uses WebXR hit-test at the measuring design's
+     camera angle of 30 to 45 degrees above the counter (docs/design/measuring-design.md, "Guiding the angle").
+     The distance to the surface is shown for the notes only and never blocks a tap: our method has no
+     distance band (the rim fills the lines, and a big utensil is simply further away). Hit-test lands on the
+     table only, so tap points must be ON the table (a book's corners, a box's near bottom corners), never on
+     an object's top or behind it. It only checks how accurate the phone is. It is NOT our measuring method,
+     which is S17. It sends nothing anywhere: no network calls, the numbers stay on this screen. -->
 <h1>P7 two-tap measure</h1>
 <pre id="support">checking...</pre>
 <p><button id="enter" type="button" disabled>Start AR</button></p>
@@ -45,9 +47,8 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-// The two bands, from the measuring design: 20 to 30 cm from the phone to the surface, and a camera
-// angle of 30 to 45 degrees above the counter (0 is level, 90 is straight down).
-const DISTANCE_CM = [20, 30];
+// The tilt band from the measuring design: 30 to 45 degrees above the counter (0 is level, 90 is
+// straight down). Distance is only shown, never checked.
 const TILT_DEG = [30, 45];
 
 const readings = []; // { mm, first: {tilt, cm}, second: {tilt, cm} }
@@ -118,7 +119,8 @@ $("enter").addEventListener("click", async () => {
   try {
     session = await navigator.xr.requestSession("immersive-ar", {
       requiredFeatures: ["hit-test"],
-      optionalFeatures: ["dom-overlay", "raw-camera-access"],
+      // "camera-access" is the spec's name for raw camera access. An unknown name is silently ignored.
+      optionalFeatures: ["dom-overlay", "camera-access"],
       domOverlay: { root: $("overlay") },
     });
   } catch (error) {
@@ -126,8 +128,9 @@ $("enter").addEventListener("click", async () => {
     return;
   }
   const features = session.enabledFeatures ? [...session.enabledFeatures] : [];
-  const rawCamera = features.includes("raw-camera-access");
-  $("support").insertAdjacentHTML("beforeend", `\n<span class="${rawCamera ? "ok" : "bad"}">raw-camera-access granted: ${rawCamera}</span> (S17 needs it; hit-test alone is enough for P7 test 3)`);
+  const rawCamera = features.includes("camera-access");
+  $("support").insertAdjacentHTML("beforeend", `\n<span class="${rawCamera ? "ok" : "bad"}">camera-access granted: ${rawCamera}</span> (S17 needs it; hit-test alone is enough for P7 test 3)` +
+    (session.enabledFeatures ? "" : "\n(this Chrome does not list enabled features, so the line above cannot be trusted)"));
   session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
   const space = await session.requestReferenceSpace("local");
   const viewer = await session.requestReferenceSpace("viewer");
@@ -149,7 +152,7 @@ $("enter").addEventListener("click", async () => {
       const e = eye.transform.position;
       const tilt = cameraTiltDegrees(eye.transform.orientation);
       const cm = Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) * 100;
-      now = { point: [p.x, p.y, p.z], tilt, cm, inBands: within(tilt, TILT_DEG) && within(cm, DISTANCE_CM) };
+      now = { point: [p.x, p.y, p.z], tilt, cm, inBands: within(tilt, TILT_DEG) };
       recent.push([time, p.x, p.y, p.z]);
     }
     while (recent.length && time - recent[0][0] > 2000) recent.shift();
@@ -164,7 +167,7 @@ $("enter").addEventListener("click", async () => {
     const mark = (ok) => (ok ? "OK" : "outside");
     $("status").textContent = !now ? "Looking for the surface. Move slowly."
       : `Tilt ${now.tilt.toFixed(0)} deg (need ${TILT_DEG.join(" to ")}): ${mark(within(now.tilt, TILT_DEG))}\n` +
-        `Distance ${now.cm.toFixed(0)} cm (need ${DISTANCE_CM.join(" to ")}): ${mark(within(now.cm, DISTANCE_CM))}\n` +
+        `Distance ${now.cm.toFixed(0)} cm (shown only, not checked)\n` +
         `${pending ? "Now mark the second point." : "Mark the first point."}` +
         (sensorTilt == null ? "" : `\nMotion sensor tilt: ${sensorTilt.toFixed(0)} deg`) + steady;
   });
@@ -172,7 +175,7 @@ $("enter").addEventListener("click", async () => {
 });
 
 $("mark").addEventListener("click", () => {
-  if (!now || !now.inBands) return; // never outside the two bands
+  if (!now || !now.inBands) return; // never outside the tilt band
   const here = { point: now.point, tilt: now.tilt, cm: now.cm };
   if (!pending) { pending = here; return; }
   const mm = Math.hypot(...here.point.map((v, i) => v - pending.point[i])) * 1000;

@@ -1,0 +1,49 @@
+/* The home page. Kitchen-paper calm: one column on a phone, two from 860 px. Colours from the tokens. */
+body.home { background: var(--bg); }
+.inner { max-width: 960px; margin: 0 auto; padding: 0 var(--s4); }
+
+.site-head { border-bottom: 1px solid var(--line); background: var(--card); }
+.site-head .inner { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-height: 56px; }
+.wordmark { font-family: var(--font-display); font-weight: 600; font-size: var(--t-lg); color: var(--ink); text-decoration: none; }
+.head-link { font-size: var(--t-sm); }
+
+.hero { display: grid; gap: var(--s6); padding-top: var(--s8); padding-bottom: var(--s8); }
+.hero h1 { font-size: 40px; line-height: 1.05; }
+.hero h1 .hi { display: block; font-size: var(--t-xl); font-weight: 500; color: var(--accent); margin-top: var(--s2); }
+.lede { font-size: var(--t-lg); line-height: 1.45; margin-top: var(--s4); max-width: 30rem; }
+.aside { color: var(--muted); font-size: var(--t-sm); margin-top: var(--s4); max-width: 30rem; }
+
+.upload { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s5) var(--s4); }
+.upload #app { font-size: var(--t-md); gap: var(--s3); }
+.upload #app h1, .upload #app h2 { font-size: var(--t-lg); margin: 0; }
+.upload #app .drop { border: 2px dashed var(--line); border-radius: var(--r-md); padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+
+.how, .preview { padding-top: var(--s8); padding-bottom: var(--s8); border-top: 1px solid var(--line); }
+.how > h2, .preview-text h2 { font-size: var(--t-xl); }
+.how-list { list-style: none; counter-reset: how; margin: var(--s5) 0 0; padding: 0; display: grid; gap: var(--s5); max-width: 40rem; }
+.how-list li { counter-increment: how; display: grid; grid-template-columns: 40px 1fr; column-gap: var(--s3); }
+.how-list li::before {
+  content: counter(how); grid-row: span 2; width: 32px; height: 32px; border-radius: 50%;
+  border: 1px solid var(--accent); color: var(--accent); display: grid; place-items: center; font-weight: 600;
+}
+.how-list h3 { font-size: var(--t-md); }
+.how-list p { color: var(--muted); margin-top: var(--s1); }
+
+.preview { display: grid; gap: var(--s6); }
+.preview-text p { margin-top: var(--s3); color: var(--muted); max-width: 26rem; }
+.preview-links { color: var(--ink); }
+.phone {
+  width: 100%; max-width: 380px; height: 720px; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--card);
+}
+.phone .wrap, .phone .recipe { padding: var(--s4); }
+.phone .serv, .phone .ing .ing-her { display: none; } /* the preview is a glance; the full example has them */
+
+.site-foot { border-top: 1px solid var(--line); padding: var(--s6) 0 var(--s10); color: var(--muted); font-size: var(--t-sm); }
+.site-foot .inner { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--s3); }
+
+@media (min-width: 860px) {
+  .hero { grid-template-columns: 1.1fr 1fr; align-items: start; padding-top: var(--s10); }
+  .hero h1 { font-size: 52px; }
+  .preview { grid-template-columns: 1fr 380px; align-items: start; }
+}

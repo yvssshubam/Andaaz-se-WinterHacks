@@ -62,6 +62,20 @@ def test_pinches_and_handfuls_stay_whole(words, factor, low, high):
     assert (result.low, result.high, result.less_than_one) == (low, high, False)
 
 
+@pytest.mark.parametrize("words, factor, low, high", [
+    ("chhe kali lahsun", "1/4", 1, 2), ("chhe kali lahsun", "3/2", 9, 9), ("do sookhi lal mirch", "3/4", 1, 2),
+])
+def test_counts_round_to_whole_items(words, factor, low, high):
+    result = scale(words, factor)
+    assert (result.low, result.high) == (low, high)
+    assert result.low.denominator == 1 and result.high.denominator == 1
+
+
+def test_less_than_one_item_says_so_and_shows_no_number():
+    result = scale("ek pyaaz", "1/2")
+    assert (result.low, result.less_than_one) == (None, True)
+
+
 @pytest.mark.parametrize("words", ["ek chutki", "ek mutthi"])
 def test_half_a_pinch_is_never_shown(words):
     result = scale(words, "1/2")

@@ -13,7 +13,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build_web
 
 WEB = ROOT / "web"
-WEB_FILES = [p for p in WEB.rglob("*") if p.suffix in {".js", ".html", ".css"}]
+# web/vendor is third-party (OpenCV.js): its encoded binary holds look-alikes of anything
+WEB_FILES = [p for p in WEB.rglob("*") if p.suffix in {".js", ".html", ".css"} and "vendor" not in p.relative_to(WEB).parts]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -46,11 +47,26 @@ def test_no_hindi_text_has_a_double_space_or_an_end_space():
                 assert text == text.strip(), f"{path.name}: {text!r}"
 
 
+# The recipe page reads one thing from its address, ?id= (SUI, the user's request, 2026-12-20), and
+# fetches only a published recipe or a demo fixture with it (web/recipe/rules.js, recipeSource).
+# Every other page, the cook's flow above all, reads nothing from it (S09).
+ADDRESS_READER = WEB / "recipe" / "recipe.js"
+
+
 def test_the_page_reads_nothing_from_its_own_address():
     for path in WEB_FILES:
         text = path.read_text(encoding="utf-8")
+        allowed = ("location.search", "URLSearchParams") if path == ADDRESS_READER else ()
         for forbidden in ("location.search", "location.hash", "URLSearchParams", "document.referrer"):
-            assert forbidden not in text, f"{path.name} uses {forbidden}"
+            if forbidden not in allowed:
+                assert forbidden not in text, f"{path.name} uses {forbidden}"
+
+
+def test_the_recipe_page_reads_only_the_id_from_its_address():
+    text = ADDRESS_READER.read_text(encoding="utf-8")
+    assert text.count("URLSearchParams") == 1 and text.count("location.search") == 1
+    (reading,) = [line for line in text.splitlines() if "URLSearchParams" in line]
+    assert reading.count(".get(") == 1 and '.get("id")' in reading
 
 
 def test_no_aws_keys_or_cross_region_names_in_the_site():
@@ -64,7 +80,8 @@ def test_no_aws_keys_or_cross_region_names_in_the_site():
 
 def build_into(tmp_path, dev):
     build_web.build(WEB, tmp_path, "https://api.example", dev)
-    return {p.relative_to(tmp_path).as_posix(): p.read_text(encoding="utf-8") for p in tmp_path.rglob("*") if p.is_file()}
+    return {p.relative_to(tmp_path).as_posix(): p.read_text(encoding="utf-8") for p in tmp_path.rglob("*")
+            if p.is_file() and p.suffix in {".js", ".html", ".css", ".json"}}  # not the demo clips and pictures
 
 
 def test_a_production_build_has_no_trace_of_the_skip(tmp_path):
@@ -87,7 +104,7 @@ def test_a_development_build_has_the_skip_and_says_so(tmp_path):
 def test_a_development_build_shows_a_banner_that_no_screen_can_remove(tmp_path):
     page = build_into(tmp_path, dev=True)["index.html"]
     assert "DEV BUILD" in page
-    assert page.index("dev-banner") < page.index('<main id="app"')  # outside the part the screens replace
+    assert page.index("dev-banner") < page.index('id="app"')  # outside the part the screens replace
     assert "position:fixed" in page
 
 

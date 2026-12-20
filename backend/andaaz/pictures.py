@@ -182,6 +182,7 @@ class Shelf:
     shots: dict[int, list[Shot]] = field(default_factory=dict)
     clips: dict[str, str] = field(default_factory=dict)  # "P1S12" or "P1END" -> clip key (done, end)
     aise_clips: dict[str, str] = field(default_factory=dict)  # full id -> clip key
+    amount_clips: dict[str, str] = field(default_factory=dict)  # full id -> her clip at a sensitive or unclear amount
     moments: list[Moment] = field(default_factory=list)
 
 
@@ -314,7 +315,8 @@ def _failed(rule: str, segment: str, message: str) -> Issue:
 # ---- saved by the clips step, read by the picking step ----
 
 def part_to_saved(part_number: int, seconds: float, shots: Sequence[Shot], moments: Sequence[Moment],
-                  clips: dict[str, str], aise_clips: dict[str, str]) -> dict:
+                  clips: dict[str, str], aise_clips: dict[str, str],
+                  amount_clips: dict[str, str] | None = None) -> dict:
     return {
         "part_number": part_number, "seconds": seconds,
         "shots": [{"time": s.time, "key": s.key, "brightness": s.brightness, "sharpness": s.sharpness}
@@ -322,7 +324,7 @@ def part_to_saved(part_number: int, seconds: float, shots: Sequence[Shot], momen
         "moments": [{"segment_id": m.segment_id, "why": m.why.value, "verdict": m.verdict,
                      "start": m.start, "end": m.end, "frame_times": list(m.frame_times),
                      "clip": list(m.clip) if m.clip else None} for m in moments],
-        "clips": clips, "aise_clips": aise_clips,
+        "clips": clips, "aise_clips": aise_clips, "amount_clips": amount_clips or {},
     }
 
 
@@ -332,6 +334,7 @@ def shelf_from_saved(saved_parts: Sequence[dict]) -> Shelf:
         shelf.shots[saved["part_number"]] = [Shot(**row) for row in saved["shots"]]
         shelf.clips.update(saved["clips"])
         shelf.aise_clips.update(saved["aise_clips"])
+        shelf.amount_clips.update(saved.get("amount_clips") or {})
         shelf.moments += [Moment(row["segment_id"], Why(row["why"]), row["verdict"], row["start"],
                                  row["end"], tuple(row["frame_times"]),
                                  tuple(row["clip"]) if row["clip"] else None)

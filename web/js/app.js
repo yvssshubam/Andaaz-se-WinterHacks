@@ -1,5 +1,5 @@
 // The screens and the flow between them: gate, questions, record, upload, resume.
-import { DEV_SKIP_KITCHEN } from "../config.js";
+import { API_URL, DEV_SKIP_KITCHEN } from "../config.js";
 import { Api, putChunk, whenVisible } from "./api.js";
 import { PartRecorder } from "./recorder.js";
 import { extensionOf, lengthProblem, minutesToClaim, timerView } from "./recorder-logic.js";
@@ -8,6 +8,7 @@ import { Session, shouldFinishNow } from "./session.js";
 import { failureNotice } from "./watch.js";
 import { modelNoticeFor } from "./notice.js";
 import { canLeaveOut, progressKey, screenFor } from "./progress.js";
+import { startReview } from "./review.js";
 import { ERROR_TEXT, S, errorText } from "./strings.js";
 import { IndexedDbStorage, spaceIsLow } from "./storage.js";
 
@@ -75,8 +76,17 @@ function numberOf(item) {
 // ---- boot ----
 
 async function boot() {
+  // A copy of the site built without the API address (opened locally) can send nothing: it says so,
+  // and never pretends an upload worked. The unit tests run without a page and talk to a fake server.
+  if (!API_URL && globalThis.location?.protocol?.startsWith("http")) return notConnected();
   try { await queue.load(); } catch { /* no IndexedDB: recording still works, but nothing survives a reload */ }
   await gate();
+}
+
+function notConnected() {
+  const off = (label, className = "") => button(label, null, className, { disabled: true });
+  show(h("h2", {}, S.uploadAreaTitle), h("p", { class: "warn" }, S.notConnected), h("p", { class: "note" }, S.uploadFormats),
+    off(S.uploadAllAtOnce), off(S.uploadInParts, "quiet"), off(S.homeRecord, "quiet"));
 }
 
 async function gate() {
@@ -125,11 +135,23 @@ async function openHome({ carryOn }) {
     if (state && (state.status !== "recording" || (state.finish_requested && !unsentItems().length))) return finishedCard(saved, state);
     if (state && (state.parts.length || unsentItems().length)) return resumeCard(saved, state);
   }
-  show(h("h1", {}, S.appName), ...startButtons());
+  show(...startButtons());
 }
 
+// The home page's upload area: uploading is the main way in, recording while she cooks stays beside it.
 function startButtons() {
-  return [button(S.homeRecord, () => questions("record"), ""), button(S.homeUpload, () => questions("upload"), "quiet")];
+  return [h("h2", {}, S.uploadAreaTitle), h("p", { class: "note" }, S.uploadFormats),
+    button(S.uploadAllAtOnce, () => questions("upload", "whole")),
+    button(S.uploadInParts, () => questions("upload", "parts"), "quiet"),
+    h("p", { class: "note" }, S.uploadPartsNote),
+    button(S.homeRecord, () => questions("record"), "quiet")];
+}
+
+function review(saved) {
+  return startReview({
+    api, recipeId: saved.recipe_id, h, button, show,
+    notice: modelNoticeFor(modelSetting), leave: home,
+  });
 }
 
 // She tapped Finish and the server has it. While it has not started she may still go on or discard.
@@ -182,7 +204,7 @@ function progressBlock(saved, firstState) {
 function progressNodes(saved, state, view, lookAgain) {
   const message = h("p", { class: "warn" });
   const nodes = [];
-  if (view.kind === "ready") nodes.push(h("p", {}, S.recipeReady), h("p", { class: "note" }, S.recipePageNotBuilt));
+  if (view.kind === "ready") nodes.push(h("p", {}, S.recipeReady), button(S.reviewRecipe, () => review(saved)));
   else if (view.kind === "making") nodes.push(h("p", {}, S.makingRecipe));
   else if (view.kind === "parts_running") nodes.push(h("p", {}, S.workingOnParts));
   else if (view.kind === "waiting") nodes.push(h("p", {}, S.waitingForServer));
@@ -241,7 +263,7 @@ async function goOn(saved, state, message) {
 
 // ---- the two optional questions ----
 
-function questions(mode) {
+function questions(mode, uploadMode = "whole") {
   let edited = false;
   const people = h("input", { type: "number", min: "1", max: "100", inputmode: "numeric", placeholder: S.optional });
   const message = h("p", { class: "warn" });
@@ -254,7 +276,7 @@ function questions(mode) {
       queue.forgetSent(); // what the recording before it sent
       sentBefore = 0;
       sentMinutes = 0;
-      mode === "record" ? startRecording() : uploadScreen("choose");
+      mode === "record" ? startRecording() : uploadScreen(uploadMode);
     } catch {
       message.textContent = S.errorGeneric;
       go.disabled = false;
@@ -514,10 +536,24 @@ function uploadScreen(mode) {
     currentRefresh(); draw();
   }
 
-  picker.addEventListener("change", async () => {
+  picker.addEventListener("change", () => {
     const file = picker.files[0];
     picker.value = "";
-    if (!file) return;
+    if (file) addFile(file);
+  });
+  // A file dropped on the area goes the same way as a chosen one, while a file may still be added
+  const canAdd = () => mode !== "whole" || sentCount() + unsentItems().length === 0;
+  const dropArea = h("div", {
+    class: "drop",
+    ondragover: (event) => { if (canAdd()) event.preventDefault(); },
+    ondrop: (event) => {
+      event.preventDefault();
+      const file = event.dataTransfer?.files?.[0];
+      if (file && canAdd()) addFile(file);
+    },
+  }, h("p", { class: "note" }, S.dropHere), h("p", { class: "note" }, S.uploadFormats), actions);
+
+  async function addFile(file) {
     message.textContent = "";
     const extension = extensionOf(file.name);
     if (!extension) { message.textContent = S.wrongFormat; return; }
@@ -535,17 +571,10 @@ function uploadScreen(mode) {
       fileMeta: { name: file.name, size: file.size, lastModified: file.lastModified },
     }, file);
     draw();
-  });
-
-  if (mode === "choose") {
-    show(h("h1", {}, S.homeUpload),
-      button(S.uploadAllAtOnce, () => uploadScreen("whole")),
-      button(S.uploadInParts, () => uploadScreen("parts"), "quiet"),
-      button(S.back, home, "quiet"));
-    return;
   }
+
   draw();
-  show(h("h1", {}, mode === "whole" ? S.uploadAllAtOnce : S.uploadInParts), picker, hint, actions, message, list);
+  show(h("h1", {}, mode === "whole" ? S.uploadAllAtOnce : S.uploadInParts), picker, hint, dropArea, message, list);
 }
 
 // ---- resume ----

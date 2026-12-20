@@ -1,0 +1,64 @@
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -49,17 +49,11 @@
+ - **API:** Lambda function URLs (not API Gateway). Every write carries a per-recipe **edit token**. It is returned once when the recipe is created, DynamoDB stores only its hash, and each function checks it. CORS is set to the site's domain, but it is not access control.
+ - **Uploads:** presigned S3 multipart uploads straight from the browser to `raw/{recipe}/part-{nn}.webm`. Links expire in 15 minutes.
+-- **Trigger:** S3 sends events to EventBridge, and an EventBridge rule (Object Created under `raw/` only) starts Step Functions. S3 cannot start Step Functions directly.
+-- **Part pipeline (Step Functions Standard, one run per part):** audio Lambda (ffmpeg) → Transcribe batch, `hi-IN`, custom vocabulary, polled every 20 s → segmenter (numbered segments S1, S2… at pauses) → labeller (rules; with `Labeller=rules_plus_model`, a few small Groq calls for the lines the rules left, structured output) → checker (plain Python) → clips Lambda (candidate frames and short clips at labelled moments) → mark part done.
+-- **Finish pipeline:** starts at the later of "Finish tapped" and "last part done". Both the API and the part pipeline's last step try to start it, each only through a DynamoDB conditional update moving `META.status` from `recording` to `processing`, so it never starts twice. Steps: join pass (rules; optionally Groq; may only **add links** between existing labels) → checker on the joined recipe (including a before/after label diff) → agent (Strands Agents in Lambda; model decided in S11) → loops Lambda (one 4 to 8 s muted loop per phase, reference pictures) → status `review`.
+-- **Review:** the page polls status. Each answer is saved by the API, which starts a short agent run (apply answers, run the checker, update status). Answers change data only: nothing is re-cut or re-encoded.
+-- **Uploaded videos:** same route, capped at 60 minutes. Either all at once (the audio Lambda splits into 5 to 10 minute pieces at pauses with a few seconds of overlap, processed by a Map state) or in parts in a fixed order.
+-- **Palm ratio:** MediaPipe Hand Landmarker in a Lambda container image, called by the agent as a tool.
+-- **AR utensil size:** WebXR (Android Chrome, ARCore) plus OpenCV.js, measured in the browser at utensil setup. Only the result is sent to the API.
+-- **Data:** one DynamoDB table, provisioned 5 RCU and 5 WCU, plus one GSI at 2 and 2 (on-demand is not covered by the always-free tier).
+-  - `COOK#{id}`: `PROFILE`, `UTENSIL#{id}`, `DICT#{word}`
+-  - `RECIPE#{id}`: `META` (status, finish requested, cook, servings, edited, token hash), `PART#{nn}`, `LINE#{nnnn}`, `VESSEL#{A}`, `QUESTION#{nn}`, `CLIP#{nnn}`
+-  - Numbers in sort keys are **zero-padded** (`LINE#0002`).
+-  - The GSI lists a cook's recipes by date.
+-- **S3 media bucket prefixes:** `raw/`, `audio/`, `stages/`, `frames/` (kept 7 days); `clips/`, `out/`, `utensils/` (kept). The bucket is private, and playback goes through CloudFront with origin access control. Every stage's output is saved to `stages/{recipe}/` so any step can be re-run without re-running Transcribe.
++- **How it works is in the code** (`template.yaml`, `backend/statemachines/`, `backend/andaaz/store.py`). Fixed choices:
++  - S3 starts Step Functions only through an EventBridge rule, for objects under `raw/`.
++  - The finish pipeline starts once, guarded by a conditional update of `META.status` from `recording` to `processing`.
++  - The join only adds links. Answers change data only: nothing is re-cut or re-encoded.
++  - Uploads are presigned multipart, straight from the browser; links expire in 15 minutes. Uploads are capped at 60 minutes.
++  - One DynamoDB table at 5 RCU and 5 WCU, one GSI at 2 and 2 (on-demand is not always free). Numbers in sort keys are zero-padded.
++  - The media bucket is private, played through CloudFront. `raw/`, `audio/`, `stages/`, `frames/` expire after 7 days. Every stage's output is saved to `stages/`.
+ 
+ ## 4. Budget and cost guardrails ($200 credits, $20 monthly spend limit)
+@@ -74,5 +68,5 @@
+ - CloudWatch log groups keep 7 days. The S3 lifecycle rule handles the 7-day prefixes.
+ - **Never re-run Transcribe to debug.** Use saved `stages/` outputs and the fixtures in `tests/fixtures/`. Before any command that starts Transcribe on real audio, or sends her words to Groq, state the audio minutes and the estimated cost ($0.006 a minute for Transcribe). Commands that deploy, delete, upload to S3, or start Transcribe, a model call, Step Functions or a `scripts/` file always ask the user first; this is enforced by `ask` rules in `.claude/settings.json`, so expect the prompt and explain the cost when it appears.
+-- Frame comparison and the agent: the model is decided later, with the user. The labeller and join model is chosen by `tests/eval/model_compare.py` on recorded answers; the default is a placeholder until then.
++- Frame comparison (`Vision`, off) and the agent have their own model settings (`VisionModel`, `AgentModel`). The labeller and join model is chosen by `tests/eval/model_compare.py` on recorded answers.
+ 
+ ## 5. Value-integrity rules (never weaken)
+@@ -111,28 +105,5 @@
+ ## 7. Repository layout
+ 
+-```
+-template.yaml            AWS SAM template (single stack)
+-samconfig.toml           deploy settings (region ap-southeast-2)
+-backend/
+-  andaaz/                shared Python package (Lambda layer)
+-    contracts.py         data shapes: segments, labels, lines, vessels, sizes
+-    numbers.py           Hindi number parser
+-    checker/             checker rules, one module per area
+-    rules/               fixed rule tables (sensitive amounts, texture shapes, mix-ups, weight per ml)
+-    store.py             DynamoDB and S3 helpers (keys, padding)
+-  functions/<name>/      one folder per Lambda (api, audio, transcribe, segment, label, check, clips, join, agent, loops, palm)
+-  prompts/               labeller.md, join.md, second_opinion.md, agent.md
+-  schemas/               labels.schema.json and other structured-output schemas
+-web/                     static site (setup, record, upload, review, recipe, cook mode)
+-tests/
+-  unit/                  pytest unit tests
+-  fixtures/              saved Transcribe JSON, segments, labels (no live AWS calls)
+-  eval/                  labeller sentences, planted-error cases, palm-ratio cases
+-scripts/                 helper scripts (eval runner, timing run)
+-.claude/settings.json    project settings: Sonnet default, no subagents, ask rules, hooks
+-.claude/hooks/           Stop hook (unit tests must pass) and em dash check
+-tasks/                   one plan file per build session (S01.md to S18.md)
+-docs/design/             the two design docs (read by section only)
+-```
++Plans: `tasks/S<nn>.md`. Design: `docs/design/`. Saved outputs for tests: `tests/fixtures/`.
+ 
+ ## 8. Coding conventions

@@ -91,6 +91,13 @@ def why_sensitive(name: frozenset[str], dish: DishContext | None = None) -> str 
     return None
 
 
+def could_be_sensitive(name: frozenset[str]) -> bool:
+    """Sensitive in at least one kind of dish. Used where the dish is not known yet (her clip, cut
+    per part). It decides nothing about the recipe: the question and the card use find()."""
+    return any(why_sensitive(name, dish) for dish in (
+        None, DishContext(sweet=True, drink=False, small=False), DishContext(sweet=False, drink=False, small=True)))
+
+
 def dish_context(view: RecipeView) -> DishContext:
     names = [view.ingredient(full_id, item.ingredient_words)
              for full_id, _, label in view.labelled() for item in label.items

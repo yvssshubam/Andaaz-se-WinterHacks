@@ -229,9 +229,9 @@ test("a phone without AR sees no AR step, and no message about it", async () => 
   }
 });
 
-test("a phone that can run AR still shows nothing while the capture code does not exist", async () => {
-  assert.equal(await loadCapture(), null); // web/setup/ar/capture.js is S17 gate 2
-  assert.equal(await arAvailable(loadCapture, yes), false);
+test("a phone that can run AR shows nothing when the capture code cannot be loaded", async () => {
+  assert.equal(typeof (await loadCapture()).runCapture, "function");
+  assert.equal(await arAvailable(async () => null, yes), false);
   const screen = await openSetup({ xr: yes, capture: null });
   await aKatori(screen);
   assert.equal(screen.button(S.measureIt), null);

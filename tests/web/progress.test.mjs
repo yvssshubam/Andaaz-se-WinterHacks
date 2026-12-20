@@ -56,7 +56,7 @@ test("the notice is there whenever a model is on, and says what leaves and what 
 });
 
 test("a new recording or upload cannot start without the notice in front of it", async () => {
-  for (const start of [S.homeRecord, S.homeUpload]) {
+  for (const start of [S.homeRecord, S.uploadAllAtOnce, S.uploadInParts]) {
     const phone = new FakePhone();
     await phone.visit();
     await phone.tap(start);
@@ -83,9 +83,8 @@ test("the notice goes only when the API says the model is off", async () => {
 test("going on with an unfinished recording shows it too", async () => {
   const phone = new FakePhone();
   await phone.visit();
-  await phone.tap(S.homeUpload);
-  await phone.tap(S.next);
   await phone.tap(S.uploadInParts);
+  await phone.tap(S.next);
   await phone.pickFile();
   assert.ok(await phone.until(() => phone.recipe.parts[0]?.upload_complete));
   phone.recipe.whole = false;
@@ -98,9 +97,8 @@ test("going on with an unfinished recording shows it too", async () => {
 async function finished(changes, parts) {
   const phone = new FakePhone();
   await phone.visit();
-  await phone.tap(S.homeUpload);
-  await phone.tap(S.next);
   await phone.tap(S.uploadAllAtOnce);
+  await phone.tap(S.next);
   await phone.pickFile();
   assert.ok(await phone.until(() => phone.recipe.parts[0]?.upload_complete && phone.text.includes(S.tapFinish)));
   await phone.tap(S.finish);

@@ -47,5 +47,6 @@ layers/strands/python/
 dist/
 
 tests/fixtures/live_run1/
+tests/fixtures/garlic_bread/
 tests/eval/live_run1_key.json
-docs/deploy-runbook.md
+docs/deploy-runbook.mdweb/vendor/

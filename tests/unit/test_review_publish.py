@@ -169,9 +169,11 @@ def test_publish_saves_the_recipe_in_her_words_with_what_she_left_unconfirmed(en
     assert recipe["lines"] and recipe["steps"] and recipe["published_at"]
     assert TITLE in [row["key"] for row in recipe["unconfirmed"]]  # she was never asked: marked, not hidden
     assert HING not in [row["key"] for row in recipe["unconfirmed"]]  # she answered
-    assert [row["by"] for row in recipe["english"].values()]  # the English of every step went in with it
-    assert set(recipe["pictures"]) == {"cues", "aise", "dropped"}  # S13: every look cue carries its level
-
+    assert recipe["version"] == 1 and all(step["text"] and step["text_by"] for step in recipe["steps"])
+    assert not {"questions", "tips", "grams"} & set(recipe)  # public: only what the card shows
+    sensitive = [line for line in recipe["lines"].values() if line["sensitive"]]
+    assert sensitive and all(line["amount"]["grams"] is None or line["sensitive"]["reason"] != "chemistry"
+                             for line in sensitive)
 
 def test_a_published_recipe_cannot_be_changed_by_a_late_answer(env):
     review = Review(env)

@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 
 from andaaz import answers as her
 from andaaz import cooks_tips, utensil_links
+from andaaz.card import CardAmount, card_amount
 from andaaz.checker.grams import check_grams
 from andaaz.checker.phases import check_phases
 from andaaz.checker.provenance import check_provenance
@@ -51,6 +52,8 @@ class Draft:
     cooks_tips: dict[str, str] = field(default_factory=dict)  # her answers to them, by question key
     utensils: tuple[utensil_links.Group, ...] = ()
     view: RecipeView | None = None  # for the agent's tools. Never saved
+    # What the card says for the amount of each line it may show, by line number (card.py)
+    card_amounts: dict[int, CardAmount] = field(default_factory=dict)
     # The English of each step, by step number (translate.py). Saved with the STEP# items only, where a
     # model's sentence can take the place of the code's later
     english: dict[int, dict] = field(default_factory=dict)
@@ -79,9 +82,10 @@ def build_draft(recipe: SavedRecipe, edited: bool = False, tapped_servings: int 
     questions = tuple(_questions(report, which_utensil))
     tips = _numbered(cooks_tips.candidates(view, {question.segment_id for question in questions}),
                      first=len(questions) + 1)
+    grams, card_amounts = _grams(view, state, report, lines, utensils)
     draft = Draft(
         lines=tuple(replace(line, phase=phase_of.get(line.line_number)) for line in lines),
-        grams=_grams(view, state, report, lines, utensils),
+        grams=grams, card_amounts=card_amounts,
         vessels=tuple(as_vessels(state.kitchen, lines)),
         plan=the_plan,
         questions=questions, tips=tuple(tips), cooks_tips=her.cooks_tips(answers),
@@ -131,7 +135,8 @@ def _must_pass(issues: Iterable[Issue]) -> None:
 
 
 def _grams(view: RecipeView, state: RecipeState, report: Report, lines: list[Line],
-           utensils: Iterable[utensil_links.Group]) -> dict[int, GramRange]:
+           utensils: Iterable[utensil_links.Group]
+           ) -> tuple[dict[int, GramRange], dict[int, CardAmount]]:
     """for_line refuses a link that is not confirmed, so a guess never gives grams."""
     engine = GramsEngine(view, state, report.questions)
     link_of = {number: group.link for group in utensils for number in group.line_numbers}
@@ -141,7 +146,7 @@ def _grams(view: RecipeView, state: RecipeState, report: Report, lines: list[Lin
     found = {line.line_number: engine.for_line(line, links.get(line.line_number)) for line in on_card}
     grams = {number: result for number, result in found.items() if isinstance(result, GramRange)}
     _must_pass(check_grams(GramsEngine(view, state, report.questions), lines, grams, links))
-    return grams
+    return grams, {line.line_number: card_amount(engine, line, found[line.line_number]) for line in on_card}
 
 
 def _questions(report: Report, which_utensil: list[Issue]) -> Iterable[Question]:

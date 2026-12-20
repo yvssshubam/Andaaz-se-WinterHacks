@@ -2,58 +2,66 @@
 
 Updated at the end of every session. A fresh session reads this after `CLAUDE.md` and before `TASK.md`, and continues from "Exact next step". Details: `docs/reference.md`.
 
-**Last updated:** end of S13 (partial), 2026-12-20: clips and loops Lambdas, picture tools, picking, "aise", evidence ladder, all tested locally, none run on a real video. Before: S12b backend, S12d (`Translator=rules`, issue 52).
-**Current phase:** S10 and S11 built locally, not deployed (page tested against a fake server only). S09 is live (runs 1 and 2 passed). The model provider is Groq, off by default.
+**Last updated:** S18 (partial), 2026-12-20: test plan results (`docs/test-results.md`), demo script (`docs/demo.md`), write-up (`docs/write-up.md`), proposed CLAUDE.md trim (`docs/claude-md-trim.diff`, not applied), budget alerts fixed to ignore credits. Local only.
+**Current phase:** S09 is live (runs 1 and 2 passed). S10 to S14, S16 and SUI are built locally, not deployed. The model provider is Groq, off by default.
+
+## Deploy of 2026-12-20 (read first; newer than the sections below)
+
+- Stack `UPDATE_COMPLETE` with `Agent=model`, `Labeller=rules_plus_model`. Development build (DEV BUILD banner, kitchen skip) is on the site: **swap back `dist/web` after testing** (runbook 4c).
+- Smoke test (API, `local/preflight.wav`, recipe 563fda34c8ae22ca76e9496d3867449d): upload, Finish, `review`; 0 questions, 1 tip. Agent ran on Lambda (status ok, 1 Groq request). Labeller `ok`, nothing unplaced, so it asked the model nothing.
+- AR: **user-reported** earlier real-device test measured a katori's **width** correctly. Height, depth and volume are **not** validated. The new live capture (`web/setup/ar/capture.js`, `run.js`, `edges.js`; `scripts/fetch_opencv.py` before a build) has never run on a phone.
+- Deploy with `--image-repository <palm ECR repo>`, not `--resolve-image-repos` (its helper stack failed with S3 Access Denied). One update rolled back with "security token invalid"; a fresh change set then worked.
+- Tests: 3290 passed, 5 xfailed; node web tests pass.
+- S12b review screen and Publish button built (`web/js/review.js`), uploaded; **live run passed** (publish refused with required questions open, published after answering; test data deleted). Left: her clips on questions, which-utensil and context cards, `Draft.utensils`, CLAUDE.md trim, phone checks. Live-run issues: duplicate ingredient lines from her recap, stray empty quotes beside amount-less ingredients, unknown-ingredient naming not exercised live. The earlier '0 questions' for the smoke test was a script misread. Recipe 563fda34... (first smoke test, in review) is still stored. Tests now 3291 passed, 5 xfailed; 154 node tests.
 
 ## Status at a glance
 
 | Done | Partial | Next up |
 | --- | --- | --- |
-| S00, S02, S03, S04, S07, S08 | S01 (deploy), S05 (user's Hindi review), S06 (eval with a model, plain page, CLAUDE.md trim), S09 (split test, P5 phone checks), S10 (built locally, nothing deployed), S11 (live runs), S17 (gate 1 of 3, paused until P7), S15 (gates 1 to 3 built, waits for P6), S12a (built; phone run and AR button left), S12d (built; a real model's pass rate left), S12b (backend done; screens and CLAUDE.md trim left), S13 (built locally; real clip run and 5-cue score left) | **S16 (Sonnet, medium)**. User: review S12d, P6, deploy, P7 |
+| S00, S02, S03, S04, S07, S08, S12c, SUI | S18 (live tests, demo, spend record), S01 (deploy), S05 (user's Hindi review), S06 (model eval, CLAUDE.md trim), S09 (split test, P5), S10 and S11 (deploy, live runs), S15 (waits for P6), S17 (paused until P7), S12a (phone run, AR button), S12d (real model pass rate), S12b (screens, CLAUDE.md trim), S13 (real clip run, 5-cue score), S16 (issue 62, live publish, sharing link), S14 (P6 photos, live run) | **S12b screens (Sonnet, medium)**. User: deploy, P6, P7, review S12d |
 
 ## Exact next step
 
-0. **Next: S16** (Sonnet, medium), then S14, S18. S13 is partial: its Left list is in `tasks/S13.md` (a real clip run, the 5-cue score, her clip at a sensitive pinch, a rebuild after pan votes). The S16 card reads `out/{id}/recipe.json` key `pictures` (each look cue: `evidence`, `card_words`, `done_frame`, `start_frame`, `visit_frames`, `clip`), `PICTURES` and `CLIP#` items, and `texture.texture_on_card`. The S12b screens (`web/review`, Publish button) and the CLAUDE.md trim are left in `tasks/S12.md`; the user decides when. **User: P6** (`docs/p6-checklist.md`), send `local/p6/report.txt`; a short Opus session then closes S15.
-1. **User: deploy**, `docs/deploy-runbook.md` steps 0 to 4 (free; nothing in it has been run yet). Add `AlertEmail` to `samconfig.toml` first. Step 2 begins with `scripts/fetch_strands_layer.py`, which must print `good: ... Linux x86_64`. Keep `Agent=rules` and `Translator=rules`.
-2. **User: P7** on the phone (`docs/p7-checklist.md`), and send the results.
-3. **S17 (Opus, high) is paused at gate 1 until P7.** Then gate 2, the WebXR page, on the geometry core in `web/setup/ar/`. If P7 test 1 or 3 failed or raw camera access was false, stop and ask about the live part.
+0. **Next: the S12b screens** (Sonnet, medium): review page, question card, Publish button (`tasks/S12.md`). Without them the demo cannot answer or publish (issue 64). S16 wires data only (issue 62). Other Left lists: `tasks/S13.md`, `tasks/S14.md`. Then finish S18 after the deploy. **User: P6** (`docs/p6-checklist.md`), send `local/p6/report.txt`; a short Opus session then closes S15.
+1. **User: deploy**, `docs/deploy-runbook.md` steps 0 to 4 (free; none run yet). Add `AlertEmail` to `samconfig.toml` first. Step 2 begins with `scripts/fetch_strands_layer.py`, which must print `good: ... Linux x86_64`. Keep `Agent=rules` and `Translator=rules`.
+2. **User: P7** on the phone (`docs/p7-checklist.md`), send the results.
+3. **S17 (Opus, high) is paused at gate 1 until P7.** Then gate 2, the WebXR page, on `web/setup/ar/`. If P7 test 1 or 3 failed or raw camera access was false, stop and ask about the live part.
 4. Later, each on the user's "go" (money or Groq): runbook steps 5 to 10. 6b closes S11's answer flow; 9 turns the models on, the agent only when the user decides.
-5. **S16:** which functions the card must go through: in the reference.
 
 ## Needs AWS (Claude runs none of it, on the user's instruction)
 
-1. Deploy by `docs/deploy-runbook.md`. New since the last deploy: 4 Lambdas, the Strands layer, the finish state machine, the Translate function, 9 parameters. `sam validate` has not been run on the template.
-2. `/andaaz-se/groq-api-key` must use the default `aws/ssm` key. With a customer key the Lambdas also need `kms:Decrypt`.
-3. Model comparison, the split test, a 2-part recording, site and phone checks: the lists are in `docs/reference.md`.
-
-Deploy command and stack outputs: `docs/reference.md`, "Deploy".
+1. Deploy by `docs/deploy-runbook.md`. New since the last deploy: 4 Lambdas, the Strands layer, the finish state machine, the Translate function, 9 parameters, and the **palm container** (S14): Docker Desktop must run for `sam build`, and `sam deploy --resolve-image-repos` makes its ECR repository (about $0.06 a month).
+2. `sam validate --lint` (S14): valid. Clips, Loops and Audio share `FfmpegLayer`.
+3. `/andaaz-se/groq-api-key` must use the default `aws/ssm` key. With a customer key the Lambdas also need `kms:Decrypt`.
+4. Model comparison, the split test, a 2-part recording, site and phone checks: lists in `docs/reference.md`. Deploy command and stack outputs: reference, "Deploy".
 
 ## Deferred features
 
-Never deleted: each stays listed until it is built.
+Never deleted: each stays listed until it is built. Full wording: reference.
 
-- **Visual design of the website** (user, 2026-12-19): deferred; the pages are unstyled on purpose. Never delete the privacy notice.
-- **Transfers in the rule labeller** (S07, D5): "tadka dal mein daal do" stays unplaced. `vessels.py` handles transfer labels; the model may not suggest them yet.
-- **Her clip at a sensitive pinch** (S13): frames are cut, the 3 s clip is not.
-- **Pan video votes take effect only at the next rebuild** (S13): the draft is not rebuilt right after the vote.
-- **Position pan signal** (S07): still unavailable; it only ever pre-fills a tie.
-- **Narrow her palm ratio over time** (user, 2026-12-20): combine sightings of a katori from more of her videos, so identification improves.
-- **S12b screens** (user, 2026-12-20): `web/review`, the which-utensil and context cards, the Publish button, saving `Draft.utensils`, the CLAUDE.md trim. The API for them is built.
-- **Recover her cook token** (user, 2026-12-20): losing it loses her kitchen set. A way back is not built.
-- **Guess the utensil type from her photo** (S12a): "katori" is only a plain first pick. Needs a vision model.
-- **Join links `forgot`, `promise_kept`, `same_pan`** (S10): a model's answer of these kinds is ignored; the line stays a question.
+- **Visual design of the website** (user, 2026-12-19): done by SUI for the home page and the recipe card, and the cook's flow and setup now use the tokens. Left: the S12b screens. Never delete the privacy notice.
+- **S16 sharing link** (user, 2026-12-20). The recipe page and cook mode were built by SUI.
+- **S12b screens** (user, 2026-12-20): `web/review`, which-utensil and context cards, Publish button, saving `Draft.utensils`, CLAUDE.md trim. The API is built.
+- **Viewer vessel matching** (S16, agent task 8): not built.
+- **Transfers in the rule labeller** (S07): "tadka dal mein daal do" stays unplaced.
+- **Pan video votes take effect only at the next rebuild** (S13).
+- **Position pan signal** (S07): only ever pre-fills a tie.
+- **Narrow her palm ratio over time** (user, 2026-12-20).
+- **Recover her cook token** (user, 2026-12-20).
+- **Guess the utensil type from her photo** (S12a): needs a vision model.
+- **Join links `forgot`, `promise_kept`, `same_pan`** (S10): a model's answer of these kinds is ignored.
 
 ## Session log
 
-| Session | Date | Model | Result | Notes |
-| --- | --- | --- | --- | --- |
-| S13 | 2026-12-20 | Sonnet 5.5 | built, partial | `andaaz/frames.py`, `pictures.py`, `picture_tools.py`, `vision.py`, `loops.py`, `pan_video.py`; `functions/clips`, `functions/loops`; states `Clips` (part) and `Loops` (finish). No AWS, no Groq |
-| S12b backend, S12d | 2026-12-20 | Sonnet, Opus | built, partial | Review API, names box, publish; English tables, translation checker. Details: reference |
-| Earlier | 2026-12-16 to 20 | Opus, Sonnet | | S00 to S11, S12a, S12c (English site), S15, S17 gate 1, live runs 1 and 2: `docs/reference.md`, "Live checks, session log" and "Moved from PROJECT_CONTEXT" |
+| Session | Date | Result | Notes |
+| --- | --- | --- | --- |
+| S18 | 2026-12-20 | partial | Test plan recorded, static budget audit, credit fix in the budget, demo script and write-up; Sonnet |
+| SUI | 2026-12-20 | done | Tokens, recipe card and cook mode, home page, `check_ui.py`, screenshots; 3 backend fixes (counts whole, publish grams crash, rounded gram rule); Opus |
+| Earlier | 2026-12-16 to 20 | | S00 to S16, ad hoc P7 and informal-speech fixes, live runs 1 and 2: reference |
 
 ## User prerequisites status
 
-Done: P3 (Lambda limit 10, so no reserved concurrency and no more than 10 in parallel), P4 (`hi-IN` Transcribe, mean confidence 0.853). Not recorded as done: P1 CLI tools, P5 ten minute recording, P6 palm photos (`docs/p6-checklist.md`), P7 AR phone tests (`docs/p7-checklist.md`, **results not received**, S17 gate 2 waits for them), P8 real clips and demo recipe.
+Done: P3 (Lambda limit 10, so no reserved concurrency and at most 10 in parallel), P4 (`hi-IN` Transcribe, mean confidence 0.853). Not recorded as done: P1, P5, P6, P7 (**partial**: book two-tap passed, 5 readings, `camera-access`, tests 4 and 5 still to send: reference), P8.
 
 ## Decisions already fixed
 
@@ -66,82 +74,90 @@ Settled. Do not reopen them without the user.
 
 ## Decision log
 
-In full, with reasons: `docs/reference.md`, the "Decisions ..." sections. All still apply. Read the row before changing that area.
+In full, with reasons: `docs/reference.md`, the "Decisions ..." sections and "Moved from PROJECT_CONTEXT in S16". All still apply. Read the row there before changing that area.
 
 | Session | Decision in short |
 | --- | --- |
 | S00 | No subagents, Sonnet default, costly commands ask, Claude never pushes. This file stays under 15 KB |
 | S06 | Line numbers are `part * 1000 + n`, never renumbered after the join |
-| S08 | Every size and gram value is a range; grams only when high over low is at most 1.1/0.9; change no width without the user. Corrections always block |
-| S09 | A whole upload is cut into 5 to 10 minute pieces, each its own part. The kitchen-set gate is a hard block |
-| Issues 20 to 23 | Title and servings are her words only, separate, never blocking; no general name. A replaced amount never reaches the card. No question type without approved wording |
-| Wording | Never makes her feel she made a mistake. "Nahi" always leads to the real amount. Issue numbers are never reused |
-| Live run 1 | Over 4 spoons of spice or salt, and a digit "1" before her units: blocking questions, no stored value. Conditions stay on the line |
-| S10 | Retry a part at most 2 times, never left out silently. Saving survives throttling |
-| S10 | **Groq replaces Bedrock** (user, 2026-12-19): one client, off by default. The rules are never overruled; a suggestion that fails a check becomes a question; without a model the recipe goes on |
-| Runbook | Deploy parameters live in `samconfig.toml` (gitignored, no secrets); details in the reference |
-| S10 page, runbook | Page API fields, DEV BUILD banner, the answer key file, Remove, tapped servings, unplaced lines: in the reference, "Moved from PROJECT_CONTEXT, 2026-12-20" |
-| S11 | **The agent is off by default** (`Agent=rules`). Code chooses first, the model may only replace the whole choice; at most 6 questions; the model never gets `publish` |
-| S11 | **Question order** (user, 2026-12-20): safety, unclear amounts of main ingredients, the rest. At most 6; 20 tool calls a run, 6 agent requests a recipe. In the reference |
-| S11 | **Own setting `AgentModel`**, default `openai/gpt-oss-120b`; the labeller's placeholder is `qwen/qwen3.8-27b`, so they do not share a limit. The picture tools are built (S13); `measure_frame` raises "not built yet" until S14 |
-| S13 | **`Vision` and `VisionModel` are their own settings**, off by default; default model `qwen/qwen3.8-27b` (Groq's vision page, 2026-12-20: images, 3 a request, JSON mode). Code picks the sharpest usable frame inside her confirmed moment when it is off, and says so. At most 2 comparison calls a cue, 3 frames a call; a failed or unsure model is "No picture", never a failed recipe. The clips step runs before the checker; frames are copied from `frames/` to `clips/` by the pictures step (Loops state, last before review). Her "aise" clip counts only with a clear frame; otherwise the question stays |
-| S12a | **Cook token** for her kitchen and dictionary routes, handed out once, only its hash kept. Any measure may be weighed, level only. An AR range under a 1.2 spread is refused |
-| Language | **English site and recipe** (user, 2026-12-20): decisions A to F in `docs/english-plan.md` section 5. Translator on by default once its pass rate is seen; no list is widened before that. Order: S12b, S13, S16, S14, S18 |
-| S12d | **The proof strikes out what is proved**: every word must be hers or a glue word, nothing she said dropped. Unclear meanings stay in her words. Build saves the code's English first |
-| S12d | **Rules from the real runs** (user, 2026-12-20): "again", "more", "also" only where she said it; her qualifiers and condition kept; one name per thing. In full: reference, "Moved from PROJECT_CONTEXT, after the translation runs" |
-| S12b | **Publish is a job of the agent Lambda**: refuses on a failed check or a blocking question she left open; skipped or never asked questions are published in her words as `unconfirmed`. Details: reference |
-| S12d | **"Add" without a verb** (user): only for a line marked `verb_elided` with event add. **`TranslatorModel` is the agent's model** (user), so they share 100 requests a day |
-| S15 | **Palm decisions**: a sure match links but never gives grams; MediaPipe 0.10.21 (reference) |
-| S15 | The katori is identified by palm ratio; she is asked only to confirm when it is not sure. S17 gate 2 waits for P7 |
-| S10 | Steps show her sentences; no title or phase name is made up before S11. The save goes on where it stopped, and an older run can never write over a newer one |
+| S08 | Every size and gram value is a range; grams only when high over low is at most 1.1/0.9; no width changes without the user. Corrections always block |
+| S09 | A whole upload is cut into 5 to 10 minute pieces. The kitchen-set gate is a hard block |
+| Issues 20 to 23 | Title and servings are her words only, never blocking. A replaced amount never reaches the card. No question type without approved wording |
+| Wording | Never make her feel she made a mistake. "Nahi" always leads to the real amount. Issue numbers are never reused |
+| Live run 1 | Over 4 spoons of spice or salt, and a digit "1" before her units: blocking questions. Conditions stay on the line |
+| S10 | Retry a part at most 2 times, never left out silently. Steps show her sentences. An older run never overwrites a newer one |
+| S10 | **Groq replaces Bedrock** (user): one client, off by default. Rules are never overruled; without a model the recipe goes on |
+| Runbook | Deploy parameters live in `samconfig.toml` (gitignored, no secrets) |
+| S11 | **Agent off by default**. Code chooses first; at most 6 questions, order safety, unclear main amounts, rest; 20 tool calls, 6 agent requests; the model never gets `publish` |
+| S11 | `AgentModel` default `openai/gpt-oss-120b`; labeller's `qwen/qwen3.8-27b`. `measure_frame` raises "not built yet" until S14 |
+| S13 | `Vision` and `VisionModel` are own settings, off by default. Code picks the sharpest usable frame inside her confirmed moment. A failed model is "No picture", never a failed recipe |
+| S12a | **Cook token** for kitchen and dictionary routes, only its hash kept. Any measure weighed level only. AR range under a 1.2 spread refused |
+| Language | **English site and recipe** (user): `docs/english-plan.md` section 5. No list widened before the pass rate is seen |
+| S12d | The proof strikes out what is proved; unclear meanings stay in her words; her qualifiers and conditions kept; "again", "more", "also" only where said; "add" without a verb only for `verb_elided` adds; `TranslatorModel` is the agent's |
+| S12b | **Publish is a job of the agent Lambda**: refuses on a failed check or an open blocking question; skipped ones publish as `unconfirmed` |
+| S15 | A sure palm match links but never gives grams; she confirms only when unsure. MediaPipe 0.10.21 |
+| Issue 54 | **Vision stays off** (user, 2026-12-20): frames never leave AWS while the notice says video is never sent. Turning `Vision` on needs the site notice and CLAUDE.md section 8 changed together |
+| S14 | **Palm runs before Build** from the joined parts; only bowls (katori, katora, cup) are measured; frames cut again at full size from `raw/`; `Held` on META for that attempt only; a rim finder that refuses rather than guesses; `measure_frame` a code tool |
+| SUI | **The page reads the published card** plus optional SUI fields (issue 62). "Watch" plays the kept `watch_clip`. Accents darkened for the 75% and AA rules. Only the recipe page reads its address (`id`). Home hosts the S09 flow, gate unchanged. Counts scale whole |
+| S16 | **The published file is card data only** (it is public), checked by `checker/card.py`; a failed card check refuses publish. Scaling is worked out at publish. Her clip is cut for sensitive and unclear amounts |
 
 ## Open issues and questions for the user
 
-Every number in full: `docs/reference.md`, "Open issues 1 to 35, in full". Numbers are never reused.
+Every number in full: `docs/reference.md`. Numbers are never reused.
 
 **For the user to decide**
 - 1. If a separate list of "15 value-integrity requirements" exists, paste it.
-- 8, 16. Hindi needs a native check: the word tables in `backend/andaaz/rules/` (now also `english_words.py`), the vocabulary and labeller sentences, the prompts' examples.
-- 15. **AR error width is provisional**: an AR size alone has high over low of 1.7 to 3, so it **never shows grams**. The user to decide; full row in the reference, "Moved from PROJECT_CONTEXT in S12d".
-- 48. **Palm ratio:** a width from the palm has high over low of about 1.5, so a volume of about 3.5: **it never shows grams**. P6 tests the allowances.
-- 49. A katori she never set up, about as wide as one she did, is taken for that one, so such a link gives no grams (reference). Looks (S13) may help.
-- 50. **MediaPipe 0.10.21 in the Lambda container** (S14) is not tried: it needs Python 3.12 or older and numpy below 2.
-- 45. **S17 core limits** (hidden walls refused, wide spoon ranges, a phone needs a worker): in the reference.
+- 8, 16. Hindi needs a native check: word tables in `backend/andaaz/rules/`, vocabulary and labeller sentences, prompt examples.
+- 15. AR error width is provisional: an AR size alone has high over low of 1.7 to 3, so it never shows grams.
 - 36. CLAUDE.md has two stale remarks about the agent's model (sections 3 and 4): for the S12b trim, with the user's agreement.
-- 37. **Privacy:** with a model on, her words leave AWS Sydney for Groq, never audio or video. The notice says so, not deployed. S12b shows it on the review page too.
-- 38. Which Groq model is better is not known: no recorded answers. The answer key (`tests/eval/live_run1_key.json`) needs the user's eye.
+- 37. With a model on, her words leave AWS Sydney for Groq, never audio or video. The notice says so, not deployed.
+- 38. Which Groq model is better is not known. The answer key (`tests/eval/live_run1_key.json`) needs the user's eye.
+- 48. Palm ratio: a width from the palm never shows grams. P6 tests the allowances.
+- 49. A katori she never set up, about as wide as one she did, is taken for that one, so such a link gives no grams.
+
+- 64. **No review screen or Publish button** (S12b): the demo's answer and publish steps cannot be done from the site.
+- 65. `scripts/run_labeller_eval.py --labeller bedrock` still has a Bedrock path, against CLAUDE.md. Remove it, with `bedrock` choices in `labeller.py` and `second_opinion.py`, when the user agrees.
+- 66. The budget only alerts. Check that the $20 pause is set up in the account; nothing in `template.yaml` pauses anything.
+- CLAUDE.md trim proposed in S18 (`docs/claude-md-trim.diff`, covers issue 36): needs the user's yes.
 
 **Limits and risks**
-- 3, 4. Assumptions to weigh in S18: heap factors, weighed width, weight bands. The 15 percent katori threshold is gone: each reading has its own range (S15).
-- 7. Digit words get almost no time in Transcribe: clips must start before the gap (S13).
-- 9. The checker cannot catch a plausible but wrong label. True for model suggestions too.
+- 3, 4. Assumptions to weigh in S18: heap factors, weighed width, weight bands.
+- 7. Digit words get almost no time in Transcribe: clips must start before the gap.
+- 9. The checker cannot catch a plausible but wrong label.
 - 10. State machine failure paths not verified live, in both machines.
-- 11, 28, 30. Slow uplink not tried for real; minutes are the browser's claim until measured.
-- 14, 15b, 19, 33. Rule labeller limits (107 of 156 lines of live run 1 unplaced): in the reference.
-- 17. Assumed pans may put an item in the wrong pan until she changes it; grams never use them.
+- 11, 28, 30. Slow uplink not tried; minutes are the browser's claim until measured.
+- 14, 15b, 19, 33. Rule labeller limits (107 of 156 lines of live run 1 unplaced).
+- 17. An assumed pan may hold the wrong item until she changes it; grams never use them.
 - 27. An amount she types gives no grams yet.
-- 29. `raw/` is deleted after 7 days: the clips step now cuts her clips into `clips/` and the pictures step copies chosen frames there. `frames/` and `stages/` also expire, so the picture tools say "no pictures" for a recipe answered after a week; the kept copies stay.
-- 31. Transcribe turns some fractions into whole numbers: a wrong but normal number is still unseen.
-- 35. S10 step 1 fixes not run live.
-- 39. Several dishes in one recording share one cooker, so one pan and one phase (reference).
-- 40. **Groq's daily limit** (100 requests, per model, whole organisation): about 16 parts of 6 minutes a day, then rules only.
-- 43. **`rules_only` means every model step that was asked fell back to rules.** Limits in the reference.
-- 44. **Closed in S13:** the frame model is its own setting (`Vision`, `VisionModel`), off by default, default `qwen/qwen3.8-27b`.
-- 54. **Privacy:** with `Vision=model`, her frames (stills of her kitchen, never sound) leave AWS Sydney for Groq. CLAUDE.md section 8 and the site notice say "never audio or video", so the notice and that line need the user's decision before `Vision` is turned on. Off, nothing leaves.
-- 55. **The 5-cue score** (the agent's frame against the user's own pick) and a real portrait and HEVC clip run are not done: no ffmpeg on the dev machine. A frame with no steam, hand or ladle is judged by sharpness only when no model is on.
-- 51. The English of `questionPeople` ("How many people is it for?") was not in the approved table; the user to read it.
-- 52. **Translator stays `rules`.** Run 2: 28 of 30 passed. Left: the user runs the third (`python scripts/record_translations.py --yes`, at most 6 requests), reads the sentences, then decides. The request and checker changed after run 2 and are not tried on the real model.
-- 53. **The checker cannot see** a true sentence in the wrong order, a verb on the wrong ingredient (except an "add" she did not say), bad grammar, or a left out pan or "more".
-- 46. **S11:** how well the real model chooses is not known; Strands has not run on Lambda. Rest in the reference.
-- 41. Merging up to 4 ingredients into one step is a guess; an unclear phase boundary is marked, not asked (no approved wording).
+- 29. `raw/`, `frames/` and `stages/` expire after 7 days; kept clips and pictures stay.
+- 31. Transcribe turns some fractions into whole numbers: a wrong but normal number is unseen.
+- 35. S10 step 1 fixes not run live. 39. Several dishes in one recording share one pan and phase.
+- 40. Groq's daily limit (100 requests per model): about 16 parts of 6 minutes a day, then rules only.
+- 41. Merging up to 4 ingredients into one step is a guess; an unclear phase boundary is marked, not asked.
+- 43. `rules_only` means every model step asked fell back to rules.
+- 45. S17 core limits. 46. How well the real agent model chooses is not known; Strands not run on Lambda.
+- 51. The English of `questionPeople` was not in the approved table; the user to read it.
+- 52. **Translator stays `rules`.** Run 2: 28 of 30. The user runs the third (`python scripts/record_translations.py --yes`), reads, decides.
+- 53. The checker cannot see a true sentence in the wrong order, a verb on the wrong ingredient, bad grammar, or a left out pan or "more".
+- 55. 5-cue score and a real portrait and HEVC clip run not done (no ffmpeg here).
+- 56. `sam validate --lint` says `AWS::Transcribe::Vocabulary` is not a type in ap-southeast-2. The vocabulary was deployed and checked live in S04, so it looks like the linter's list is wrong; the next change set will confirm.
+- 60. Fixed, to confirm on the next change set: `Runtime` set per zip function (reference).
+- 61. **Informal speech:** rules place 4 of 13 garlic bread lines; the rest wait for `Labeller=rules_plus_model`. NATIVE CHECK NEEDED on the (G) entries in `rules/labeller_words.py`.
+- 57. Published step sentences keep her 1x amounts: at another scale the recipe screen must say so (`amounts_in_text`).
+- 58. An audio-only recipe has no clips of hers: sensitive and unclear amounts show her words only.
+- 59. **Palm limits are provisional** (S14): tested on drawn hands only; P6 decides. Full text: reference.
 
-**Closed:** 42 (English wording approved, built by S12c), 20 to 23 (issues), 25, 26 (wording), 32 (live run 1 fixes, limits in the reference), 47 (notice names typed words), 34 (Finish not sent; S10 step 2 now moves the status).
+- 62. **The published card lacks the SUI fields** (`media`, `recorded_seconds`, step `title`, cue `glossary`, `amount.unit_kind`, phase `pan_english`): S16 adds them; the page falls back without them. The glossary needs a fixed table and approved wording.
+
+**Closed:** 20 to 23, 25, 26, 32, 34, 42, 44, 47, 50, 54, 63 (reference).
 
 ## Test results
 
-- **S13, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **3144 passed, 5 xfailed** (about 60 new; the unbuilt-picture xfail is gone). `ruff check backend tests/unit`: clean. Web tests not run (no web change). `sam validate` not run. No real ffmpeg, AWS or Groq.
-- **S12b backend, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **3083 passed, 6 xfailed** (18 new). `ruff`: clean. Web tests not run (no web change).
-- **S12d, 2026-12-20:** 3065 Python tests, 135 of 135 web tests. Planted translation errors: 100 of 100, 44 true sentences pass. `python tests/eval/translation_pass_rate.py` (no model, a ceiling): 51 of 55 saved steps.
+- **S18, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: 3287 passed, 5 xfailed. `ruff`: clean. Rules eval 27 right, 0 wrong, 0 invented. Made-up palm cases: 0 wrong picks, 0 of 2250 ranges missed. `sam validate --lint`: only issue 56. `tests/palm` not run (no OpenCV in `.venv`).
+
+- **SUI, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: 3285 passed, 5 xfailed (includes 150 node tests in `tests/web/`, `check_ui.py` clean, 17 contrast pairs in both themes). `ruff`: clean. Screenshots at 390 px, light and dark, looked at. No AWS, Groq, deploy or S3.
+- Before SUI (after S14): 3220 passed; `tests/palm` 20 passed, 2 skipped (P6 photos); `sam build PalmFunction` built. Full: reference.
+- Command: `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`.
 
 ## Pending work
 

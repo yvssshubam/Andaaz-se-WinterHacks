@@ -71,7 +71,6 @@ Parameters:
 
 Globals:
   Function:
-    Runtime: python3.12
     Architectures: [x86_64]
     Timeout: 15
     MemorySize: 256
@@ -222,6 +221,7 @@ Resources:
       FunctionName: !Sub ${AWS::StackName}-api
       CodeUri: backend/
       Handler: functions/api/app.handler
+      Runtime: python3.12
       Timeout: 30  # discarding a long recording deletes many objects
       # No reserved concurrency: P3 (account limit) not checked yet. Add it only if the
       # limit is well above 100.
@@ -322,6 +322,7 @@ Resources:
       Description: "Part pipeline: read the uploaded key and claim the part"
       CodeUri: backend/
       Handler: functions/begin/app.handler
+      Runtime: python3.12
       Environment:
         Variables:
           TABLE_NAME: !Ref Table
@@ -346,6 +347,7 @@ Resources:
       Description: "Part pipeline: ffmpeg turns the recording into mono FLAC"
       CodeUri: backend/
       Handler: functions/audio/app.handler
+      Runtime: python3.12
       Layers: [!Ref FfmpegLayer]
       MemorySize: 1536
       Timeout: 900  # a long whole upload: download, extract, find pauses, cut pieces
@@ -380,6 +382,7 @@ Resources:
       Description: "Part pipeline: start and poll one hi-IN Transcribe batch job"
       CodeUri: backend/
       Handler: functions/transcribe/app.handler
+      Runtime: python3.12
       Timeout: 30
       Environment:
         Variables:
@@ -415,6 +418,7 @@ Resources:
       Description: "Part pipeline: transcript words become segments S1, S2..."
       CodeUri: backend/
       Handler: functions/segment/app.handler
+      Runtime: python3.12
       MemorySize: 512
       Timeout: 60
       Environment:
@@ -444,6 +448,7 @@ Resources:
       Description: "Part pipeline: labeller (rules, or rules plus a model, by LABELLER)"
       CodeUri: backend/
       Handler: functions/label/app.handler
+      Runtime: python3.12
       MemorySize: 512
       Timeout: 600
       Environment:
@@ -480,6 +485,7 @@ Resources:
       Description: "Part pipeline: candidate frames and her own short clips, cut with ffmpeg while the recording still exists"
       CodeUri: backend/
       Handler: functions/clips/app.handler
+      Runtime: python3.12
       Layers: [!Ref FfmpegLayer]
       MemorySize: 1536
       Timeout: 600
@@ -514,6 +520,7 @@ Resources:
       Description: "Part pipeline: checker on the labeller's answer"
       CodeUri: backend/
       Handler: functions/check/app.handler
+      Runtime: python3.12
       MemorySize: 512
       Timeout: 60
       Environment:
@@ -544,6 +551,7 @@ Resources:
       Description: "Last step of every part run: starts the finish run when this was the last part"
       CodeUri: backend/
       Handler: functions/start_finish/app.handler
+      Runtime: python3.12
       MemorySize: 256
       Timeout: 20
       Environment:
@@ -573,6 +581,7 @@ Resources:
       Description: "Finish pipeline: links across parts and second opinions"
       CodeUri: backend/
       Handler: functions/join/app.handler
+      Runtime: python3.12
       MemorySize: 1024
       Timeout: 300
       Environment:
@@ -610,6 +619,7 @@ Resources:
       Description: "Finish pipeline: whole-recipe check, lines, phases, steps and questions"
       CodeUri: backend/
       Handler: functions/build/app.handler
+      Runtime: python3.12
       MemorySize: 1024
       Timeout: 300
       Environment:
@@ -654,6 +664,7 @@ Resources:
       Description: "Chooses what to ask her, and puts her answers into the recipe"
       CodeUri: backend/
       Handler: functions/agent/app.handler
+      Runtime: python3.12
       MemorySize: 1024
       Timeout: 180  # shorter than the lease in review_store.py
       Layers: [!Ref StrandsLayer]
@@ -669,7 +680,9 @@ Resources:
           TRANSLATOR_MODEL: !Ref TranslatorModel
           MODEL_PROVIDER: !Ref ModelProvider
           MODEL_KEY_PARAMETER: /andaaz-se/groq-api-key
+          PALM_FUNCTION: !Ref PalmFunction
       Policies:
+        - LambdaInvokePolicy: {FunctionName: !Ref PalmFunction}  # measure_frame
         - Statement:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:BatchWriteItem]
@@ -701,6 +714,7 @@ Resources:
       Description: "Finish pipeline: English step sentences by a model, each one checked"
       CodeUri: backend/
       Handler: functions/translate/app.handler
+      Runtime: python3.12
       MemorySize: 1024
       Timeout: 180  # 90 for waiting on the model, one request of 60 past that, and the saving
       Environment:
@@ -723,6 +737,42 @@ Resources:
               Action: ssm:GetParameter
               Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/andaaz-se/groq-api-key
 
+  PalmLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-palm
+      RetentionInDays: 7
+
+  PalmFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: PalmLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-palm
+      Description: "Finish pipeline and agent tool: her hand and the katori rim in frames before each katori (MediaPipe)"
+      PackageType: Image
+      MemorySize: 2048
+      Timeout: 840
+      EphemeralStorage: {Size: 10240}  # a 60 minute phone video can be several GB
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: [!Sub "${MediaBucket.Arn}/raw/*", !Sub "${MediaBucket.Arn}/stages/*"]
+            - Effect: Allow
+              Action: s3:PutObject  # the frame records and readings; the frames themselves are never saved
+              Resource: !Sub ${MediaBucket.Arn}/stages/*
+    Metadata:
+      DockerContext: .
+      Dockerfile: backend/functions/palm/Dockerfile
+      DockerTag: python3.12-mediapipe0.10.21
+
   LoopsLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -737,6 +787,7 @@ Resources:
       Description: "Finish pipeline: the picture of each look cue, and one muted loop for each cooking phase"
       CodeUri: backend/
       Handler: functions/loops/app.handler
+      Runtime: python3.12
       Layers: [!Ref FfmpegLayer]
       MemorySize: 1536
       Timeout: 300
@@ -814,6 +865,7 @@ Resources:
       DefinitionUri: backend/statemachines/finish.asl.json
       DefinitionSubstitutions:
         JoinFunctionArn: !GetAtt JoinFunction.Arn
+        PalmFunctionArn: !GetAtt PalmFunction.Arn
         BuildFunctionArn: !GetAtt BuildFunction.Arn
         AgentFunctionArn: !GetAtt AgentFunction.Arn
         TranslateFunctionArn: !GetAtt TranslateFunction.Arn
@@ -821,6 +873,7 @@ Resources:
         TableName: !Ref Table
       Policies:
         - LambdaInvokePolicy: {FunctionName: !Ref JoinFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref PalmFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref BuildFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref AgentFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref TranslateFunction}
@@ -837,6 +890,9 @@ Resources:
         BudgetName: !Sub ${AWS::StackName}-monthly
         BudgetType: COST
         TimeUnit: MONTHLY
+        # AWS counts credits by default, which would show about $0 while the credits last and
+        # no alert would ever fire.
+        CostTypes: {IncludeCredit: false}
         BudgetLimit: {Amount: 20, Unit: USD}
       NotificationsWithSubscribers:
         - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, ThresholdType: ABSOLUTE_VALUE, Threshold: 5}

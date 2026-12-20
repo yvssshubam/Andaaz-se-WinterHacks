@@ -221,6 +221,59 @@ def test_an_ingredient_list_stays_a_list():
     has(last_label("घी गरम करो", "अब दो चम्मच घी चाहिए"), vessel_event="none", flags=[])
 
 
+# Informal speech (the garlic bread run, 2026-12-20): she talks to herself in the "tu" form
+
+
+def test_a_bare_stem_is_a_command():
+    has(last_label("घी गरम करो", "प्याज डाल"), type="step", time_tag="now", vessel_event="add",
+        action_words=[2])
+    has(last_label("घी गरम करो", "प्याज डाल दो"), vessel_event="add")  # the formal form, unchanged
+
+
+def test_a_stem_ending_in_aa_is_a_command_only_with_it_after_it():
+    has(last_label("पका इसको"), type="step", time_tag="now", action_words=[1])
+    assert last_label("चावल पका") == "unclear_verb"  # "the rice got cooked", or "cook the rice"?
+    assert last_label("अंडा फैला") == "unclear_verb"
+
+
+def test_a_got_cooked_stem_or_a_noun_like_stem_is_never_a_bare_command():
+    assert last_label("चावल पक") == "unclear_verb"
+    assert last_label("तल में लग गया") == "unclear_verb"  # "the bottom", not "fry"
+
+
+def test_a_bare_stem_before_a_verb_is_a_noun():
+    has(last_label("उबाल आने तक पकाओ"), type="done_when_cue", cue_words=[1, 2, 3], action_words=[4])
+
+
+def test_latin_bare_stems_stay_unclear():
+    assert last_label("dal makhani banayenge") == "unclear_verb"
+
+
+def test_the_same_verb_said_again_is_one_action():
+    has(last_label("आलू मसल मसल मसल"), type="step", vessel_event="prep", action_words=[2, 3, 4],
+        items=[{"ingredient_words": [1], "amount_words": [], "prep_words": []}])
+
+
+def test_maar_after_an_action_word_is_its_helper():
+    has(last_label("अभी फोल्ड मार"), type="step", time_tag="now", vessel_event="none",
+        action_words=[2, 3], items=[])
+
+
+def test_taking_the_food_out_is_a_step_that_adds_nothing():
+    has(last_label("हाँ अभी निकाल इसको"), type="step", time_tag="now", vessel_event="none",
+        action_words=[3], items=[])
+    assert last_label("अब जीरा निकाल दो") == "remove_names_something"
+
+
+def test_an_ordinal_is_never_an_ingredient():
+    has(last_label("घी गरम करो", "पहला प्याज डाल"),
+        items=[{"ingredient_words": [2], "amount_words": [], "prep_words": []}])
+
+
+def test_several_actions_in_one_breath_stay_unplaced_for_the_model():
+    assert last_label("डाल एक कच्चा अंडा मसल मसल") == "several_actions"
+
+
 # Unsure means unplaced: these get no label, never a guess
 
 
@@ -238,7 +291,8 @@ def test_an_ingredient_list_stays_a_list():
     (["अब ढक के 5 मिनट पकाओ"], "several_actions"),
     (["प्याज कटा टमाटर डालो"], "several_actions"),  # a participle after a name is a second verb
     (["dal makhani banayenge"], "unclear_verb"),
-    (["अब जीरा निकाल दो"], "action_not_in_the_tables"),
+    (["अब जीरा निकाल दो"], "remove_names_something"),  # take one thing out, or the dish?
+    (["अब जीरा देख लो"], "action_not_in_the_tables"),
     (["जीरा डाले"], "unclear_tense_without_a_time_word"),
     (["घी"], "ingredient_without_amount_or_action"),
     (["जब तक ये पकता है"], "jab_tak_without_na"),

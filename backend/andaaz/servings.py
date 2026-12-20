@@ -25,9 +25,10 @@ ASK_FROM = 20
 CUPS = frozenset({"cup", "glass"})
 KE = frozenset({"के", "ke"})
 ADD_SLOWLY = "Small but important: add slowly, taste first."
-SCALES = frozenset({UnitKind.VESSEL, UnitKind.REAL, UnitKind.PACKET, UnitKind.COUNT,
+SCALES = frozenset({UnitKind.VESSEL, UnitKind.REAL, UnitKind.PACKET,
                     UnitKind.NOT_STATED, UnitKind.LENGTH})
-WHOLE_ONLY = frozenset({UnitKind.PINCH, UnitKind.HANDFUL, UnitKind.DROP})
+# Never a fraction: "1 to 2 cloves", never "1 1/2 cloves" (counts: user, SUI 2026-12-20)
+WHOLE_ONLY = frozenset({UnitKind.PINCH, UnitKind.HANDFUL, UnitKind.DROP, UnitKind.COUNT})
 
 
 @dataclass(frozen=True)

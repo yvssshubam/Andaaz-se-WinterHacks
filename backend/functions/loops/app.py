@@ -26,6 +26,7 @@ from andaaz import (
     frames,
     loops,
     model_client,
+    palm_frames,
     pan_video,
     pictures,
     saved_parts,
@@ -60,7 +61,7 @@ class Pictures:
         meta = read_current_meta(self.table, recipe_id, attempt)
         recipe = from_saved(stages.read_json(self.s3, self.bucket, store.kept_parts_key(recipe_id)))
         draft = build_draft(recipe, edited=bool(meta.get("edited")), memory=read_memory(self.table, meta["cook_id"]),
-                            recipe_id=recipe_id)
+                            recipe_id=recipe_id, held=palm_frames.held_from_meta(meta))
         items = {int(item["sk"].split("#")[1]): item for item in read_parts(self.table, recipe_id)}
         saved_frames = [stages.read_json(self.s3, self.bucket, item["frames_key"])
                         for item in items.values() if item.get("pictures_status") == "ok"]

@@ -79,15 +79,16 @@ class Clipping:
             if not frames.has_video(self.run_ffmpeg(frames.probe_command(ff, str(source))).stderr):
                 return self._nothing(recipe_id, number, "audio_only")
             shots = self._frames(ff, source, work, recipe_id, number, moments, offset)
-            clips, aise = self._clips(ff, source, work, recipe_id, number, moments, shots, offset)
+            clips, aise, amount = self._clips(ff, source, work, recipe_id, number, moments, shots, offset)
         finally:
             shutil.rmtree(work, ignore_errors=True)
         key = store.stage_key(recipe_id, number, "frames")
         stages.write_json(self.s3, self.bucket, key, pictures.part_to_saved(
-            number, seconds, shots, moments, clips, aise))
+            number, seconds, shots, moments, clips, aise, amount))
         partstate.set_fields(self.table, recipe_id, number, pictures_status="ok", frames_key=key,
-                             frame_count=len(shots), aise_clips=sorted(aise))
-        return {"pictures": "ok", "frames": len(shots), "clips": len(clips) + len(aise)}
+                             frame_count=len(shots), aise_clips=sorted(aise),
+                             amount_clips=sorted(amount))
+        return {"pictures": "ok", "frames": len(shots), "clips": len(clips) + len(aise) + len(amount)}
 
     def _nothing(self, recipe_id: str, number: int, status: str) -> dict:
         partstate.set_fields(self.table, recipe_id, number, pictures_status=status, aise_clips=[])
@@ -116,11 +117,12 @@ class Clipping:
         return sorted(shots, key=lambda shot: shot.time)
 
     def _clips(self, ff, source, work, recipe_id, number, moments, shots, offset
-               ) -> tuple[dict[str, str], dict[str, str]]:
+               ) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
         clips: dict[str, str] = {}
         aise: dict[str, str] = {}
+        amount: dict[str, str] = {}
         for moment in moments:
-            if moment.clip is None or len(clips) + len(aise) >= MOST_CLIPS_PER_PART:
+            if moment.clip is None or len(clips) + len(aise) + len(amount) >= MOST_CLIPS_PER_PART:
                 continue
             if moment.why is frames.Why.AISE and not any(
                     shot.usable and moment.frame_times[0] - 0.01 <= shot.time <= moment.frame_times[-1] + 0.01
@@ -135,9 +137,10 @@ class Clipping:
                                ).returncode != 0 or not target.exists():
                 continue
             self.s3.upload_file(str(target), self.bucket, kept, ExtraArgs={"ContentType": "video/mp4"})
-            (aise if moment.why is frames.Why.AISE else clips)[moment.segment_id] = kept
-            self._save_clip_item(recipe_id, number, len(clips) + len(aise), moment, start, end, kept)
-        return clips, aise
+            where = {frames.Why.AISE: aise, frames.Why.SENSITIVE: amount, frames.Why.UNCLEAR_AMOUNT: amount}.get(moment.why, clips)
+            where[moment.segment_id] = kept
+            self._save_clip_item(recipe_id, number, len(clips) + len(aise) + len(amount), moment, start, end, kept)
+        return clips, aise, amount
 
     def _save_clip_item(self, recipe_id, number, index, moment, start, end, kept) -> None:
         clip = Clip(number * 100 + index, ClipKind.HER_ORIGINAL, number, start, end)

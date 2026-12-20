@@ -1,0 +1,11 @@
+# Only the palm container is built from this folder (backend/functions/palm/Dockerfile). Everything is
+# left out except what it copies: never local/ (her photos), .venv, samconfig.toml or any key.
+*
+!backend/functions/palm/requirements.txt
+!backend/functions/palm/app.py
+!backend/functions/palm/measure.py
+!backend/andaaz/
+!backend/schemas/
+!backend/prompts/
+!layers/ffmpeg/bin/ffmpeg
+**/__pycache__

@@ -248,7 +248,32 @@ def test_the_finish_run_joins_builds_and_hands_over_for_review():
     while name:
         path.append(name)
         name = states[name].get("Next")
-    assert path == ["Join", "Build", "Agent", "Translate", "Loops", "ReadyForReview", "FinishDone"]
+    assert path == ["Join", "Palm", "Build", "Agent", "Translate", "Loops", "ReadyForReview", "FinishDone"]
+
+
+def test_the_recipe_never_waits_for_her_hand_or_fails_with_it():
+    """S14: without palm readings Build makes the recipe as before. The readings come from the joined
+    parts, so they exist before Build."""
+    step = FINISH["States"]["Palm"]
+    assert step["Catch"] == [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.palm", "Next": "Build"}]
+    assert step["Next"] == "Build" and "Retry" not in step
+    assert step["Parameters"] == {"recipe_id.$": "$.recipe_id", "attempt.$": "$.attempt",
+                                  "joined_key.$": "$.joined.joined_key"}
+    assert FINISH["States"]["Build"]["Parameters"]["joined_key.$"] == "$.joined.joined_key"  # not under $.palm
+
+
+def test_the_palm_container_holds_mediapipe_0_10_21_and_nothing_from_this_laptop():
+    function = TEMPLATE.split("  PalmFunction:\n")[1].split("\n  LoopsLogGroup:")[0]
+    assert "PackageType: Image" in function and "Dockerfile: backend/functions/palm/Dockerfile" in function
+    assert "Layers" not in function and "ssm:" not in function  # it never asks a model
+    requirements = (ROOT / "backend/functions/palm/requirements.txt").read_text(encoding="utf-8")
+    assert "mediapipe==0.10.21\n" in requirements and "numpy==1." in requirements
+    rules = [line for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+             if line and not line.startswith("#")]
+    assert rules[0] == "*"  # everything is left out first; only what the Dockerfile copies comes back
+    assert not any(line.startswith(("!local", "!.venv", "!samconfig", "!tests")) for line in rules)
+    dockerfile = (ROOT / "backend/functions/palm/Dockerfile").read_text(encoding="utf-8")
+    assert "HAND_MODEL_SHA256=fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1" in dockerfile
 
 
 def test_the_recipe_never_waits_for_the_agent_or_fails_with_it():
@@ -300,6 +325,7 @@ def test_only_the_attempt_that_is_running_may_change_the_status():
 def test_lambdas_end_before_their_state_gives_up_on_them():
     for function, state in (("Join", FINISH["States"]["Join"]), ("Build", FINISH["States"]["Build"]),
                             ("Agent", FINISH["States"]["Agent"]), ("Translate", FINISH["States"]["Translate"]),
+                            ("Palm", FINISH["States"]["Palm"]),
                             ("Label", STATES["Label"]), ("StartFinish", STATES["StartFinish"])):
         block = TEMPLATE.split(f"  {function}Function:\n")[1].split("Policies:")[0]
         assert int(re.search(r"Timeout: (\d+)", block).group(1)) < state["TimeoutSeconds"], function

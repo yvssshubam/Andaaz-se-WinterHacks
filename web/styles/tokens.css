@@ -1,0 +1,68 @@
+/* Design tokens: docs/design/ui-spec.md section 1. The only place a colour is written.
+   scripts/check_ui.py holds the same list and fails on any other colour or one over 75% saturation. */
+:root {
+  color-scheme: light dark;
+  --bg: #f4f2ee;
+  --card: #ffffff;
+  --ink: #1f1d1a;
+  --muted: #6b665e;
+  --line: #e4dfd6;
+  --accent: #ae501b;
+  --accent-soft: #fbeee4;
+  --on-accent: #ffffff;
+  --good: #2f7a3b;
+  --good-soft: #e6f2e6;
+  --approx: #3d6466;
+  --warn: #a3361f;
+  --video: #22201d;
+  --video-ink: #ece6dc;
+  --video-muted: #b9b1a5;
+
+  --r-sm: 10px;
+  --r-md: 12px;
+  --r-lg: 14px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
+
+  --t-xs: 12px;
+  --t-sm: 13px;
+  --t-md: 15px;
+  --t-lg: 18px;
+  --t-xl: 22px;
+  --t-2xl: 28px;
+  --t-3xl: 36px;
+
+  --app-width: 440px;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-hindi: "Noto Sans Devanagari", "Nirmala UI", "Mangal", system-ui, sans-serif;
+  --font-display: "Noto Serif", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141312;
+    --card: #1e1c1a;
+    --ink: #f1ede6;
+    --muted: #a59f95;
+    --line: #34312d;
+    --accent: #e4935f;
+    --accent-soft: #3a2618;
+    --on-accent: #1f1d1a;
+    --good: #7cc487;
+    --good-soft: #1d2e20;
+    --approx: #8fb8b8;
+    --warn: #e9967f;
+    --video: #0b0a09;
+    --video-ink: #ece6dc;
+    --video-muted: #b9b1a5;
+  }
+}

@@ -8,7 +8,7 @@ import logging
 import os
 
 import boto3
-from andaaz import stages, store, translate
+from andaaz import palm_frames, stages, store, translate
 from andaaz.cook_memory import read_memory
 from andaaz.draft import build_draft
 from andaaz.recipe_items import read_current_meta
@@ -33,7 +33,8 @@ class Translating:
         draft = build_draft(
             from_saved(stages.read_json(self.s3, self.bucket, store.kept_parts_key(recipe_id))),
             edited=bool(meta.get("edited")), tapped_servings=int(tapped) if tapped is not None else None,
-            memory=read_memory(self.table, meta["cook_id"]), recipe_id=recipe_id)
+            memory=read_memory(self.table, meta["cook_id"]), recipe_id=recipe_id,
+            held=palm_frames.held_from_meta(meta))
         result = translate.improve(self.table, recipe_id, draft, self.client)
         self.table.update_item(
             Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},

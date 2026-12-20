@@ -4,10 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Andaaz Se</title>
+<meta name="description" content="Upload her cooking video or voice note. Get a recipe anyone can cook, in her words.">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="recipe/recipe.css">
+<link rel="stylesheet" href="home.css">
 </head>
-<body>
-<main id="app" aria-live="polite"></main>
+<body class="home">
+<header class="site-head">
+  <div class="inner">
+    <a class="wordmark" href="./">Andaaz Se</a>
+    <a class="head-link" href="recipe/index.html?id=demo-video">See an example recipe</a>
+  </div>
+</header>
+
+<div class="inner hero">
+  <div class="hero-text">
+    <h1 class="display">Andaaz Se <span class="hi" lang="hi">अंदाज़ से</span></h1>
+    <p class="lede">Upload her cooking video or voice note. Get a recipe anyone can cook, in her words.</p>
+    <p class="aside"><span class="hi" lang="hi">अंदाज़ से</span> means "by feel": a pinch, her katori, until it smells right. The recipe keeps her measures and adds grams only where her utensil was measured.</p>
+  </div>
+  <section class="upload" aria-label="Upload her recipe">
+    <div id="app" aria-live="polite"></div>
+  </section>
+</div>
+
+<section class="inner how" aria-labelledby="how-title">
+  <h2 id="how-title">How it works</h2>
+  <ol class="how-list">
+    <li>
+      <h3>She cooks and talks, in Hindi or Hinglish</h3>
+      <p>Upload a video or a voice note of up to 60 minutes, whole or in parts. Or record in parts while she cooks.</p>
+    </li>
+    <li>
+      <h3>Her words become steps</h3>
+      <p>Every amount stays as she said it: <span class="hi" lang="hi">"पौने दो कटोरी"</span> is 1 3/4 katori, with her words beside it. Anything unclear becomes a question for her, never a guess.</p>
+    </li>
+    <li>
+      <h3>Anyone can cook it</h3>
+      <p>A card in English with her phases, her timings and, from a video, her own pan at each "done when" moment.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="inner preview" aria-labelledby="preview-title">
+  <div class="preview-text">
+    <h2 id="preview-title">What you get</h2>
+    <p>This is the example card, drawn by the same page a learner opens. Its clips and pictures are placeholders.</p>
+    <p class="preview-links"><a href="recipe/index.html?id=demo-video">Open the full example</a> <span class="muted">or</span> <a href="recipe/index.html?id=demo-audio">the same recipe from a voice note</a></p>
+  </div>
+  <div class="phone" aria-label="Preview of the example recipe card">
+    <div id="preview"></div>
+  </div>
+</section>
+
+<footer class="site-foot">
+  <div class="inner">
+    <p>Her recordings are stored in Australia (AWS Sydney).</p>
+    <p><a href="setup/index.html">Her utensils</a></p>
+  </div>
+</footer>
 <script type="module" src="js/app.js"></script>
+<script type="module" src="home.js"></script>
 </body>
 </html>

@@ -74,3 +74,22 @@ S14 skips nothing: it sends every frame with its flags, and `read_clip` says why
   "rim": {"x": 540.4, "y": 968.3, "long_px": 317.1, "short_px": 229.5, "angle_deg": -176.7}
 }
 ```
+
+## How S14 fills it (2026-12-20)
+
+- **Which lines:** every line whose amount is one of her bowls (katori, katora, cup), at most 12 a
+  recipe. A glass is held round its side and a spoon is far smaller than her knuckles, so neither is
+  measured. List 1 is 8 frames spread over the 2 seconds before the utensil word starts; list 2 is 40
+  frames over the whole video, spread by the length of each part (`backend/andaaz/palm_frames.py`).
+- **`name`:** `F{part}T{milliseconds}`, the id the picture tools give a frame, so the agent's
+  `measure_frame` takes the same ids. Frames are cut at their original size by ffmpeg from `raw/`
+  and never saved; only the records are, in `stages/{recipe}/palm.json`.
+- **`focal_px`:** always `null` for her videos (a video file does not say it).
+- **`sharp`:** the variance of the Laplacian over her hand, on a picture scaled so her palm is 64 pixels
+  wide, at least 30. A frame with no hand is not sharp. Provisional (open issue 59).
+- **`knuckles_visible`:** `false` when point 5 or 17 is outside the picture or inside her other hand.
+  A knuckle hidden by the katori itself is not seen yet (open issue 59).
+- **`rim`:** searched in a square 8 palm widths across around her knuckles, with her hands, her arm and
+  her own skin colour taken out, at 0.9 to 6 palm widths and no flatter than 0.45. Most of the outline
+  that shows must lie on an edge running the same way, all round it; otherwise `null`. The rules
+  and their reasons are at the top of `backend/functions/palm/measure.py`.

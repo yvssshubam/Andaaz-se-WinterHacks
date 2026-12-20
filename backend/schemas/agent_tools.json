@@ -165,9 +165,8 @@
     },
     {
       "name": "measure_frame",
-      "offered": "later",
-      "built_in": "S14",
-      "description": "Rim width, knuckle width, palm length, turning angle, ratio and quality flags of one frame.",
+      "offered": "code",
+      "description": "One frame measured again at its original size by the palm container: her hand's 21 points, MediaPipe's own 3D points, whether both knuckles show, whether it is sharp, and the rim oval in pixels, exactly as docs/palm-input.md says. Positions only, never a width, ratio or size.",
       "parameters": {
         "type": "object",
         "properties": { "frame": { "type": "string" } },

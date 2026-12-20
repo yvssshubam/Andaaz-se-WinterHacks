@@ -14,15 +14,30 @@ means; the suggestion waits for her tap. With TRANSLATOR=model, the English of t
 answers changed is then written again.
 """
 
+import json
 import logging
 import os
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import boto3
-from andaaz import cook_memory, pictures, review_store, stages, store, translate, vision
+from andaaz import (
+    cook_memory,
+    kitchen_api,
+    palm_frames,
+    pictures,
+    published,
+    review_store,
+    stages,
+    store,
+    translate,
+    vision,
+)
 from andaaz.agent import run
 from andaaz.agent.tools import RecipeNow, Toolbox, ToolRefused
 from andaaz.answers import TIP_KINDS, learned_from
+from andaaz.checker.card import check_card
+from andaaz.contracts import ClipKind
 from andaaz.draft import Draft, to_saved
 from andaaz.finishing import read_parts
 from andaaz.model_client import for_agent, for_vision
@@ -33,6 +48,7 @@ from andaaz.review_store import SavedAnswer
 from andaaz.saved_parts import from_saved
 from andaaz.state import work_out
 from andaaz.utensil_links import taught
+from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
 log = logging.getLogger()
@@ -41,6 +57,10 @@ log.setLevel(logging.INFO)
 SAVE_SECONDS = 80  # of the function's 180, with up to 60 for the model
 TRANSLATE_SECONDS = 30  # after everything is saved: whatever does not fit is asked after her next answer
 MOST_ROUNDS = 5  # she goes on answering while a run works: after this many, the next run takes over
+
+
+class CardFailedItsCheck(RuntimeError):
+    """args[0]: rule names and line ids, never her words."""
 
 
 def _plain(value):
@@ -62,11 +82,26 @@ def model_from_setting():
     return for_agent() if setting == "model" else None
 
 
+def palm_measurer(lambda_client, function_name: str) -> Callable[[str, str], dict]:
+    """measure_frame through the palm container (S14): (recipe, frame id) to one frame record.
+    ValueError when it cannot be measured; the tool says so and nothing is made up."""
+    def measure(recipe_id: str, frame: str) -> dict:
+        reply = lambda_client.invoke(FunctionName=function_name, Payload=json.dumps(
+            {"job": "measure_frame", "recipe_id": recipe_id, "frame": frame}).encode("utf-8"))
+        body = json.loads(reply["Payload"].read() or b"null")
+        if reply.get("FunctionError") or not isinstance(body, dict):
+            message = body.get("errorMessage") if isinstance(body, dict) else None
+            raise ValueError(message if body and body.get("errorType") == "ValueError" else "the frame could not be measured")
+        return body
+    return measure
+
+
 class AgentRuns:
-    def __init__(self, table, s3, bucket: str, client=None, now=None, make_saver=None, translator=None):
+    def __init__(self, table, s3, bucket: str, client=None, now=None, make_saver=None, translator=None,
+                 measure: Callable[[str, str], dict] | None = None):
         """client: None when the agent runs on the rules alone. translator: None when code alone makes
-        the English."""
-        self.translator = translator
+        the English. measure: the palm container's measure_frame, None where it is not deployed."""
+        self.translator, self.measure = translator, measure
         self.table, self.s3, self.bucket, self.client = table, s3, bucket, client
         self._now = now or (lambda: datetime.now(UTC))
         self._make_saver = make_saver or (lambda: RecipeSaver(table, SAVE_SECONDS))
@@ -84,13 +119,17 @@ class AgentRuns:
         if self.client is None:
             return {"status": run.RULES}
         meta = read_current_meta(self.table, recipe_id, attempt)
-        toolbox = Toolbox(self._recipe(recipe_id, meta), pictures=self._pictures(recipe_id))
+        toolbox = Toolbox(self._recipe(recipe_id, meta), pictures=self._pictures(recipe_id),
+                          measurer=self._measurer(recipe_id))
         outcome = run.choose_questions(toolbox, self.client,
                                        review_store.request_counter(self.table, recipe_id))
         raised = (*toolbox.draft.questions, *toolbox.draft.tips)
         new = review_store.next_plan(outcome.plan, raised) if outcome.plan.chosen_by == BY_MODEL else None
         review_store.save_better_plan(self.table, recipe_id, attempt, outcome.status, new)
         return {"status": outcome.status, "requests": outcome.requests, "chosen_by": outcome.plan.chosen_by}
+
+    def _measurer(self, recipe_id: str) -> Callable[[str], dict] | None:
+        return (lambda frame: self.measure(recipe_id, frame)) if self.measure else None
 
     def _pictures(self, recipe_id: str) -> PictureBox | None:
         """The frames the clips step cut, for the picture tools. None when there are none (audio only,
@@ -118,7 +157,8 @@ class AgentRuns:
             recipe=from_saved(stages.read_json(self.s3, self.bucket, store.kept_parts_key(recipe_id))),
             recipe_id=recipe_id, edited=bool(meta.get("edited")),
             tapped_servings=int(tapped) if tapped is not None else None,
-            memory=cook_memory.read_memory(self.table, meta["cook_id"]))
+            memory=cook_memory.read_memory(self.table, meta["cook_id"]),
+            held=palm_frames.held_from_meta(meta))
 
     def apply(self, recipe_id: str, owner: str) -> dict:
         for _ in range(MOST_ROUNDS):
@@ -175,7 +215,7 @@ class AgentRuns:
         now.cards = (*shown, *((given.key,) for given in tapped if given.kind not in TIP_KINDS))
         now.tips_asked = (*tips, *(given.key for given in tapped if given.kind in TIP_KINDS))
         now.left_out = frozenset(before.left_out if before else ()) - {given.key for given in tapped}
-        return Toolbox(now)
+        return Toolbox(now, measurer=self._measurer(recipe_id))
 
     def publish(self, recipe_id: str, owner: str) -> dict:
         """Her tap, once her last answer is in. Either the recipe is published, or META says why not
@@ -194,7 +234,10 @@ class AgentRuns:
             toolbox = self._toolbox(recipe_id, meta, saved, review_store.read_plan_item(self.table, recipe_id),
                                     version)
             toolbox.publisher = self._publisher(recipe_id, meta, version, owner)
-            outcome = toolbox.publish(her_tap=True)
+            try:
+                outcome = toolbox.publish(her_tap=True)
+            except CardFailedItsCheck as failed:
+                outcome = {"published": False, "why": failed.args[0]}
             if not outcome["published"]:
                 self._refuse_publish(recipe_id, outcome["why"])
                 return {"status": "refused", "why": outcome["why"]}
@@ -205,22 +248,35 @@ class AgentRuns:
         finally:
             review_store.let_go(self.table, recipe_id, owner)
 
-    def _pictures_to_publish(self, recipe_id: str, draft: Draft) -> dict:
-        """The picture of each look cue and its evidence level, checked again. Only kept copies (clips/)
-        are named, so they still exist when the card is read."""
+    def _media(self, recipe_id: str, cook_id: str, draft: Draft) -> published.Media:
+        """What the card may point at: only kept copies (clips/, utensils/), so it is still there when
+        the card is read. The picture of each look cue is checked again."""
+        rows, start = [], {}
+        while True:
+            page = self.table.query(KeyConditionExpression=Key("pk").eq(store.recipe_pk(recipe_id))
+                                    & Key("sk").begins_with("CLIP#"), ConsistentRead=True, **start)
+            rows += [_plain(row) for row in page["Items"]]
+            if not page.get("LastEvaluatedKey"):
+                break
+            start = {"ExclusiveStartKey": page["LastEvaluatedKey"]}
         item = self.table.get_item(Key={"pk": store.recipe_pk(recipe_id), "sk": store.PICTURES_SK}).get("Item")
-        return pictures.for_publishing(draft.view, work_out(draft.view).done_moments, _plain(item))
+        return published.Media(
+            loops=[row for row in rows if row["kind"] == ClipKind.PHASE_LOOP.value],
+            clips=[row for row in rows if row["kind"] == ClipKind.HER_ORIGINAL.value],
+            pictures=pictures.for_publishing(draft.view, work_out(draft.view).done_moments, _plain(item)),
+            utensil_photos={one.vessel.vessel_id: one.photo_key
+                            for one in kitchen_api.list_utensils(self.table, cook_id) if one.photo_key})
 
     def _publisher(self, recipe_id: str, meta: dict, version: int, owner: str):
         def save(draft: Draft) -> None:
             english, _ = translate.translate_draft(draft, None, translate.read_english(self.table, recipe_id))
             published_at = self._now().isoformat()
-            recipe = {**to_saved(english), "english": {str(number): row for number, row in english.english.items()},
-                      "unconfirmed": [{"key": question.key, "kind": question.kind,
-                                       "segment_id": question.segment_id, "about": question.about}
-                                      for question in draft.questions],
-                      "cooks_tips": draft.cooks_tips, "published_at": published_at,
-                      "pictures": self._pictures_to_publish(recipe_id, draft)}
+            recipe = published.build_card(english, recipe_id, published_at,
+                                          self._media(recipe_id, meta["cook_id"], english),
+                                          meta.get("english_title", ""))
+            problems = check_card(english, recipe)
+            if problems:
+                raise CardFailedItsCheck([f"{issue.rule} {issue.segment_id or '-'}" for issue in problems])
             key = store.published_key(recipe_id)
             stages.write_json(self.s3, self.bucket, key, recipe)
             try:
@@ -294,6 +350,8 @@ def handler(event, context):
     global _runs
     if _runs is None:
         table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
+        palm = os.environ.get("PALM_FUNCTION")
         _runs = AgentRuns(table, boto3.client("s3"), os.environ["MEDIA_BUCKET"], model_from_setting(),
-                          translator=translate.client_from_settings())
+                          translator=translate.client_from_settings(),
+                          measure=palm_measurer(boto3.client("lambda"), palm) if palm else None)
     return _runs.run(event, context.aws_request_id)

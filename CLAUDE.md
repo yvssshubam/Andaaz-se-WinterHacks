@@ -162,3 +162,10 @@ docs/design/             the two design docs (read by section only)
 - **Only the user pushes to GitHub.** Claude never runs `git push`, never creates or merges pull requests, never creates repositories or releases, and never changes remotes to push somewhere else. This is enforced by deny rules in `.claude/settings.json`; do not try another form of the command to get around them.
 - Claude never commits. The user commits and pushes. When work is ready to share, tell the user it is ready to commit.
 - Never rewrite history the user may already have pushed (no `git push --force`, no rebasing or amending pushed commits).
+
+## 11. UI
+
+Every page follows `docs/design/ui-spec.md` (tokens, type, the recipe JSON shape, display rules) and uses `web/styles/tokens.css` and `web/styles/base.css`. `scripts/check_ui.py` enforces it through `tests/unit/test_ui.py`.
+- Banned: neon or highly saturated colours (tokens only, at most 75% saturation), glassmorphism (backdrop-filter, blur, translucent cards), gradients, glow, heavy shadows, blobs.
+- Banned: purple-to-blue "AI" palettes, sparkle icons, emoji as icons (use small inline SVG or words), stock photos.
+- Banned: generic marketing copy ("revolutionize", "seamless", "powered by AI"), centred walls of identical cards. Copy is short and about her recipe.

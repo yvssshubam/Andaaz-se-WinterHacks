@@ -7,7 +7,7 @@ import logging
 import os
 
 import boto3
-from andaaz import question_plan, review_store, stages, store, translate
+from andaaz import palm_frames, question_plan, review_store, stages, store, translate
 from andaaz.cook_memory import read_memory
 from andaaz.draft import build_draft, to_saved
 from andaaz.recipe_items import RecipeSaver, read_current_meta
@@ -32,7 +32,8 @@ class Building:
         tapped = meta.get("servings_answer")
         draft = build_draft(recipe, edited=bool(meta.get("edited")),
                             tapped_servings=int(tapped) if tapped is not None else None,
-                            memory=read_memory(self.table, meta["cook_id"]), recipe_id=recipe_id)
+                            memory=read_memory(self.table, meta["cook_id"]), recipe_id=recipe_id,
+                            held=palm_frames.held_from_meta(meta))
         # The English that code makes, so every step has it whatever happens to a model later
         draft, _ = translate.translate_draft(draft, None, translate.read_english(self.table, recipe_id))
         key = store.draft_key(recipe_id)

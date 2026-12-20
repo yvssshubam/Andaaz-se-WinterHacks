@@ -1,0 +1,1703 @@
+{
+ "version": 1,
+ "recipe_id": "demo-dal-tadka",
+ "published_at": "2026-12-20T00:00:00+00:00",
+ "title": {
+  "her_words": "दाल तड़का",
+  "english": "Dal tadka"
+ },
+ "media": {
+  "type": "audio",
+  "edited": false
+ },
+ "recorded_seconds": 1080,
+ "servings": {
+  "base": {
+   "low": "4",
+   "high": "4",
+   "unit": "people",
+   "her_words": "चार लोगों के लिए"
+  },
+  "options": [
+   {
+    "factor": "1/4",
+    "servings": 1,
+    "unit": "people"
+   },
+   {
+    "factor": "1/2",
+    "servings": 2,
+    "unit": "people"
+   },
+   {
+    "factor": "3/4",
+    "servings": 3,
+    "unit": "people"
+   },
+   {
+    "factor": "1",
+    "servings": 4,
+    "unit": "people"
+   },
+   {
+    "factor": "5/4",
+    "servings": 5,
+    "unit": "people"
+   },
+   {
+    "factor": "3/2",
+    "servings": 6,
+    "unit": "people"
+   },
+   {
+    "factor": "7/4",
+    "servings": 7,
+    "unit": "people"
+   },
+   {
+    "factor": "2",
+    "servings": 8,
+    "unit": "people"
+   },
+   {
+    "factor": "9/4",
+    "servings": 9,
+    "unit": "people"
+   },
+   {
+    "factor": "5/2",
+    "servings": 10,
+    "unit": "people"
+   },
+   {
+    "factor": "11/4",
+    "servings": 11,
+    "unit": "people"
+   },
+   {
+    "factor": "3",
+    "servings": 12,
+    "unit": "people"
+   }
+  ]
+ },
+ "before_you_start": [
+  {
+   "segment_id": "1:S2",
+   "her_words": "दाल को आधा घंटा पहले भिगो देना"
+  }
+ ],
+ "phases": [
+  {
+   "number": 1,
+   "kind": "cooking",
+   "role": "main",
+   "pan_words": "कुकर",
+   "pan_english": "pressure cooker",
+   "meanwhile_with": null,
+   "boundary_unclear": false,
+   "loop": null,
+   "line_numbers": [
+    1001,
+    1002,
+    1003,
+    1004
+   ],
+   "step_numbers": [
+    1,
+    2
+   ]
+  },
+  {
+   "number": 2,
+   "kind": "cooking",
+   "role": "tadka",
+   "pan_words": "छोटी कढ़ाई",
+   "pan_english": "small kadhai",
+   "meanwhile_with": 1,
+   "boundary_unclear": false,
+   "loop": null,
+   "line_numbers": [
+    1005,
+    1006,
+    1007,
+    1008,
+    1009
+   ],
+   "step_numbers": [
+    3,
+    4,
+    5,
+    6
+   ]
+  },
+  {
+   "number": 3,
+   "kind": "cooking",
+   "role": "finish",
+   "pan_words": "तवा",
+   "pan_english": "tawa",
+   "meanwhile_with": null,
+   "boundary_unclear": false,
+   "loop": null,
+   "line_numbers": [
+    1010
+   ],
+   "step_numbers": [
+    7,
+    8
+   ]
+  }
+ ],
+ "lines": {
+  "1001": {
+   "number": 1001,
+   "segment_id": "1:S3",
+   "her_words": "एक बड़ी कटोरी तूर दाल धो के कुकर में डालो",
+   "ingredient": {
+    "english": "toor dal",
+    "translated": true,
+    "her_words": "तूर दाल"
+   },
+   "prep": {
+    "english": [
+     "washed"
+    ],
+    "her_words": "धो के"
+   },
+   "amount": {
+    "english": "1 big katori",
+    "her_words": "एक बड़ी कटोरी",
+    "with_fill": null,
+    "grams": {
+     "text": "about 170 to 190 g",
+     "low": 170,
+     "high": 190,
+     "source": "her big katori, measured at setup"
+    },
+    "hint": null,
+    "unit_kind": "vessel"
+   },
+   "utensil": {
+    "her_name": "बड़ी कटोरी",
+    "unit": "katori",
+    "photo": null
+   },
+   "sensitive": null,
+   "her_clip": null,
+   "only_if": null,
+   "optional": false,
+   "unconfirmed": false,
+   "scaled": {
+    "1/4": {
+     "english": "1/4 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1/2": {
+     "english": "1/2 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/4": {
+     "english": "3/4 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1": {
+     "english": "1 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 170 to 190 g",
+      "low": 170,
+      "high": 190,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "5/4": {
+     "english": "1 1/4 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 210 to 240 g",
+      "low": 210,
+      "high": 240,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "3/2": {
+     "english": "1 1/2 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 250 to 290 g",
+      "low": 250,
+      "high": 290,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "7/4": {
+     "english": "1 3/4 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 300 to 330 g",
+      "low": 300,
+      "high": 330,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "2": {
+     "english": "2 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 340 to 380 g",
+      "low": 340,
+      "high": 380,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "9/4": {
+     "english": "2 1/4 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 380 to 430 g",
+      "low": 380,
+      "high": 430,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "5/2": {
+     "english": "2 1/2 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 430 to 470 g",
+      "low": 430,
+      "high": 470,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "11/4": {
+     "english": "2 3/4 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 470 to 520 g",
+      "low": 470,
+      "high": 520,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "3": {
+     "english": "3 big katori",
+     "her_words": "एक बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 510 to 570 g",
+      "low": 510,
+      "high": 570,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    }
+   }
+  },
+  "1002": {
+   "number": 1002,
+   "segment_id": "1:S4",
+   "her_words": "तीन बड़ी कटोरी पानी डालो",
+   "ingredient": {
+    "english": "water",
+    "translated": true,
+    "her_words": "पानी"
+   },
+   "prep": {
+    "english": [],
+    "her_words": null
+   },
+   "amount": {
+    "english": "3 big katori",
+    "her_words": "तीन बड़ी कटोरी",
+    "with_fill": null,
+    "grams": {
+     "text": "about 570 to 630 g",
+     "low": 570,
+     "high": 630,
+     "source": "her big katori, measured at setup"
+    },
+    "hint": null,
+    "unit_kind": "vessel"
+   },
+   "utensil": {
+    "her_name": "बड़ी कटोरी",
+    "unit": "katori",
+    "photo": null
+   },
+   "sensitive": null,
+   "her_clip": null,
+   "only_if": null,
+   "optional": false,
+   "unconfirmed": false,
+   "scaled": {
+    "1/4": {
+     "english": "3/4 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 140 to 160 g",
+      "low": 140,
+      "high": 160,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "1/2": {
+     "english": "1 1/2 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 280 to 320 g",
+      "low": 280,
+      "high": 320,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "3/4": {
+     "english": "2 1/4 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 420 to 470 g",
+      "low": 420,
+      "high": 470,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "1": {
+     "english": "3 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 570 to 630 g",
+      "low": 570,
+      "high": 630,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "5/4": {
+     "english": "3 3/4 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 710 to 790 g",
+      "low": 710,
+      "high": 790,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "3/2": {
+     "english": "4 1/2 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 850 to 940 g",
+      "low": 850,
+      "high": 940,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "7/4": {
+     "english": "5 1/4 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 990 to 1100 g",
+      "low": 990,
+      "high": 1100,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "2": {
+     "english": "6 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 1140 to 1250 g",
+      "low": 1140,
+      "high": 1250,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "9/4": {
+     "english": "6 3/4 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 1280 to 1410 g",
+      "low": 1280,
+      "high": 1410,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "5/2": {
+     "english": "7 1/2 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 1420 to 1570 g",
+      "low": 1420,
+      "high": 1570,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "11/4": {
+     "english": "8 1/4 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 1560 to 1720 g",
+      "low": 1560,
+      "high": 1720,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    },
+    "3": {
+     "english": "9 big katori",
+     "her_words": "तीन बड़ी कटोरी",
+     "less_than_one": false,
+     "grams": {
+      "text": "about 1710 to 1880 g",
+      "low": 1710,
+      "high": 1880,
+      "source": "her big katori, measured at setup"
+     },
+     "note": null
+    }
+   }
+  },
+  "1003": {
+   "number": 1003,
+   "segment_id": "1:S5",
+   "her_words": "आधा छोटा चम्मच हल्दी",
+   "ingredient": {
+    "english": "turmeric",
+    "translated": true,
+    "her_words": "हल्दी"
+   },
+   "prep": {
+    "english": [],
+    "her_words": null
+   },
+   "amount": {
+    "english": "1/2 small spoon",
+    "her_words": "आधा छोटा चम्मच",
+    "with_fill": null,
+    "grams": null,
+    "hint": null,
+    "unit_kind": "vessel"
+   },
+   "utensil": {
+    "her_name": "छोटा चम्मच",
+    "unit": "spoon",
+    "photo": null
+   },
+   "sensitive": null,
+   "her_clip": null,
+   "only_if": null,
+   "optional": false,
+   "unconfirmed": false,
+   "scaled": {
+    "1/4": {
+     "english": "1/8 small spoon",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1/2": {
+     "english": "1/4 small spoon",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/4": {
+     "english": "3/8 small spoon",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1": {
+     "english": "1/2 small spoon",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/4": {
+     "english": "5/8 small spoon",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/2": {
+     "english": "3/4 small spoon",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "7/4": {
+     "english": "7/8 small spoon",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "2": {
+     "english": "1 small spoon",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "9/4": {
+     "english": "1 1/8 small spoons",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/2": {
+     "english": "1 1/4 small spoons",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "11/4": {
+     "english": "1 3/8 small spoons",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3": {
+     "english": "1 1/2 small spoons",
+     "her_words": "आधा छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    }
+   }
+  },
+  "1004": {
+   "number": 1004,
+   "segment_id": "1:S6",
+   "her_words": "एक छोटा चम्मच नमक",
+   "ingredient": {
+    "english": "salt",
+    "translated": true,
+    "her_words": "नमक"
+   },
+   "prep": {
+    "english": [],
+    "her_words": null
+   },
+   "amount": {
+    "english": "1 small spoon",
+    "her_words": "एक छोटा चम्मच",
+    "with_fill": null,
+    "grams": null,
+    "hint": null,
+    "unit_kind": "vessel"
+   },
+   "utensil": {
+    "her_name": "छोटा चम्मच",
+    "unit": "spoon",
+    "photo": null
+   },
+   "sensitive": {
+    "reason": "salt",
+    "note": "Small but important: add slowly, taste first.",
+    "her_answer": null
+   },
+   "her_clip": null,
+   "only_if": null,
+   "optional": false,
+   "unconfirmed": false,
+   "scaled": {
+    "1/4": {
+     "english": "1/4 small spoon",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "1/2": {
+     "english": "1/2 small spoon",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "3/4": {
+     "english": "3/4 small spoon",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "1": {
+     "english": "1 small spoon",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/4": {
+     "english": "1 1/4 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "3/2": {
+     "english": "1 1/2 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "7/4": {
+     "english": "1 3/4 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "2": {
+     "english": "2 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "9/4": {
+     "english": "2 1/4 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "5/2": {
+     "english": "2 1/2 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "11/4": {
+     "english": "2 3/4 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "3": {
+     "english": "3 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    }
+   }
+  },
+  "1005": {
+   "number": 1005,
+   "segment_id": "1:S9",
+   "her_words": "छोटी कढ़ाई में दो बड़े चम्मच घी गरम करो",
+   "ingredient": {
+    "english": "ghee",
+    "translated": true,
+    "her_words": "घी"
+   },
+   "prep": {
+    "english": [],
+    "her_words": null
+   },
+   "amount": {
+    "english": "2 big spoons",
+    "her_words": "दो बड़े चम्मच",
+    "with_fill": null,
+    "grams": null,
+    "hint": null,
+    "unit_kind": "vessel"
+   },
+   "utensil": null,
+   "sensitive": null,
+   "her_clip": null,
+   "only_if": null,
+   "optional": false,
+   "unconfirmed": false,
+   "scaled": {
+    "1/4": {
+     "english": "1/2 big spoon",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1/2": {
+     "english": "1 big spoon",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/4": {
+     "english": "1 1/2 big spoons",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1": {
+     "english": "2 big spoons",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/4": {
+     "english": "2 1/2 big spoons",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/2": {
+     "english": "3 big spoons",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "7/4": {
+     "english": "3 1/2 big spoons",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "2": {
+     "english": "4 big spoons",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "9/4": {
+     "english": "4 1/2 big spoons",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/2": {
+     "english": "5 big spoons",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "11/4": {
+     "english": "5 1/2 big spoons",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3": {
+     "english": "6 big spoons",
+     "her_words": "दो बड़े चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    }
+   }
+  },
+  "1006": {
+   "number": 1006,
+   "segment_id": "1:S10",
+   "her_words": "एक छोटा चम्मच जीरा डालो",
+   "ingredient": {
+    "english": "cumin seeds",
+    "translated": true,
+    "her_words": "जीरा"
+   },
+   "prep": {
+    "english": [],
+    "her_words": null
+   },
+   "amount": {
+    "english": "1 small spoon",
+    "her_words": "एक छोटा चम्मच",
+    "with_fill": null,
+    "grams": null,
+    "hint": null,
+    "unit_kind": "vessel"
+   },
+   "utensil": {
+    "her_name": "छोटा चम्मच",
+    "unit": "spoon",
+    "photo": null
+   },
+   "sensitive": null,
+   "her_clip": null,
+   "only_if": null,
+   "optional": false,
+   "unconfirmed": false,
+   "scaled": {
+    "1/4": {
+     "english": "1/4 small spoon",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1/2": {
+     "english": "1/2 small spoon",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/4": {
+     "english": "3/4 small spoon",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1": {
+     "english": "1 small spoon",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/4": {
+     "english": "1 1/4 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/2": {
+     "english": "1 1/2 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "7/4": {
+     "english": "1 3/4 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "2": {
+     "english": "2 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "9/4": {
+     "english": "2 1/4 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/2": {
+     "english": "2 1/2 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "11/4": {
+     "english": "2 3/4 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3": {
+     "english": "3 small spoons",
+     "her_words": "एक छोटा चम्मच",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    }
+   }
+  },
+  "1007": {
+   "number": 1007,
+   "segment_id": "1:S12",
+   "her_words": "छह कली लहसुन कूट के डालो",
+   "ingredient": {
+    "english": "garlic cloves",
+    "translated": true,
+    "her_words": "लहसुन"
+   },
+   "prep": {
+    "english": [
+     "crushed"
+    ],
+    "her_words": "कूट के"
+   },
+   "amount": {
+    "english": "6",
+    "her_words": "छह कली",
+    "with_fill": null,
+    "grams": null,
+    "hint": null,
+    "unit_kind": "count"
+   },
+   "utensil": null,
+   "sensitive": null,
+   "her_clip": null,
+   "only_if": null,
+   "optional": false,
+   "unconfirmed": false,
+   "scaled": {
+    "1/4": {
+     "english": "1 to 2",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1/2": {
+     "english": "3",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/4": {
+     "english": "4 to 5",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1": {
+     "english": "6",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/4": {
+     "english": "7 to 8",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/2": {
+     "english": "9",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "7/4": {
+     "english": "10 to 11",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "2": {
+     "english": "12",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "9/4": {
+     "english": "13 to 14",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/2": {
+     "english": "15",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "11/4": {
+     "english": "16 to 17",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3": {
+     "english": "18",
+     "her_words": "छह कली",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    }
+   }
+  },
+  "1008": {
+   "number": 1008,
+   "segment_id": "1:S14",
+   "her_words": "एक चुटकी हींग",
+   "ingredient": {
+    "english": "asafoetida (hing)",
+    "translated": true,
+    "her_words": "हींग"
+   },
+   "prep": {
+    "english": [],
+    "her_words": null
+   },
+   "amount": {
+    "english": "1 pinch",
+    "her_words": "एक चुटकी",
+    "with_fill": null,
+    "grams": null,
+    "hint": null,
+    "unit_kind": "pinch"
+   },
+   "utensil": null,
+   "sensitive": {
+    "reason": "hing",
+    "note": "Small but important: add slowly, taste first.",
+    "her_answer": null
+   },
+   "her_clip": null,
+   "only_if": null,
+   "optional": false,
+   "unconfirmed": false,
+   "scaled": {
+    "1/4": {
+     "english": null,
+     "her_words": "एक चुटकी",
+     "less_than_one": true,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "1/2": {
+     "english": null,
+     "her_words": "एक चुटकी",
+     "less_than_one": true,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "3/4": {
+     "english": null,
+     "her_words": "एक चुटकी",
+     "less_than_one": true,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "1": {
+     "english": "1 pinch",
+     "her_words": "एक चुटकी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/4": {
+     "english": "1 to 2 pinches",
+     "her_words": "एक चुटकी",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "3/2": {
+     "english": "1 to 2 pinches",
+     "her_words": "एक चुटकी",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "7/4": {
+     "english": "1 to 2 pinches",
+     "her_words": "एक चुटकी",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "2": {
+     "english": "2 pinches",
+     "her_words": "एक चुटकी",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "9/4": {
+     "english": "2 to 3 pinches",
+     "her_words": "एक चुटकी",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "5/2": {
+     "english": "2 to 3 pinches",
+     "her_words": "एक चुटकी",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "11/4": {
+     "english": "2 to 3 pinches",
+     "her_words": "एक चुटकी",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    },
+    "3": {
+     "english": "3 pinches",
+     "her_words": "एक चुटकी",
+     "less_than_one": false,
+     "grams": null,
+     "note": "Small but important: add slowly, taste first."
+    }
+   }
+  },
+  "1009": {
+   "number": 1009,
+   "segment_id": "1:S15",
+   "her_words": "दो सूखी लाल मिर्च तोड़ के डालो",
+   "ingredient": {
+    "english": "dried red chillies",
+    "translated": true,
+    "her_words": "सूखी लाल मिर्च"
+   },
+   "prep": {
+    "english": [
+     "broken"
+    ],
+    "her_words": "तोड़ के"
+   },
+   "amount": {
+    "english": "2",
+    "her_words": "दो",
+    "with_fill": null,
+    "grams": null,
+    "hint": null,
+    "unit_kind": "count"
+   },
+   "utensil": null,
+   "sensitive": null,
+   "her_clip": null,
+   "only_if": null,
+   "optional": false,
+   "unconfirmed": true,
+   "scaled": {
+    "1/4": {
+     "english": null,
+     "her_words": "दो",
+     "less_than_one": true,
+     "grams": null,
+     "note": null
+    },
+    "1/2": {
+     "english": "1",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/4": {
+     "english": "1 to 2",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "1": {
+     "english": "2",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/4": {
+     "english": "2 to 3",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/2": {
+     "english": "3",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "7/4": {
+     "english": "3 to 4",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "2": {
+     "english": "4",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "9/4": {
+     "english": "4 to 5",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/2": {
+     "english": "5",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "11/4": {
+     "english": "5 to 6",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3": {
+     "english": "6",
+     "her_words": "दो",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    }
+   }
+  },
+  "1010": {
+   "number": 1010,
+   "segment_id": "1:S17",
+   "her_words": "एक मुट्ठी काजू तवे पे भून लो",
+   "ingredient": {
+    "english": "cashews",
+    "translated": true,
+    "her_words": "काजू"
+   },
+   "prep": {
+    "english": [],
+    "her_words": null
+   },
+   "amount": {
+    "english": "1 handful",
+    "her_words": "एक मुट्ठी",
+    "with_fill": null,
+    "grams": null,
+    "hint": null,
+    "unit_kind": "handful"
+   },
+   "utensil": null,
+   "sensitive": null,
+   "her_clip": null,
+   "only_if": null,
+   "optional": false,
+   "unconfirmed": false,
+   "scaled": {
+    "1/4": {
+     "english": null,
+     "her_words": "एक मुट्ठी",
+     "less_than_one": true,
+     "grams": null,
+     "note": null
+    },
+    "1/2": {
+     "english": null,
+     "her_words": "एक मुट्ठी",
+     "less_than_one": true,
+     "grams": null,
+     "note": null
+    },
+    "3/4": {
+     "english": null,
+     "her_words": "एक मुट्ठी",
+     "less_than_one": true,
+     "grams": null,
+     "note": null
+    },
+    "1": {
+     "english": "1 handful",
+     "her_words": "एक मुट्ठी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/4": {
+     "english": "1 to 2 handfuls",
+     "her_words": "एक मुट्ठी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3/2": {
+     "english": "1 to 2 handfuls",
+     "her_words": "एक मुट्ठी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "7/4": {
+     "english": "1 to 2 handfuls",
+     "her_words": "एक मुट्ठी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "2": {
+     "english": "2 handfuls",
+     "her_words": "एक मुट्ठी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "9/4": {
+     "english": "2 to 3 handfuls",
+     "her_words": "एक मुट्ठी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "5/2": {
+     "english": "2 to 3 handfuls",
+     "her_words": "एक मुट्ठी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "11/4": {
+     "english": "2 to 3 handfuls",
+     "her_words": "एक मुट्ठी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    },
+    "3": {
+     "english": "3 handfuls",
+     "her_words": "एक मुट्ठी",
+     "less_than_one": false,
+     "grams": null,
+     "note": null
+    }
+   }
+  }
+ },
+ "steps": [
+  {
+   "number": 1,
+   "phase": 1,
+   "meanwhile": false,
+   "pan_unsure": false,
+   "title": "Dal into the cooker",
+   "text": "Put the washed toor dal, water, turmeric and salt in the pressure cooker.",
+   "text_by": "rules",
+   "amounts_in_text": true,
+   "segment_ids": [
+    "1:S3",
+    "1:S4",
+    "1:S5",
+    "1:S6"
+   ],
+   "her_words": [
+    "एक बड़ी कटोरी तूर दाल धो के कुकर में डालो",
+    "तीन बड़ी कटोरी पानी डालो",
+    "आधा छोटा चम्मच हल्दी",
+    "एक छोटा चम्मच नमक"
+   ],
+   "line_numbers": [
+    1001,
+    1002,
+    1003,
+    1004
+   ],
+   "cues": []
+  },
+  {
+   "number": 2,
+   "phase": 1,
+   "meanwhile": false,
+   "pan_unsure": false,
+   "title": "Cook to three whistles",
+   "text": "Close the cooker and cook until 3 whistles.",
+   "text_by": "rules",
+   "amounts_in_text": false,
+   "segment_ids": [
+    "1:S7"
+   ],
+   "her_words": [
+    "कुकर बंद करो और तीन सीटी आने तक पकाओ"
+   ],
+   "line_numbers": [],
+   "cues": [
+    {
+     "segment_id": "1:S8",
+     "sense": "sound",
+     "her_words": "तीसरी सीटी आ गई, बस गैस बंद कर दो",
+     "target": null,
+     "target_family": null,
+     "seconds_in_her_recording": 540,
+     "evidence": "words_only",
+     "card_words": "No picture",
+     "start_frame": null,
+     "visit_frames": [],
+     "done_frame": null,
+     "watch_clip": null,
+     "glossary": "A whistle is the cooker letting out steam with a loud hiss. Count each one."
+    }
+   ]
+  },
+  {
+   "number": 3,
+   "phase": 2,
+   "meanwhile": true,
+   "pan_unsure": false,
+   "title": "Heat the ghee",
+   "text": "Meanwhile, heat the ghee in the small kadhai.",
+   "text_by": "rules",
+   "amounts_in_text": true,
+   "segment_ids": [
+    "1:S9"
+   ],
+   "her_words": [
+    "छोटी कढ़ाई में दो बड़े चम्मच घी गरम करो"
+   ],
+   "line_numbers": [
+    1005
+   ],
+   "cues": []
+  },
+  {
+   "number": 4,
+   "phase": 2,
+   "meanwhile": false,
+   "pan_unsure": false,
+   "title": "Add cumin",
+   "text": "Add the cumin seeds and let them crackle.",
+   "text_by": "rules",
+   "amounts_in_text": true,
+   "segment_ids": [
+    "1:S10"
+   ],
+   "her_words": [
+    "एक छोटा चम्मच जीरा डालो"
+   ],
+   "line_numbers": [
+    1006
+   ],
+   "cues": [
+    {
+     "segment_id": "1:S11",
+     "sense": "sound",
+     "her_words": "देखो, जीरा चटक रहा है, अब लहसुन डालेंगे",
+     "target": null,
+     "target_family": null,
+     "seconds_in_her_recording": 40,
+     "evidence": "words_only",
+     "card_words": "No picture",
+     "start_frame": null,
+     "visit_frames": [],
+     "done_frame": null,
+     "watch_clip": null,
+     "glossary": "Crackle (chatakna): the seeds pop and jump in the hot ghee."
+    }
+   ]
+  },
+  {
+   "number": 5,
+   "phase": 2,
+   "meanwhile": false,
+   "pan_unsure": false,
+   "title": "Add garlic",
+   "text": "Add the crushed garlic and fry until golden.",
+   "text_by": "rules",
+   "amounts_in_text": true,
+   "segment_ids": [
+    "1:S12"
+   ],
+   "her_words": [
+    "छह कली लहसुन कूट के डालो"
+   ],
+   "line_numbers": [
+    1007
+   ],
+   "cues": [
+    {
+     "segment_id": "1:S13",
+     "sense": "look",
+     "her_words": "बस इतना सुनहरा, इससे ज़्यादा नहीं, वरना कड़वा हो जाएगा",
+     "target": "golden",
+     "target_family": "colour",
+     "seconds_in_her_recording": 45,
+     "evidence": "words_only",
+     "card_words": "No picture",
+     "start_frame": null,
+     "visit_frames": [],
+     "done_frame": null,
+     "watch_clip": null,
+     "glossary": null
+    }
+   ]
+  },
+  {
+   "number": 6,
+   "phase": 2,
+   "meanwhile": false,
+   "pan_unsure": false,
+   "title": "Add hing and chillies",
+   "text": "Add the asafoetida and the broken dried red chillies.",
+   "text_by": "rules",
+   "amounts_in_text": true,
+   "segment_ids": [
+    "1:S14",
+    "1:S15"
+   ],
+   "her_words": [
+    "एक चुटकी हींग",
+    "दो सूखी लाल मिर्च तोड़ के डालो"
+   ],
+   "line_numbers": [
+    1008,
+    1009
+   ],
+   "cues": []
+  },
+  {
+   "number": 7,
+   "phase": 3,
+   "meanwhile": false,
+   "pan_unsure": false,
+   "title": "Tadka into the dal",
+   "text": "Pour the whole tadka into the dal and mix.",
+   "text_by": "rules",
+   "amounts_in_text": false,
+   "segment_ids": [
+    "1:S16"
+   ],
+   "her_words": [
+    "पूरा तड़का दाल में डाल दो और मिला दो"
+   ],
+   "line_numbers": [],
+   "cues": []
+  },
+  {
+   "number": 8,
+   "phase": 3,
+   "meanwhile": false,
+   "pan_unsure": false,
+   "title": "Roast the cashews",
+   "text": "Roast the cashews on the tawa until light brown, then put them on top.",
+   "text_by": "rules",
+   "amounts_in_text": true,
+   "segment_ids": [
+    "1:S17"
+   ],
+   "her_words": [
+    "एक मुट्ठी काजू तवे पे भून लो"
+   ],
+   "line_numbers": [
+    1010
+   ],
+   "cues": [
+    {
+     "segment_id": "1:S18",
+     "sense": "look",
+     "her_words": "हल्का सा भूरा हो गया, अब ऊपर डाल दो",
+     "target": "light brown",
+     "target_family": "colour",
+     "seconds_in_her_recording": 40,
+     "evidence": "words_only",
+     "card_words": "No picture",
+     "start_frame": null,
+     "visit_frames": [],
+     "done_frame": null,
+     "watch_clip": null,
+     "glossary": null
+    }
+   ]
+  }
+ ],
+ "waiting": [],
+ "not_understood": [
+  {
+   "segment_id": "1:S19",
+   "her_words": "इसको थोड़ा सा ऊपर से",
+   "start": 1012.4,
+   "end": 1014.1
+  }
+ ],
+ "missing_parts": [],
+ "cooks_tips": [
+  {
+   "kind": "tip_how_long",
+   "about": "garlic",
+   "step_number": 5,
+   "her_words": "आंच धीमी रखना, लहसुन जल्दी जलता है"
+  }
+ ],
+ "unconfirmed": [
+  {
+   "key": "amount|1:S15",
+   "kind": "amount_unclear",
+   "segment_id": "1:S15",
+   "about": "dried red chillies"
+  }
+ ]
+}

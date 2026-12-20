@@ -13,13 +13,16 @@ original (clock_in_file).
 from dataclasses import dataclass
 from enum import StrEnum
 
-from andaaz import texture
-from andaaz.contracts import SegmentType
+from andaaz import sensitive, texture
+from andaaz.contracts import ReadingStatus, SegmentType
 from andaaz.done_moment import Verdict, classify
 from andaaz.view import CLIP_LEAD_S, LabelledPart, RecipeView
 
 CLIP_SECONDS = 3.0  # her clip for a done moment (the doc: a 3-second clip with sound)
 AISE_CLIP_SECONDS = 2.0
+SENSITIVE_TAIL_S = 0.5  # the clip runs a little past her sentence, so the amount is not cut off
+SENSITIVE_MOST_S = 6.0
+DOUBTED = frozenset({ReadingStatus.SUSPECT, ReadingStatus.UNPARSED})
 LOOP_MIN_SECONDS, LOOP_MAX_SECONDS = 4.0, 8.0
 FRAMES_BEFORE_A_VISIT_S = 6.0
 FRAMES_BEFORE_A_STEP_S = 4.0
@@ -39,6 +42,8 @@ class Why(StrEnum):
     STEP = "step"  # something she does, a candidate for the "next action" done moment
     AISE = "aise"  # "aisa hona chahiye": the picture is her target
     END = "end"  # the last seconds of the part: a cue that never closed
+    SENSITIVE = "sensitive"  # a pinch of baking soda, salt in a sweet: her own clip of how much (rule 9)
+    UNCLEAR_AMOUNT = "unclear_amount"  # misheard or not certain: the card has no number, only her clip (rule 15)
 
 
 @dataclass(frozen=True)
@@ -107,6 +112,11 @@ def moments_in(part: LabelledPart, total_seconds: float) -> list[Moment]:
         elif label is not None and label.type in {SegmentType.STEP, SegmentType.INGREDIENT_AMOUNT}:
             first = max(0.0, start - FRAMES_BEFORE_A_STEP_S)
             found.append(Moment(full_id, Why.STEP, None, start, end, spread(first, start, 3)))
+        why = _why_her_amount_is_kept(view, full_id, label) if label is not None else None
+        if why is not None and total_seconds > 0:
+            found.append(Moment(full_id, why, None, start, end, (),
+                                clip_window(end + SENSITIVE_TAIL_S, _sensitive_clip_seconds(start, end),
+                                            total_seconds)))
     if total_seconds > 0:
         last_seconds = max(0.0, total_seconds - CLIP_SECONDS)
         found.append(Moment(f"P{part.part_number}END", Why.END, None, last_seconds, total_seconds,
@@ -115,12 +125,31 @@ def moments_in(part: LabelledPart, total_seconds: float) -> list[Moment]:
     return found
 
 
+def _says_a_sensitive_ingredient(view: RecipeView, full_id: str, label) -> bool:
+    """The part cannot know the dish yet, so any ingredient that is sensitive in some dish gets her clip.
+    The card shows it only for the lines the whole recipe finds sensitive."""
+    return any(sensitive.could_be_sensitive(view.ingredient(full_id, item.ingredient_words))
+               for item in label.items if item.ingredient_words)
+
+
+def _why_her_amount_is_kept(view: RecipeView, full_id: str, label) -> Why | None:
+    if _says_a_sensitive_ingredient(view, full_id, label):
+        return Why.SENSITIVE
+    readings = (view.amount(full_id, item.amount_words) for item in label.items if item.amount_words)
+    return Why.UNCLEAR_AMOUNT if any(r and r.status in DOUBTED for r in readings) else None
+
+
+def _sensitive_clip_seconds(start: float, end: float) -> float:
+    """Long enough for the whole sentence with its amount, never longer than 6 seconds."""
+    return min(SENSITIVE_MOST_S, max(CLIP_SECONDS, end - start + SENSITIVE_TAIL_S))
+
+
 def _urgency(moment: Moment) -> int:
     """Lower is cut first. A confirmation is the moment a done picture comes from, then the cue and
     the end of the part, then her "aise", then the other visits, and last the steps."""
     if moment.why is Why.VISIT and moment.verdict == Verdict.DONE:
         return 0
-    return {Why.CUE: 1, Why.END: 1, Why.AISE: 2, Why.VISIT: 3, Why.STEP: 4}[moment.why]
+    return {Why.CUE: 1, Why.END: 1, Why.AISE: 2, Why.SENSITIVE: 2, Why.UNCLEAR_AMOUNT: 2, Why.VISIT: 3, Why.STEP: 4}[moment.why]
 
 
 def frame_times(moments: list[Moment], most: int = MOST_FRAMES_PER_PART,

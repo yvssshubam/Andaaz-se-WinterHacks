@@ -32,6 +32,12 @@ def fits_the_card(grams: GramRange) -> bool:
     return grams.high * (1 - NEAR_ITS_MIDDLE) <= grams.low * (1 + NEAR_ITS_MIDDLE)
 
 
+def shown_fits_the_card(low: int, high: int) -> bool:
+    """The same rule on the rounded ends the card would print: rounding outward can widen a small
+    scaled range past it ("about 40 to 50 g" from 43 to 47 g), and then no grams are shown."""
+    return low > 0 and high * (1 - NEAR_ITS_MIDDLE) <= low * (1 + NEAR_ITS_MIDDLE)
+
+
 def card_amount(engine: GramsEngine, line: Line, result: GramRange | NoGrams) -> CardAmount:
     """result: what engine.for_line gave for this line. Give it lines_for_card only: a
     line she corrected raises, so its old amount can never reach the card."""
