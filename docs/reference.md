@@ -627,3 +627,88 @@ Question priorities: 1 safety, 2 main amount, 3 blocking, 4 normal, 5 optional (
 | S15 | **Allowances in `palm.py` approved as provisional until P6** (2026-12-20). Hands tipped over 25 degrees stay skipped, to be decided after P6 |
 | S15 | **A sure match by palm ratio links without asking and never gives grams:** that takes her tap or her own name for it, also for a katori she weighed (approved 2026-12-20). It teaches nothing. In her first video the order of sizes only pre-fills the question. Her tap always wins over her hand |
 | S15 | **MediaPipe stays at 0.10.21:** newer versions send usage numbers to Google (not pictures). The P6 harness refuses them, S14 must do the same |
+
+## S12d: the English recipe (2026-12-20, Sonnet 5.5, then Opus 5.5)
+
+| Path | What it is |
+| --- | --- |
+| `backend/andaaz/rules/english_words.py` | 147 ingredient names, units, 55 verbs (219 forms), cues, conditions, cookware and manner words, 36 glue words |
+| `backend/andaaz/english.py` | `step_facts` (what code read in a step, with `facts_hash`), `english_line`, `english_ingredient`, `fallback_step` |
+| `backend/andaaz/english_details.py` | Her conditions, qualifiers, "more", "let it" and "ya" (both choices), read word by word. What is not clear keeps the step in her words |
+| `backend/andaaz/checker/translation.py` | `check_sentence(sentence, facts)`: the rules that broke, or an empty list |
+| `backend/andaaz/translate.py` | `translate_draft` (code first, one batched request for 10 steps, one retry, at most 6 requests), `read_english`, `save_english`, `improve` |
+| `backend/functions/translate/app.py` | The Translate step, between Agent and ReadyForReview |
+| `backend/prompts/translate.md`, `backend/schemas/translate.schema.json` | The request |
+| `tests/eval/planted_errors/translation.json` | Her steps, true sentences, one planted error per rule |
+| `scripts/record_translations.py` | The real model on live run 1, from the laptop: at most 6 requests, saved beside the other recorded answers (not in git) |
+| `tests/eval/translation_pass_rate.py` | The ceiling, no model. Live run 1 is counted only where its local files are |
+
+**Saved on each `STEP#` item, field `english`:** `text`, `by` (`model` or `rules`), `hash`, `tried` (a model passed or failed its retry: not asked again while the facts are the same), `names_not_translated`, `names_asked`, and `guesses` (her word -> a table name, for her to tap, never in the text). It is not in `draft.json`. `META`: `translate_status`, `english_title`.
+
+**API:** `POST /recipes/{id}/english-title` `{"title": "..."}`, edit token, in review, at most 100 characters, empty takes it away. `GET /recipes/{id}` returns `english_title`.
+
+**For S12b:** show `names_not_translated` with a text box (saved through the dictionary route), show a guess only as something to tap, and start an apply run after a dictionary change. **For S16:** show `english.text`; with `by: rules` it already holds her quoted sentence.
+
+## Moved from PROJECT_CONTEXT in S12d (2026-12-20, all still apply)
+
+| | |
+| --- | --- |
+| S12a gates 1 and 2 | 2026-12-20 | Sonnet 5.5 | approved, partial | Cook-token API (`kitchen_api.py`), utensils, AR result route, weighing of any measure, pictures, dictionary; setup page `web/setup/`, real gate. Then the English plan (no code). No AWS, no Groq, no phone |
+| S15 gates 1 to 3 | 2026-12-20 | Opus 5.5 | approved, partial | Palm geometry; matching and the agent tool; P6 checklist and harness. No photos, no AWS, no model calls |
+| S11 | **Question order** (user, 2026-12-20): safety, unclear amounts of main ingredients, the rest. At most 6; 20 tool calls a run, 6 agent requests a recipe. In the reference |
+| S11 | **Agent model is its own setting, `AgentModel`, default `openai/gpt-oss-120b`** (user, 2026-12-20). The labeller's placeholder is now `qwen/qwen3.8-27b`, so the two do not share a limit; if `model_compare.py` picks gpt-oss-120b for the labeller, they do again. The vision tools raise "not built yet" until S13 and S14. |
+| S12a | **Cook token** (user, 2026-12-20): her kitchen and dictionary routes need a token of her own, handed out once at `POST /cooks/{id}/claim`, only its hash kept; the cook id alone gives a count. Any measure (katori, spoon, glass, cup, ladle) may be weighed, level only. A kind changes only while it has no size. An AR range under a 1.2 spread is refused |
+| Live run 1 | Over 4 spoons of spice or salt, and a digit "1" before her units: blocking questions with no stored value. "2.5 नहीं" is taken back. Conditions stay on the line |
+| S10 | Retry a part at most 2 times, "go on without it" always there, never left out silently. Saving survives throttling. The edit token stays in the browser |
+| Issues 20 to 23 | Title and servings are her words only, separate, never blocking; no general name. A replaced amount never reaches the card. No question type without approved wording |
+| S15 | **Palm decisions** (shape from flattest frames, provisional allowances, a sure match links but never gives grams, MediaPipe 0.10.21): all still apply, in the reference, "Moved from PROJECT_CONTEXT, S12a" |
+| S15 | **Order** (user, 2026-12-20): S15 now, then S12a, S12b, S13, S14, S16, S18; S17 gate 2 waits for P7. The katori is identified by palm ratio; she is asked, with context, only to confirm when it is not sure |
+
+- **S12a gate 2, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **2807 passed, 6 xfailed**. `node --test tests/web/*.test.mjs`: **133 of 133** (16 new in `setup.test.mjs`). `ruff`: clean. Gate 1 alone: 2797 passed (89 in `test_kitchen_api.py` after the weighing change).
+
+| | |
+| --- | --- |
+| Live run 1 | Over 4 spoons of spice or salt, and a digit "1" before her units: blocking questions with no stored value. "2.5 नहीं" is taken back. Conditions stay on the line |
+| S10 | **Groq replaces Bedrock** (user, 2026-12-19), one client, provider and model by setting. Off by default: `Labeller=rules`, `Joiner=rules`, `SecondOpinion=unsure`. `bedrock` settings still raise "not built". The rules are never overruled: the model sees only lines they left, and a suggestion that fails a check becomes a question. No model, or a limit reached: rules only, the recipe goes on |
+| Language | **English site and recipe** (user, 2026-12-20): only the recording is Hindi or Hinglish. Decisions A to F in `docs/english-plan.md` section 5: Translator on by default once S12d is tested; strict closed word set, pass rate reported before widening; unknown ingredient = her word plus a text box, the model may only point; title in her words plus an optional English one; privacy notice sentence fixed; **order S12c, S12d, S12b, S13, S16, S14, S18** (S16 needs S13, not S14). Recognition tables stay Hindi |
+| S11 | **The agent is off by default** (`Agent=rules`); on, the privacy notice shows too. Code chooses first, the model may only replace the whole choice. At most 6 questions: extra ones are treated as skipped. The model never gets `publish`, only her tap. Own small Strands model class over `model_client.py`; Strands in its own layer, checked for Linux files (user, 2026-12-20) |
+
+- 15. **AR error width, provisional:** 5 percent each way on width (`TRACKING_ERROR`, the narrow end of the design), 5 percent on shape, plus the wall (up to 1.5 mm steel, 5 mm cup, an assumption). Consequence: high over low is about 2 to 3, at best 1.7, and the card needs 1.22, so **an AR size alone never shows grams**. The user to decide.
+- 49. **A katori she never set up, about as wide as one she did, is taken for that one** (64 to 68 percent of made-up cases within 5 percent of its width). The ratio cannot see it, so such a link gives no grams. Looks (S13) may help.
+- 39. **Several dishes in one recording** share one cooker, so one pan and one phase: order and amounts are right, the split is not. In the reference.
+- 38. **Which Groq model is better is not known.** No recorded answers exist. `ModelName` defaults to `qwen/qwen3.8-27b` only as a placeholder. The answer key (`tests/eval/live_run1_key.json`) was written by Claude and needs the user's eye.
+
+| | |
+| --- | --- |
+| S12c | 2026-12-20 | Sonnet 5.5 | done | CLAUDE.md sections 2 and 8; `strings.js` English; `question_words.py` one `text`; `Button`, `Question`, `Issue` lose the Hindi and Hinglish pair; old saved questions readable; Devanagari tests. No AWS, no Groq |
+| S10 | Retry a part at most 2 times, "go on without it" always there, never left out silently. Saving survives throttling. The edit token stays in the browser |
+| S09 | A whole upload is cut into 5 to 10 minute pieces, each its own part. Failed uploads never trap her. The kitchen-set gate is a hard block. Recorded parts cut over at 14.5 minutes |
+| S15 | **Palm decisions** (shape from flattest frames, provisional allowances, a sure match links but never gives grams, MediaPipe 0.10.21): all still apply, in the reference, "Moved from PROJECT_CONTEXT, S12a" |
+
+- 8, 16. Hindi needs a native check, now only for what recognises her speech: the word tables in `backend/andaaz/rules/`, `vocabulary_cases.yaml`, `labeller_sentences.yaml` (30 unchecked), the labeller prompts and their examples (now also `place_lines.md`). "मात्रा" to be tried with real users.
+- **Recover her cook token** (user, 2026-12-20): losing it (cleared browser storage, a new phone) loses her kitchen set, because only the hash is kept and a second claim is refused. A way back is not built.
+- **Guess the utensil type from her photo** (S12a): the setup page pre-selects "katori" as a plain first pick, with no look at the picture. A real guess needs a vision model (decided with the user before S13).
+
+## Moved from PROJECT_CONTEXT, after the translation runs (2026-12-20)
+
+| | |
+| --- | --- |
+| S12d gates 1 and 2 | 2026-12-20 | Sonnet 5.5, then Opus 5.5 | built, partial | `english_words.py`, `english.py`, `checker/translation.py`, `translate.py`, the Translate step, the English title route. The first checker had holes and was rewritten the same day. No AWS, no Groq |
+| S12d | **The proof strikes out what is proved:** an amount only together with its own ingredient, a time only with its unit; every other word must be a verb, cue or place she said, or one of 36 glue words. Also refused: a dropped amount, verb, cue, heat level, "not" or "if". Steps whose meaning code cannot settle ("daal do na", "itna", "thodi der", "cooker band karo") always stay in her words. A food name matches only whole: "nimbu ka achaar" is not lemon. Build saves the code's English first; a model's sentence replaces it only where the facts are unchanged |
+| S12d | **After the first real run** (user, 2026-12-20): "again", "more", "also", "another" only where she said it ("aur" only after the thing and before the verb); a qualifier of hers must appear ("medium", "small kadhai", "a little"); her condition is translated by code, whole or not at all, and the sentence starts with it; one name for each thing; "let", "it", "wait", "pressure" only in fixed phrases. "Salt to taste" and then her own amount is one salt. What code cannot translate keeps the step in her words |
+| S12d | **"Add" without a verb** (user, 2026-12-20): only for a line the rule labeller marked `verb_elided` with event add, and only over that ingredient. **`TranslatorModel` is `openai/gpt-oss-120b`, the same as the agent** (user, 2026-12-20), so with both on they share 100 requests a day: 6 and 6 for a recipe at most |
+
+1. `sam validate --lint`, `sam build`, deploy. First `scripts/fetch_strands_layer.py`. New: 4 Lambdas, the Strands layer, the finish state machine, 7 parameters (the model settings, `Agent`, `AgentModel`). The template was checked only by `test_part_state_machine.py`.
+3. **Model comparison:** `python scripts/record_model_answers.py --yes`, then `python tests/eval/model_compare.py` (offline). 12 Groq requests; her words of live run 1 go to Groq. Then set `ModelName`, and try `Labeller=rules_plus_model`.
+6. Site and phone checks from S09 (build with `scripts/build_web.py --api-url <ApiUrl>`, upload `dist/web`, set `SiteOrigin`): the list is in the reference.
+- 52. **Translator stays `rules`** (user, 2026-12-20). First real run on live run 1 (4 requests): the old checker passed all 30 sentences in the end, and the new one refuses 16 of them. The request now gives one name for each thing. **A second run waits for the user's go:** `python scripts/record_translations.py --yes`, 3 requests, at most 6.
+- 53. **The checker cannot see** a true sentence in the wrong order, or a verb put on the wrong ingredient of a step with several. The one exception it does check: an "add" she did not say. Nor an amount that comes late ("chop tomato and add 1 tomato"), nor a pan, "more" or "or" that was left out.
+- **S12c, 2026-12-20:** `.venv/Scripts/python.exe -m pytest tests/unit -o addopts="" -q`: **2816 passed, 6 xfailed**. `node --test tests/web/*.test.mjs`: **135 of 135**. `ruff`: clean.
+- **S12d, 2026-12-20:** same commands: **3040 passed, 6 xfailed**; web **135 of 135** (not run again, no web change); `ruff` clean. Planted translation errors: **88 of 88 caught**, each by its own rule; 36 true sentences pass. `python tests/eval/translation_pass_rate.py` (no model, a ceiling): **51 of 55 saved steps (93 percent)** can be said at all, 30 of 33 in live run 1.
+| | |
+| --- | --- |
+| Runbook | Deploy parameters live in `samconfig.toml` (gitignored, no secrets, `parameter_overrides`; `AlertEmail` is added by the user); never use `--parameter-overrides` on the command line | User, 2026-12-19 |
+
+- 37. **Privacy:** with a model on, her spoken and typed words leave AWS Sydney for Groq, never audio or video. The notice says so (wording approved 2026-12-20; shown unless `off`), not deployed. S12b shows it on the review page too.
+- 36. CLAUDE.md: two stale remarks about the agent's model (section 3 "model decided in S11", section 4 "Frame comparison and the agent"). For the S12b trim, with the user's agreement.
+- **Visual design of the website** (user, 2026-12-19): deferred. The pages are unstyled on purpose; only the privacy notice, the status card and the flows must work. Never delete the notice.

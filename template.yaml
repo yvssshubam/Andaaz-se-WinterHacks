@@ -44,6 +44,16 @@ Parameters:
     Default: openai/gpt-oss-120b  # not the labeller's model, so each has its own daily limit
     AllowedValues: [openai/gpt-oss-120b, qwen/qwen3.8-27b]
     Description: The model behind Agent=model. The same key as ModelName.
+  Translator:
+    Type: String
+    Default: rules
+    AllowedValues: [rules, model]
+    Description: Who writes the English step sentences. With rules, code alone (English ingredients and amounts, her sentence quoted). With model, a sentence is shown only when the checker proves it added nothing.
+  TranslatorModel:
+    Type: String
+    Default: openai/gpt-oss-120b  # the same as AgentModel (user, 2026-12-20): with both on they share one daily limit
+    AllowedValues: [openai/gpt-oss-120b, qwen/qwen3.8-27b]
+    Description: The model behind Translator=model. The same key as ModelName.
   DailyMinutesPerCook:
     Type: Number
     Default: 120
@@ -217,6 +227,7 @@ Resources:
           JOINER: !Ref Joiner
           SECOND_OPINION: !Ref SecondOpinion
           AGENT: !Ref Agent
+          TRANSLATOR: !Ref Translator
           AGENT_FUNCTION: !Ref AgentFunction
       Policies:
         - Statement:
@@ -605,6 +616,8 @@ Resources:
           MEDIA_BUCKET: !Ref MediaBucket
           AGENT: !Ref Agent
           AGENT_MODEL: !Ref AgentModel
+          TRANSLATOR: !Ref Translator
+          TRANSLATOR_MODEL: !Ref TranslatorModel
           MODEL_PROVIDER: !Ref ModelProvider
           MODEL_KEY_PARAMETER: /andaaz-se/groq-api-key
       Policies:
@@ -614,6 +627,42 @@ Resources:
               Resource: !GetAtt Table.Arn
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub ${MediaBucket.Arn}/drafts/*
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/andaaz-se/groq-api-key
+
+  TranslateLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-translate
+      RetentionInDays: 7
+
+  TranslateFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: TranslateLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-translate
+      Description: "Finish pipeline: English step sentences by a model, each one checked"
+      CodeUri: backend/
+      Handler: functions/translate/app.handler
+      MemorySize: 1024
+      Timeout: 180  # 90 for waiting on the model, one request of 60 past that, and the saving
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MEDIA_BUCKET: !Ref MediaBucket
+          TRANSLATOR: !Ref Translator
+          TRANSLATOR_MODEL: !Ref TranslatorModel
+          MODEL_PROVIDER: !Ref ModelProvider
+          MODEL_KEY_PARAMETER: /andaaz-se/groq-api-key
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: s3:GetObject
               Resource: !Sub ${MediaBucket.Arn}/drafts/*
             - Effect: Allow
               Action: ssm:GetParameter
@@ -669,11 +718,13 @@ Resources:
         JoinFunctionArn: !GetAtt JoinFunction.Arn
         BuildFunctionArn: !GetAtt BuildFunction.Arn
         AgentFunctionArn: !GetAtt AgentFunction.Arn
+        TranslateFunctionArn: !GetAtt TranslateFunction.Arn
         TableName: !Ref Table
       Policies:
         - LambdaInvokePolicy: {FunctionName: !Ref JoinFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref BuildFunction}
         - LambdaInvokePolicy: {FunctionName: !Ref AgentFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref TranslateFunction}
         - Statement:
             - Effect: Allow
               Action: dynamodb:UpdateItem

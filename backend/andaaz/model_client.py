@@ -29,6 +29,7 @@ DEFAULT_PROVIDER = "groq"
 # a placeholder until model_compare.py picks one.
 DEFAULT_MODEL = "qwen/qwen3.8-27b"
 DEFAULT_AGENT_MODEL = "openai/gpt-oss-120b"
+DEFAULT_TRANSLATOR_MODEL = "openai/gpt-oss-120b"
 DEFAULT_KEY_PARAMETER = "/andaaz-se/groq-api-key"
 
 REQUEST_TIMEOUT_S = 60
@@ -239,6 +240,15 @@ def for_agent() -> ModelClient:
     return ModelClient(
         key_from_parameter_store(os.environ.get("MODEL_KEY_PARAMETER", DEFAULT_KEY_PARAMETER)),
         model=os.environ.get("AGENT_MODEL", DEFAULT_AGENT_MODEL),
+        provider=os.environ.get("MODEL_PROVIDER", DEFAULT_PROVIDER).strip().lower(),
+    )
+
+
+def for_translator() -> ModelClient:
+    """Writes the English step sentences (translate.py)."""
+    return ModelClient(
+        key_from_parameter_store(os.environ.get("MODEL_KEY_PARAMETER", DEFAULT_KEY_PARAMETER)),
+        model=os.environ.get("TRANSLATOR_MODEL", DEFAULT_TRANSLATOR_MODEL),
         provider=os.environ.get("MODEL_PROVIDER", DEFAULT_PROVIDER).strip().lower(),
     )
 

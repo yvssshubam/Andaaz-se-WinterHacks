@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
-from andaaz import join, labeller_model, review_store
+from andaaz import join, labeller_model, review_store, translate
 from andaaz.agent import run as agent_run
 from andaaz.second_opinion import ModelOpinion
 from functions.agent import app as agent_app
@@ -245,15 +245,22 @@ def test_the_finish_run_joins_builds_and_hands_over_for_review():
     while name:
         path.append(name)
         name = states[name].get("Next")
-    assert path == ["Join", "Build", "Agent", "ReadyForReview", "FinishDone"]
+    assert path == ["Join", "Build", "Agent", "Translate", "ReadyForReview", "FinishDone"]
 
 
 def test_the_recipe_never_waits_for_the_agent_or_fails_with_it():
     """Build has saved the questions code chose, so review can always begin."""
     agent = FINISH["States"]["Agent"]
-    assert agent["Catch"] == [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.agent", "Next": "ReadyForReview"}]
-    assert agent["Next"] == "ReadyForReview" and "Retry" not in agent  # every try costs model requests
+    assert agent["Catch"] == [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.agent", "Next": "Translate"}]
+    assert agent["Next"] == "Translate" and "Retry" not in agent  # every try costs model requests
     assert agent["Parameters"]["job"] == "choose"
+
+
+def test_the_recipe_never_waits_for_the_translation_or_fails_with_it():
+    """Build has saved the English that code makes."""
+    step = FINISH["States"]["Translate"]
+    assert step["Catch"] == [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.translated", "Next": "ReadyForReview"}]
+    assert step["Next"] == "ReadyForReview" and "Retry" not in step
 
 
 def test_every_error_of_the_finish_run_ends_in_finish_failed():
@@ -274,7 +281,7 @@ def test_only_the_attempt_that_is_running_may_change_the_status():
 
 def test_lambdas_end_before_their_state_gives_up_on_them():
     for function, state in (("Join", FINISH["States"]["Join"]), ("Build", FINISH["States"]["Build"]),
-                            ("Agent", FINISH["States"]["Agent"]),
+                            ("Agent", FINISH["States"]["Agent"]), ("Translate", FINISH["States"]["Translate"]),
                             ("Label", STATES["Label"]), ("StartFinish", STATES["StartFinish"])):
         block = TEMPLATE.split(f"  {function}Function:\n")[1].split("Policies:")[0]
         assert int(re.search(r"Timeout: (\d+)", block).group(1)) < state["TimeoutSeconds"], function
@@ -283,6 +290,7 @@ def test_lambdas_end_before_their_state_gives_up_on_them():
 def test_the_model_waits_less_than_its_lambda_lives():
     assert labeller_model.WAIT_SECONDS + 60 < 600
     assert join.MODEL_WAIT_SECONDS + ModelOpinion.WAIT_SECONDS + 60 < 300
+    assert translate.WAIT_SECONDS + 60 < 180
     assert agent_run.WAIT_SECONDS + agent_app.SAVE_SECONDS + 30 < 180 < review_store.LEASE.total_seconds()
 
 
@@ -291,18 +299,19 @@ def test_the_model_waits_less_than_its_lambda_lives():
 KEY = "parameter/andaaz-se/groq-api-key"
 
 
-def test_only_the_three_functions_with_a_model_can_read_the_key_and_nothing_else_in_ssm():
+def test_only_the_four_functions_with_a_model_can_read_the_key_and_nothing_else_in_ssm():
     blocks = re.split(r"\n  (?=\w+:\n    Type:)", TEMPLATE)
     readers = {block.split(":")[0] for block in blocks if "ssm:" in block}
-    assert readers == {"LabelFunction", "JoinFunction", "AgentFunction"}
+    assert readers == {"LabelFunction", "JoinFunction", "AgentFunction", "TranslateFunction"}
     for line in TEMPLATE.splitlines():
         if ":ssm:" in line:
             assert line.strip().endswith(f"${{AWS::AccountId}}:{KEY}")
-    assert re.findall(r"ssm:\w+$", TEMPLATE, re.MULTILINE) == ["ssm:GetParameter"] * 3
+    assert re.findall(r"ssm:\w+$", TEMPLATE, re.MULTILINE) == ["ssm:GetParameter"] * 4
 
 
 def test_the_model_is_off_until_it_is_switched_on():
-    for name, default in (("Labeller", "rules"), ("Joiner", "rules"), ("SecondOpinion", "unsure"), ("Agent", "rules")):
+    for name, default in (("Labeller", "rules"), ("Joiner", "rules"), ("SecondOpinion", "unsure"), ("Agent", "rules"),
+                          ("Translator", "rules")):
         assert f"Default: {default}\n" in TEMPLATE.split(f"\n  {name}:\n")[1][:120]
 
 

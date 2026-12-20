@@ -61,7 +61,8 @@ def items_of(draft: Draft, recipe_id: str) -> dict[str, dict]:
     for step in draft.plan.steps:
         rows[store.step_sk(step.step_number)] = {**to_plain(step), "seconds_in_her_recording": {
             cue: draft.durations[cue] for cue in (*step.cue_segments, *step.segment_ids)
-            if cue in draft.durations}}
+            if cue in draft.durations},
+            **({"english": draft.english[step.step_number]} if step.step_number in draft.english else {})}
     for question in draft.questions:
         rows[store.question_sk(question.question_number)] = to_plain(question)
     for tip in draft.tips:

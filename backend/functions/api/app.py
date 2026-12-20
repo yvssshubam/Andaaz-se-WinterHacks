@@ -70,6 +70,7 @@ PRESIGN_SECONDS = 15 * 60
 MAX_CHUNKS_PER_PART = 200
 MAX_RECORDED_PART_SECONDS = 15 * 60  # the app's soft cap is about 12 minutes
 MAX_SERVINGS_ANSWER = 100
+LONGEST_TITLE = 100
 PART_KINDS = ("recorded", "uploaded_part", "whole")
 # A part in these states is finished or never started, so discarding it cannot race the pipeline.
 DISCARDABLE_PART_STATES = ("checked", "failed")
@@ -205,6 +206,9 @@ class Api:
         match = re.fullmatch(r"/recipes/([^/]+)/answers", path)
         if match and method == "POST":
             return self.answer(match.group(1), token, _read_json(event))
+        match = re.fullmatch(r"/recipes/([^/]+)/english-title", path)
+        if match and method == "POST":
+            return self.save_english_title(match.group(1), token, _read_json(event))
         raise ApiError(404, "not_found")
 
     def _cook_route(self, method: str, path: str, token: str | None, event: dict) -> dict:
@@ -501,7 +505,8 @@ class Api:
                 "missing_parts": [int(number) for number in meta.get("missing_parts", [])],
                 "model": model_use.in_use(self.settings.model_setting,
                                           [item.get("labeller_status") for item in items], meta.get("join_model_status"),
-                                          meta.get("agent_status")),
+                                          meta.get("agent_status"), meta.get("translate_status")),
+                "english_title": meta.get("english_title", ""),
                 # While these two differ, her last answers are still being put into the recipe
                 "answers_saved": int(meta.get("answers_version", 0)),
                 "answers_applied": int(meta.get("applied_version", 0)),
@@ -634,6 +639,24 @@ class Api:
         except review_store.NotSaved as reason:
             raise ApiError(409, "try_again") from reason
         return _response(202, {"saved": True, "version": version, "applying": self._start_agent(recipe_id)})
+
+    def save_english_title(self, recipe_id: str, token: str | None, body: dict) -> dict:
+        """Optional, and only what she types: the app never translates her title. Empty takes it away."""
+        self._owned_recipe(recipe_id, token)
+        title = body.get("title")
+        if not isinstance(title, str) or len(title.strip()) > LONGEST_TITLE or not title.isprintable():
+            raise ApiError(400, "invalid_title")
+        try:
+            self.table.update_item(
+                Key={"pk": store.recipe_pk(recipe_id), "sk": store.META_SK},
+                UpdateExpression="SET english_title = :title", ConditionExpression="#s = :review",
+                ExpressionAttributeNames={"#s": "status"},
+                ExpressionAttributeValues={":title": title.strip(), ":review": "review"})
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise ApiError(409, "recipe_not_in_review") from None
+            raise
+        return _response(200, {"english_title": title.strip()})
 
     def _answers_on_this_card(self, recipe_id: str, key: str, tapped, typed, skipped: bool) -> list:
         """One tap may answer several questions that were put on one card."""

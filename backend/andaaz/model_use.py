@@ -13,7 +13,7 @@ OFF, ON, RULES_ONLY = "off", "on", "rules_only"
 
 # The settings that can send her words to a model, and the value that does
 MODEL_SETTINGS = {"LABELLER": "rules_plus_model", "JOINER": "model", "SECOND_OPINION": "model",
-                  "AGENT": "model"}
+                  "AGENT": "model", "TRANSLATOR": "model"}
 
 
 def setting_from(env: Mapping[str, str]) -> str:
@@ -28,7 +28,7 @@ def _labeller_asked(status: str | None) -> bool:
 
 
 def in_use(setting: str, labeller_statuses: Iterable[str | None], join_status: str | None,
-           agent_status: str | None = None) -> str:
+           agent_status: str | None = None, translate_status: str | None = None) -> str:
     """A recipe's own record wins over the setting, which may have changed since."""
     asked: list[bool] = []  # one per model step that was asked: did it answer?
     for status in labeller_statuses:
@@ -38,6 +38,8 @@ def in_use(setting: str, labeller_statuses: Iterable[str | None], join_status: s
         asked.append(join_status == "ok")
     if agent_status in {"ok", "no_plan", "unavailable"}:
         asked.append(agent_status == "ok")
+    if translate_status in {"ok", "partly", "unavailable"}:
+        asked.append(translate_status != "unavailable")
     if not asked:
         return OFF if setting == OFF else ON
     return ON if any(asked) else RULES_ONLY

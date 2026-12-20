@@ -51,6 +51,9 @@ class Draft:
     cooks_tips: dict[str, str] = field(default_factory=dict)  # her answers to them, by question key
     utensils: tuple[utensil_links.Group, ...] = ()
     view: RecipeView | None = None  # for the agent's tools. Never saved
+    # The English of each step, by step number (translate.py). Saved with the STEP# items only, where a
+    # model's sentence can take the place of the code's later
+    english: dict[int, dict] = field(default_factory=dict)
 
 
 def build_draft(recipe: SavedRecipe, edited: bool = False, tapped_servings: int | None = None,

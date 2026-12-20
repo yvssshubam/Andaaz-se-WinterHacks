@@ -10,6 +10,7 @@ from fractions import Fraction
 
 from andaaz.amount_answers import answer_for_card
 from andaaz.contracts import Fill, Line, ReadingStatus
+from andaaz.english import english_ingredient
 from andaaz.grams import WEIGHED, GramRange, GramsEngine, NoGrams, Why
 from andaaz.lines import ReplacedLine, amount_for_card
 
@@ -23,7 +24,7 @@ HELPED_BY_WEIGHING = frozenset({Why.UTENSIL, Why.SIZE_UNKNOWN, Why.FOOD_UNKNOWN,
 class CardAmount:
     words: str | None  # "दो कटोरी, level"
     grams: str | None = None  # "about 290 to 370 g"
-    hint: str | None = None  # "Weigh one katori of चावल once to get grams."
+    hint: str | None = None  # "Weigh one katori of rice once to get grams."
 
 
 def fits_the_card(grams: GramRange) -> bool:
@@ -54,5 +55,5 @@ def card_amount(engine: GramsEngine, line: Line, result: GramRange | NoGrams) ->
         return CardAmount(words)
     if line.ingredient is None:
         return CardAmount(words)
-    return CardAmount(words, hint=f"Weigh one {line.amount.unit} of {line.ingredient} once "
-                                  "to get grams.")
+    food, _ = english_ingredient(line.ingredient, engine.view.settings.aliases)
+    return CardAmount(words, hint=f"Weigh one {line.amount.unit} of {food} once to get grams.")

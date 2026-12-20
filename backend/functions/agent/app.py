@@ -6,7 +6,8 @@ stop the recipe from reaching review: on any error the state machine goes on wit
 
 apply: started by the API after she answers. Puts her new answers into the recipe, has it checked again
 and saves it. Code only. After that, with AGENT=model, the model may suggest which choice a typed reply
-means; the suggestion waits for her tap.
+means; the suggestion waits for her tap. With TRANSLATOR=model, the English of the steps whose facts her
+answers changed is then written again.
 """
 
 import logging
@@ -14,7 +15,7 @@ import os
 from datetime import UTC, datetime
 
 import boto3
-from andaaz import cook_memory, review_store, stages, store
+from andaaz import cook_memory, review_store, stages, store, translate
 from andaaz.agent import run
 from andaaz.agent.tools import RecipeNow, Toolbox, ToolRefused
 from andaaz.answers import TIP_KINDS, learned_from
@@ -30,6 +31,7 @@ log = logging.getLogger()
 log.setLevel(logging.INFO)
 
 SAVE_SECONDS = 80  # of the function's 180, with up to 60 for the model
+TRANSLATE_SECONDS = 30  # after everything is saved: whatever does not fit is asked after her next answer
 MOST_ROUNDS = 5  # she goes on answering while a run works: after this many, the next run takes over
 
 
@@ -41,8 +43,10 @@ def model_from_setting():
 
 
 class AgentRuns:
-    def __init__(self, table, s3, bucket: str, client=None, now=None, make_saver=None):
-        """client: None when the agent runs on the rules alone."""
+    def __init__(self, table, s3, bucket: str, client=None, now=None, make_saver=None, translator=None):
+        """client: None when the agent runs on the rules alone. translator: None when code alone makes
+        the English."""
+        self.translator = translator
         self.table, self.s3, self.bucket, self.client = table, s3, bucket, client
         self._now = now or (lambda: datetime.now(UTC))
         self._make_saver = make_saver or (lambda: RecipeSaver(table, SAVE_SECONDS))
@@ -92,6 +96,8 @@ class AgentRuns:
                 raise
             if finished:
                 matched = self._match_replies(recipe_id, toolbox) if toolbox else run.RULES
+                if toolbox and self.translator:
+                    self._translate_again(recipe_id, toolbox)
                 return {"status": "applied", "version": version, "replies": matched}
         review_store.let_go(self.table, recipe_id, owner)
         raise RuntimeError("answers kept coming in")  # Lambda starts this job again by itself
@@ -126,7 +132,8 @@ class AgentRuns:
         return toolbox
 
     def _save(self, recipe_id: str, meta: dict, version: int, toolbox: Toolbox, before) -> None:
-        draft, now = toolbox.draft, toolbox.now
+        now = toolbox.now
+        draft, _ = translate.translate_draft(toolbox.draft, None, translate.read_english(self.table, recipe_id))
         plan = toolbox.code_plan()
         raised = (*draft.questions, *draft.tips)
         start = review_store.SavedPlan(plan, now.cards, now.tips_asked, tuple(sorted(now.left_out)))
@@ -138,6 +145,14 @@ class AgentRuns:
         self._make_saver().save_answered(
             recipe_id, version, draft, store.draft_key(recipe_id),
             review_store.plan_item(recipe_id, review_store.next_plan(plan, raised, start)))
+
+    def _translate_again(self, recipe_id: str, toolbox: Toolbox) -> None:
+        """After the lease is given back. Every step has the code's English by now, and a sentence is
+        saved only where the facts are still the same, so nothing here can harm the recipe."""
+        try:
+            translate.improve(self.table, recipe_id, toolbox.draft, self.translator, TRANSLATE_SECONDS)
+        except Exception as error:  # noqa: BLE001 - her answer is in the recipe already
+            log.warning("translation stopped: %s", type(error).__name__)
 
     def _match_replies(self, recipe_id: str, toolbox: Toolbox) -> str:
         """After everything is saved and the lease is given back, so she never waits for the model."""
@@ -162,5 +177,6 @@ def handler(event, context):
     global _runs
     if _runs is None:
         table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
-        _runs = AgentRuns(table, boto3.client("s3"), os.environ["MEDIA_BUCKET"], model_from_setting())
+        _runs = AgentRuns(table, boto3.client("s3"), os.environ["MEDIA_BUCKET"], model_from_setting(),
+                          translator=translate.client_from_settings())
     return _runs.run(event, context.aws_request_id)

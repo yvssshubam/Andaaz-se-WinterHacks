@@ -18,7 +18,8 @@ from finish_helpers import (
 )
 from moto import mock_aws
 
-OFF_ENV = {"LABELLER": "rules", "JOINER": "rules", "SECOND_OPINION": "unsure", "AGENT": "rules"}
+OFF_ENV = {"LABELLER": "rules", "JOINER": "rules", "SECOND_OPINION": "unsure", "AGENT": "rules",
+           "TRANSLATOR": "rules"}
 
 
 # ---- the setting, for the notice before a recipe exists ----
@@ -28,7 +29,8 @@ def test_with_everything_on_rules_the_model_is_off():
 
 
 @pytest.mark.parametrize("name, value", [("LABELLER", "rules_plus_model"), ("JOINER", "model"),
-                                         ("SECOND_OPINION", "model"), ("AGENT", "model")])
+                                         ("SECOND_OPINION", "model"), ("AGENT", "model"),
+                                         ("TRANSLATOR", "model")])
 def test_any_one_setting_that_uses_a_model_makes_it_on(name, value):
     assert setting_from({**OFF_ENV, name: value}) == "on"
     assert setting_from({**OFF_ENV, name: f" {value.upper()} "}) == "on"
@@ -141,7 +143,7 @@ def test_the_api_function_is_told_the_settings_and_nothing_more_comes_with_them(
     template = (Path(__file__).parents[2] / "template.yaml").read_text(encoding="utf-8")
     api = template.split("  ApiFunction:")[1].split("Policies:")[0]
     for name, parameter in (("LABELLER", "Labeller"), ("JOINER", "Joiner"), ("SECOND_OPINION", "SecondOpinion"),
-                            ("AGENT", "Agent")):
+                            ("AGENT", "Agent"), ("TRANSLATOR", "Translator")):
         assert f"{name}: !Ref {parameter}" in api
     own = re.split(r"\n  \w+:\n    Type:", template.split("  ApiFunction:")[1])[0]
     assert "ssm:" not in own and "groq" not in own.lower()

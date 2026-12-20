@@ -60,7 +60,7 @@ def test_the_rule_reads_the_range_before_rounding():
 def test_a_wide_range_shows_her_words_and_how_to_get_grams(add, words):
     shown = card(add)
     assert shown.grams is None
-    assert shown.hint == "Weigh one katori of चावल once to get grams."
+    assert shown.hint == "Weigh one katori of rice once to get grams."
     assert "दो" in shown.words and "कटोरी" in shown.words
     assert shown.words.endswith(f", {words}") if words else "," not in shown.words
 

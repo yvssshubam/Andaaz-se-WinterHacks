@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "description": "One English sentence per step, and a pointer for each ingredient name the table does not know. Nothing else.",
+  "properties": {
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": { "type": "integer", "description": "The step number it was asked for." },
+          "sentence": { "type": "string", "description": "One English sentence made only from the facts." }
+        },
+        "required": ["step", "sentence"],
+        "additionalProperties": false
+      }
+    },
+    "guesses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "her_word": { "type": "string", "description": "One of the unknown names, as given." },
+          "table_name": { "type": "string", "description": "A name from table_names, or none." }
+        },
+        "required": ["her_word", "table_name"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["steps", "guesses"],
+  "additionalProperties": false
+}
